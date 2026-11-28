@@ -31,7 +31,7 @@ Replace the in-kernel SoftISA interpreter body with a QEMU device model (and lat
 3. [x] Host aarch64 speculative execution remains irrelevant to enclave semantics.
 4. [x] `cargo test -p softcpu` wired into `scripts/verify.sh`; SoftISA harness `make -C softcpu/qemu test-isa`.
 5. [x] Guest MAGIC probe selects C device over `Vm` when present (`softcpu: probed` / `blast: … via softcpu`).
-6. [ ] FPGA / RTL backend (out of tree OK) — plan: [`1d-fpga.md`](1d-fpga.md); sibling scaffold `../bil-softcpu-rtl`.
+6. [ ] FPGA / RTL backend (out of tree OK) — plan: [`1d-fpga.md`](1d-fpga.md); sibling [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl).
 
 ## Layout
 

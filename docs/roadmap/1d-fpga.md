@@ -1,6 +1,6 @@
 # Milestone 1D — SoftISA FPGA / RTL (out-of-tree)
 
-**Status:** Planning. No HDL in bilkrnl. Sibling scaffold: `/home/bill/src/os/bil-softcpu-rtl` (not part of stock `verify.sh`).
+**Status:** Planning. No HDL in bilkrnl. Sibling scaffold: [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) (not part of stock `verify.sh`).
 **Depends on:** 1C SoftISA contracts — [`1c-softcpu.md`](1c-softcpu.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`docs/SOFTISA.md`](../SOFTISA.md).
 **Also:** [`next-arc.md`](next-arc.md) Phase 4.
 
