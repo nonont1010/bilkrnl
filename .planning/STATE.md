@@ -22,12 +22,12 @@ See: `.planning/PROJECT.md` (updated 2026-11-28)
 
 Phase: 3 of 5 (Chamber OS primitives L1)  
 Status: Ready to plan/execute  
-Last activity: 2026-11-28 — sum4 + GSD + 1d-fpga/stub + MONITOR=1 monitor (uncommitted)
+Last activity: 2026-11-28 — sum4 + GSD + monitor + 1D FPGA stub pushed (`5525b09` / `5186ed8`); sibling RTL `bsommers/bil-softcpu-rtl`
 
 Progress: [██████░░░░] 60%
 
 ## Notes
 
-- Phases 1, 2, and 4 done this session (user order 1→2→3→4 mapped to workloads/GSD/FPGA/monitor).
+- Phases 1, 2, and 4 complete. Phase 3 (primitives) and optional Phase 5 (converge demo) remain.
 - Canonical prose: `docs/roadmap/next-arc.md`
 - Resume: `docs/CHECKPOINT.md`
