@@ -26,7 +26,7 @@ cd bilkrnl
 rg 'chamber:|cli: RATIFIED' target/qemu-serial.log
 ```
 
-`chamber: RATIFIED` and `cli: RATIFIED` must share the policy digest. Also expect `chamber:rev4:` and `chamber:rot4:` for sealed attested jobs. SoftISA details: [SOFTISA-GUIDE](../SOFTISA-GUIDE.md).
+`chamber: RATIFIED` and `cli: RATIFIED` must share the policy digest. Also expect `chamber:rev4:`, `chamber:rot4:`, and `chamber:sum4:` for sealed attested jobs. SoftISA details: [SOFTISA-GUIDE](../SOFTISA-GUIDE.md).
 
 ## 4. Interactive serial
 
@@ -36,6 +36,8 @@ INTERACTIVE=1 ./scripts/run-qemu.sh
 ```
 
 V1 CLI announces: `help enclave-load enclave-run enclave-dispose chamber-ratify blast` and executes the demo `blast` path automatically on boot.
+
+Interactive chamber monitor (opt-in): `MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh` rebuilds with `--features monitor` and drops into `bilkrnl>` after demos (`help` / `blast` / `quit`). Stock verify stays non-interactive.
 
 ## 5. Write your own fixture (host)
 

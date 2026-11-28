@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 description = "UEFI-bootable bilkrnl with soft-ISA enclaves and blast chamber"
 
+[features]
+default = []
+# Opt-in interactive chamber monitor (MONITOR=1 rebuild). Stock verify stays off.
+monitor = []
+
 [dependencies]
 bilkrnl-core = { path = "../bilkrnl-core", default-features = false }
 uefi = { version = "0.33", features = ["panic_handler", "alloc", "global_allocator"] }

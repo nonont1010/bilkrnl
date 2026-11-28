@@ -35,7 +35,16 @@ rg 'bilkrnl:|chamber:|cli:' target/qemu-serial.log
 
 `run-qemu.sh` stages `bilkrnl.efi` as `ESP/EFI/BOOT/BOOTAA64.EFI`, copies AAVMF vars to `target/AAVMF_VARS.fd`, and boots `-machine virt -cpu cortex-a72 -nographic`.
 
-Expect: `softcpu: absent`, `blast: … via interp`, `chamber: RATIFIED`, `chamber:rev4:`, `chamber:rot4:`, `cli: RATIFIED` (policy digest match), `bilkrnl: halt`.
+Expect: `softcpu: absent`, `blast: … via interp`, `chamber: RATIFIED`, `chamber:rev4:`, `chamber:rot4:`, `chamber:sum4:`, `cli: RATIFIED` (policy digest match), `bilkrnl: halt`.
+
+### Interactive monitor
+
+```bash
+MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh
+# bilkrnl> help | blast | quit
+```
+
+Rebuilds the EFI with `--features monitor`. Default/CI builds omit the feature and still auto-halt.
 
 ## Opt-in SoftISA device (`SOFTCPU=1`)
 
@@ -65,7 +74,7 @@ Expect: `softcpu: probed`, `blast: … via softcpu`, same digests as stock. Gues
 |--------|---------|
 | Serial `bilkrnl: ready` | UEFI entry OK |
 | `chamber: RATIFIED <64-hex>` | Policy job ratified (TC-16 / ratify-gate) |
-| `chamber:rev4:` / `chamber:rot4:` | Sealed attested jobs |
+| `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` | Sealed attested jobs |
 | `cli: RATIFIED` digest == policy chamber | TC-02 serial parity |
 | `./scripts/verify.sh` exit 0 | Tiered gates green |
 | `ratify-gate.sh` exit 0 | External consumer go-signal only |

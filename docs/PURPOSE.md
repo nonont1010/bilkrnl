@@ -13,7 +13,7 @@ Untrusted compute (agent-generated code, AISec workloads, experimental numerical
 3. **Capability poset with forward-only ratchet** — enclaves cannot regain dropped privilege.
 4. **Blast chamber (2C)** — always dispose, then ratify against typed predicates (exit, cycles, out, cap ceiling).
 5. **Contract stability for 1C** — same `BIL1` images and digests on the C SoftISA body (`softcpu/qemu/bil_isa.c`) and optional QEMU device; host Rust `softcpu` remains an MMIO protocol wrap of `Vm`.
-6. **Consumable sealed workloads** — serial `chamber:… RATIFIED <digest>` lines someone else can gate on (policy, `rev4`, `rot4`).
+6. **Consumable sealed workloads** — serial `chamber:… RATIFIED <digest>` lines someone else can gate on (policy, `rev4`, `rot4`, `sum4`).
 
 ## Non-goals (V1)
 
@@ -38,7 +38,7 @@ Firecracker isolates a *guest kernel*. bilkrnl isolates *bytecode semantics* ins
 ## Measured motivation
 
 - Ratchets that matter: **no residual enclave memory after dispose** (TC-14) and **no false RATIFIED after QEMU kill** (TC-12).
-- Demo fixtures: sealed policy gate (`PASS\n`, 15 SoftISA ops / TC-15), attested reverse (`rev4` → `!LIB`), attested rotate (`rot4` → `IL1B`).
+- Demo fixtures: sealed policy gate (`PASS\n`, 15 SoftISA ops / TC-15), attested reverse (`rev4` → `!LIB`), attested rotate (`rot4` → `IL1B`), wrapping checksum (`sum4` → `\x10`).
 
 ## Relationship to bil (Bounded Invariant Logic)
 

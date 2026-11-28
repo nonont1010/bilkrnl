@@ -10,7 +10,7 @@
 | `./scripts/verify.sh` | All tiers + QEMU + torture + **docs refresh** |
 | `./scripts/verify.sh --only unit-cap` | Cap + budget |
 | `./scripts/verify.sh --only unit-isa` | Linear AS, faults, outbuf |
-| `./scripts/verify.sh --only chamber` | Chamber + host e2e (policy / rev4 / rot4) |
+| `./scripts/verify.sh --only chamber` | Chamber + host e2e (policy / rev4 / rot4 / sum4) |
 | `./scripts/verify.sh --only boot` | QEMU boot marker |
 | `./scripts/verify.sh --only softcpu` | Host MMIO protocol sim |
 | `./scripts/verify.sh --only softcpu-qemu` | C SoftISA under forked QEMU |

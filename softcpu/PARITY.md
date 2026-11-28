@@ -135,6 +135,16 @@ Maps to `isa::fixture_rot4_pass_program` / `tools/bil1asm/examples/rot4_pass.bil
 - `artifact_digest` `24784198062f6a05cc8d2047440574f644cd1eb961784864857294aecf5b7161`
   (also `tests/system/golden/rot4_pass.artifact_digest`)
 
+### `sum4_pass` (sealed wrapping checksum — fourth chamber workload)
+
+Maps to `isa::fixture_sum4_pass_program` / `tools/bil1asm/examples/sum4_pass.bil1.ir`. Sealed `@0..@3 = 03 05 07 01`, entry=4; folds into Out `0x10` via scratch add-loops, weaken to Compute, Halt.
+
+- Expect `EXIT_KIND = Halt (0)`, `cycles = 150`, `out = 10`, `caps_at_exit = 1`.
+- `code_digest` `02a92a28730610ed8616c327e68e886360cf5365e12235a3fa6a8b5384785ce2`
+- `out_digest` `c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3`
+- `artifact_digest` `8d76a73c18e48626c9c979bf827a64cf2a5b61b9cd2c63b33e253444575ef030`
+  (also `tests/system/golden/sum4_pass.artifact_digest`)
+
 ### B3.4 lowered (1A goldens from `bil1asm lower`)
 
 Produced by `bil1asm::lower_stack_bc` from stack-bytecode `.bc.txt` (no `bil` binary). Enforced by `tests/parity/test_lowered_goldens.rs` (`Vm::run` + `blast`). Once 1C exists, these rows are extra parity vectors with no change to 1C itself.

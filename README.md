@@ -41,7 +41,7 @@ cargo build -p bilkrnl --target aarch64-unknown-uefi --release
 INTERACTIVE=1 ./scripts/run-qemu.sh
 ```
 
-You should see `bilkrnl: ready`, then `chamber: RATIFIED <digest>` (policy), plus `chamber:rev4:` / `chamber:rot4:` for sealed workloads, matching `cli: RATIFIED` on the policy digest, then `bilkrnl: halt`.
+You should see `bilkrnl: ready`, then `chamber: RATIFIED <digest>` (policy), plus `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` for sealed workloads, matching `cli: RATIFIED` on the policy digest, then `bilkrnl: halt`.
 
 ---
 

@@ -1,0 +1,69 @@
+; sum4_fail.bil1.ir — negative twin: sealed zeros → Out 0x00 (same code stream)
+.caps   IoOutBounded
+.budget cycles=256 out=8 pages=1
+.entry  start
+
+.byte 0x00
+.byte 0x00
+.byte 0x00
+.byte 0x00
+
+start:
+    ldi 0
+    st @4
+    ; add sealed[0]
+    ld @0
+    st @5
+add0:
+    ld @5
+    jz done0
+    subi 1
+    st @5
+    ld @4
+    addi 1
+    st @4
+    jmp add0
+done0:
+    ; add sealed[1]
+    ld @1
+    st @5
+add1:
+    ld @5
+    jz done1
+    subi 1
+    st @5
+    ld @4
+    addi 1
+    st @4
+    jmp add1
+done1:
+    ; add sealed[2]
+    ld @2
+    st @5
+add2:
+    ld @5
+    jz done2
+    subi 1
+    st @5
+    ld @4
+    addi 1
+    st @4
+    jmp add2
+done2:
+    ; add sealed[3]
+    ld @3
+    st @5
+add3:
+    ld @5
+    jz done3
+    subi 1
+    st @5
+    ld @4
+    addi 1
+    st @4
+    jmp add3
+done3:
+    ld @4
+    out
+    weaken Compute
+    halt

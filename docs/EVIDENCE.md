@@ -8,7 +8,7 @@ What a green `./scripts/verify.sh` run proves — and what it does **not**.
 |-------|----------|
 | Kernel UEFI-boots on aarch64 virt | Serial contains `bilkrnl: ready` |
 | Demo blast ratifies | `chamber: RATIFIED` + 64-hex digest (policy golden / TC-16) |
-| Sealed attested jobs | `chamber:rev4:` / `chamber:rot4:` match pinned goldens |
+| Sealed attested jobs | `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` match pinned goldens |
 | CLI uses same core path | `cli: RATIFIED` digest equals policy chamber digest (TC-02) |
 | Cycle/out/mem budgets fault closed | TC-03, TC-04, TC-05 |
 | Bad images rejected | TC-06 typed `ImageError` |

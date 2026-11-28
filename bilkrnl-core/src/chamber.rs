@@ -178,3 +178,25 @@ pub fn demo_rot4_fail_spec() -> RatifySpec {
         out_predicate: OutPred::ExactBytes(b"XXXX"),
     }
 }
+
+/// Spec for the sealed wrapping-checksum job (`03 05 07 01` → Out `\x10`).
+pub fn demo_sum4_pass_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\x10"),
+    }
+}
+
+/// Negative twin: ratify ExactBytes(`\x00`) for the all-zero sealed blob.
+pub fn demo_sum4_fail_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\x00"),
+    }
+}

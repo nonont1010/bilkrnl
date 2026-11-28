@@ -11,14 +11,14 @@ use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{
     chamber_ratify, demo_policy_pass_spec, demo_rev4_pass_spec, demo_rot4_pass_spec,
-    ChamberDecision,
+    demo_sum4_pass_spec, ChamberDecision,
 };
 use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
     fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
-    EnclaveResult,
+    fixture_sum4_pass_program, EnclaveResult,
 };
 use uefi::prelude::*;
 use uefi::runtime::{self, ResetType};
@@ -136,8 +136,38 @@ fn main() -> Status {
         }
     }
 
+    // Workload 4: sealed wrapping checksum (03+05+07+01 → 0x10).
+    {
+        let (entry, code) = fixture_sum4_pass_program();
+        let img = BytecodeImage::new(
+            entry,
+            code,
+            Cap::IoOutBounded,
+            ResourceBudget::new(256, 8, 1),
+        )
+        .expect("sum4 image");
+        match blast_auto(img) {
+            Ok((result, via)) => {
+                serial::write_str("blast: sum4 via ");
+                serial::write_str(via);
+                serial::write_str("\r\n");
+                ratify_line(
+                    "chamber:sum4:",
+                    &result,
+                    chamber_ratify(&result, &demo_sum4_pass_spec()),
+                );
+            }
+            Err(()) => serial::write_str("blast:sum4: ERROR\r\n"),
+        }
+    }
+
     // Serial CLI surface (help + blast parity commands) — interpreter path for parity.
     cli::run_demo_commands();
+
+    // Opt-in interactive monitor (`cargo build --features monitor` / MONITOR=1).
+    // Stock verify builds without the feature and still auto-halts here.
+    #[cfg(feature = "monitor")]
+    cli::run_monitor();
 
     serial::write_str("bilkrnl: halt\r\n");
     runtime::reset(ResetType::SHUTDOWN, Status::SUCCESS, None);

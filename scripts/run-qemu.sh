@@ -17,6 +17,18 @@ SERIAL_LOG="${SERIAL_LOG:-$ROOT/target/qemu-serial.log}"
 FORKED_QEMU="$ROOT/target/qemu-bil-softcpu/bin/qemu-system-aarch64"
 QEMU_BIN="${QEMU_BIN:-qemu-system-aarch64}"
 SOFTCPU="${SOFTCPU:-0}"
+MONITOR="${MONITOR:-0}"
+
+# Opt-in chamber monitor: rebuild EFI with --features monitor so the guest
+# enters an interactive REPL after the boot demos (use with INTERACTIVE=1).
+if [[ "$MONITOR" == "1" ]]; then
+  echo "MONITOR=1: building bilkrnl with --features monitor" >&2
+  BUILD_FLAGS=( -p bilkrnl --target aarch64-unknown-uefi --features monitor -q )
+  if [[ "$BUILD_MODE" == "release" ]]; then
+    BUILD_FLAGS+=( --release )
+  fi
+  cargo build "${BUILD_FLAGS[@]}"
+fi
 
 if [[ "$SOFTCPU" == "1" ]]; then
   if [[ -z "${QEMU_BIN:-}" || "$QEMU_BIN" == "qemu-system-aarch64" ]]; then

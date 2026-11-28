@@ -72,6 +72,7 @@ Demo workloads put **attested payload bytes at the start of `code`**, with `.ent
 | Policy gate | candidate `@0` | 1 | `PASS\n` / `FAIL\n` | `chamber:` |
 | `rev4` | `BIL!` | 4 | `!LIB` | `chamber:rev4:` |
 | `rot4` | `BIL1` | 4 | `IL1B` | `chamber:rot4:` |
+| `sum4` | `03 05 07 01` | 4 | `\x10` | `chamber:sum4:` |
 
 Negative twins mutate sealed bytes only (same instruction stream) so the fail spec can ratify a different ExactBytes while the pass spec rejects.
 
@@ -137,9 +138,10 @@ On UEFI boot the kernel prints one line per sealed job:
 chamber: RATIFIED <policy digest>
 chamber:rev4: RATIFIED <rev4 digest>
 chamber:rot4: RATIFIED <rot4 digest>
+chamber:sum4: RATIFIED <sum4 digest>
 ```
 
-**Gotcha:** greps for the policy line must match `chamber: RATIFIED` (space after colon) so they do **not** match `chamber:rev4:` / `chamber:rot4:`.
+**Gotcha:** greps for the policy line must match `chamber: RATIFIED` (space after colon) so they do **not** match `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:`.
 
 Under `SOFTCPU=1`, also expect `blast: <name> via softcpu` and `softcpu: probed`.
 

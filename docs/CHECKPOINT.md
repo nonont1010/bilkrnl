@@ -1,54 +1,48 @@
 ---
-status: COMPLETE — SoftISA docs + rot4 + graphics suite landed on main
-next: optional more workload / RTL / pause — `cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick`
+status: COMPLETE — sum4 + GSD + 1D FPGA stub + monitor on main
+next: Phase 3 L1 primitives (PolicyStore / AttestationLog / JobHandle) — `./scripts/verify.sh --quick`
 depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-11-28
 
-**Status:** COMPLETE
-**Branch:** `main` (clean; synced with `origin/main`; SoftISA/rot4 feature at `e9dabf2`)
+**Status:** COMPLETE  
+**Branch:** `main` (synced with `origin/main` after this push)
 
 ## Goal (user words)
 
-Instruction set datasheet + programmer guide; then a new chamber workload (rev4 pattern); then SoftISA-body independence (C as sole 1C body; host sim docs honest); then full docs/graphics refresh, commit, and push.
+1. More chamber workloads (`sum4`)  
+2. Onboard GSD  
+3. RTL/FPGA plan + sibling stub  
+4. Minimal OS monitor (`MONITOR=1`)
 
 ## Done (with evidence)
 
 | Landed | Proof |
 |--------|-------|
-| SoftISA datasheet + guide | `docs/SOFTISA.md`, `docs/SOFTISA-GUIDE.md` (+ hub links) |
-| **rot4** sealed left-rotate workload | `BIL1` → Out `IL1B`; marker `chamber:rot4:` |
-| rot4 golden | `24784198062f6a05cc8d2047440574f644cd1eb961784864857294aecf5b7161` |
-| SoftISA independence | C `bil_isa.c` = 1C body; Rust `softcpu` = MMIO protocol wrap of `Vm` |
-| Docs + neon-grid graphics suite | `docs/diagrams/`, `docs/assets/examples/softisa.{svg,png}`, `docs/index.html` |
-| Commit + push | `e9dabf2` on `origin/main` — *docs: SoftISA datasheet/guide, rot4 workload, and graphic suite* |
-
-**Prior (still on tree):** QEMU bil-softcpu, rev4, policy TC-16, GPL-3.0-or-later (`b0e6f8b`, `70cada2`).
+| **sum4** sealed checksum | Out `\x10`; marker `chamber:sum4:`; golden `8d76a73c…575ef030`; cycles 150 |
+| GSD onboard | `.planning/` fast map + PROJECT/REQUIREMENTS/ROADMAP/STATE |
+| 1D FPGA plan | `docs/roadmap/1d-fpga.md`; sibling `../bil-softcpu-rtl` |
+| Monitor vertical slice | `--features monitor`; `MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh` |
+| verify | `./scripts/verify.sh --quick` OK |
 
 ## Durable decisions
 
-- Stock QEMU path = interpreter; softcpu is **opt-in** (`SOFTCPU=1` / forked binary).
-- Guest fast-path: MAGIC probe @ platform-bus `0x0c000000`; DTB walk is backup.
-- QEMU C SoftISA (`softcpu/qemu/bil_isa.c`) is the **sole in-tree 1C SoftISA body** — digest-parity via `test-isa`.
-- Host Rust `softcpu` crate is **not** a SoftISA body; it wraps `Vm` for MMIO protocol tests.
-- Dual-marker greps: `chamber: RATIFIED` (space) must not match `chamber:rev4:` / `chamber:rot4:`.
-- License: **GPL-3.0-or-later**.
+- C SoftISA = sole 1C body; Rust `softcpu` = MMIO wrap of `Vm`.
+- Dual-marker greps: `chamber: RATIFIED` (space) ≠ `chamber:<name>:`.
+- Monitor is compile-time opt-in; stock verify builds without it.
+- RTL stays out-of-tree; stock verify never requires it.
+- License: GPL-3.0-or-later.
 
-## Failed / blocked
+## Next steps
 
-None this arc.
-
-## Next steps (exact; pick one)
-
-1. **More chamber workload** — another sealed job + golden + marker.
-2. **RTL / FPGA** — out-of-tree OK.
-3. **Pause** — SoftISA docs + three chamber workloads + softcpu story are demo-ready.
+1. **Phase 3 L1 primitives** — PolicyStore / AttestationLog / JobHandle.  
+2. RTL sim vectors in `bil-softcpu-rtl`.  
+3. Manual monitor: `MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh`.
 
 ## Resume command
 
 ```bash
 cd /home/bill/src/os/bilkrnl && git status -sb && ./scripts/verify.sh --quick
-# softcpu demo (needs prior build-qemu-bil-softcpu.sh):
-SOFTCPU=1 ./scripts/run-qemu.sh && rg 'softcpu:|chamber' target/qemu-serial.log
+MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh
 ```

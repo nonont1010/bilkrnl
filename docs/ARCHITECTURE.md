@@ -57,7 +57,7 @@ Full opcode map, header, and digest framing: [`SOFTISA.md`](SOFTISA.md). Program
 
 `chamber_ratify(result, RatifySpec)` checks allowed exits, cycle/out ceilings, caps ceiling (`caps_at_exit ≤ required_caps_ceiling`), and `OutPred` (`ExactBytes` / `Sha256Eq` / `LenLe` / `Any`). Success yields `artifact_digest` over exit tag + cycles + out + digests.
 
-Boot markers: `chamber:` (policy), `chamber:rev4:`, `chamber:rot4:`.
+Boot markers: `chamber:` (policy), `chamber:rev4:`, `chamber:rot4:`, `chamber:sum4:`.
 
 ### Capability poset
 
