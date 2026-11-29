@@ -1,0 +1,17 @@
+[package]
+name = "bilvis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Host-only visual SoftISA / blast-chamber debugger. Never linked into UEFI TCB."
+publish = false
+
+[[bin]]
+name = "bilvis"
+path = "src/main.rs"
+
+[dependencies]
+bilkrnl-core = { path = "../../bilkrnl-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"

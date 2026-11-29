@@ -19,6 +19,7 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [EVIDENCE.md](EVIDENCE.md) | What green verify proves |
 | [usermanual/](usermanual/README.md) | Operator manual |
 | [diagrams/](diagrams/README.md) | Visual catalog (SVG / Mermaid / draw.io / ASCII) |
+| [../tools/bilvis/](../tools/bilvis/README.md) | Visual SoftISA / chamber debugger (`bilvis serve`) |
 | [roadmap/1c-softcpu.md](roadmap/1c-softcpu.md) | Soft-CPU MMIO + C SoftISA |
 | [roadmap/bil-integration.md](roadmap/bil-integration.md) | Host-side bsommers/bil specs |
 | [specs/bil/enclave_chamber.bil](../specs/bil/enclave_chamber.bil) | Model-checked enclave/chamber |

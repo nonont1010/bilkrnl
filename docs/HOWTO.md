@@ -94,6 +94,15 @@ Mirror `rev4` / `rot4`:
 5. Re-run `./scripts/verify.sh --only unit-isa`, `make -C softcpu/qemu test-isa`, then full verify.
 6. Refresh docs graphics: `python3 scripts/render-graphics.py`.
 
+## Visual SoftISA / chamber debugger (host)
+
+```bash
+cargo run -p bilvis -- serve --open
+# http://127.0.0.1:7780/ — Load sum4 → Step/Run → Dispose → Ratify
+```
+
+Host-only; drives real `bilkrnl-core`. See [`tools/bilvis/README.md`](../tools/bilvis/README.md).
+
 ## Debug a chamber Reject
 
 | Reason | Typical cause |

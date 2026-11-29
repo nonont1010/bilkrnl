@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bilvis — SoftISA / chamber HUD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Orbitron:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="brand">
+      <h1>bilkrnl</h1>
+      <span class="tag">bilvis · SoftISA step debugger · blast chamber · L1 OS ops</span>
+    </header>
+
+    <div class="toolbar">
+      <select id="job" aria-label="Job"></select>
+      <button class="primary" id="btn-load">Load</button>
+      <button id="btn-step">Step</button>
+      <button id="btn-run">Run</button>
+      <button id="btn-dispose">Dispose</button>
+      <button id="btn-ratify">Ratify</button>
+      <button id="btn-reset">Reset</button>
+    </div>
+    <p class="err" id="err"></p>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>SoftISA CPU</h2>
+        <div class="phase" id="phase">idle</div>
+        <div class="regs" id="regs">
+          <div class="reg"><span class="k">ACC</span><span class="v" id="acc">—</span></div>
+          <div class="reg"><span class="k">PC</span><span class="v" id="pc">—</span></div>
+          <div class="reg"><span class="k">CAPS</span><span class="v" id="caps">—</span></div>
+          <div class="reg"><span class="k">CYCLES</span><span class="v" id="cycles">—</span></div>
+          <div class="reg wide"><span class="k">NEXT</span><span class="v" id="next">—</span></div>
+        </div>
+        <h2 style="margin-top:1rem">Memory window</h2>
+        <pre class="mono-block" id="mem"></pre>
+        <h2 style="margin-top:1rem">Out FIFO</h2>
+        <pre class="mono-block" id="out"></pre>
+      </section>
+
+      <section class="panel">
+        <h2>Blast chamber</h2>
+        <div class="chamber-flow" id="flow">
+          <span data-p="idle">idle</span>
+          <span data-p="loaded">load</span>
+          <span data-p="halted">halt</span>
+          <span data-p="disposed">dispose</span>
+          <span data-p="ratified">ratify</span>
+        </div>
+        <p class="digest"><strong>code</strong> <span id="d-code">—</span></p>
+        <p class="digest"><strong>out</strong> <span id="d-out">—</span></p>
+        <p class="digest"><strong>policy</strong> <span id="d-pol">—</span></p>
+        <p class="digest"><strong>artifact</strong> <span id="d-art">—</span></p>
+        <p class="digest"><strong>decision</strong> <span id="decision">—</span></p>
+        <h2 style="margin-top:1rem">Event timeline</h2>
+        <ul class="timeline" id="timeline"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>OS L1 primitives</h2>
+        <ul class="osops" id="osops"></ul>
+        <h2 style="margin-top:1rem">Jobs</h2>
+        <ul class="osops" id="jobs"></ul>
+        <h2 style="margin-top:1rem">Attestation log</h2>
+        <ul class="attest" id="attest"></ul>
+        <h2 style="margin-top:1rem">Budget</h2>
+        <pre class="mono-block" id="budget"></pre>
+      </section>
+    </div>
+
+    <p class="footer">
+      Host-only tool · real <code>bilkrnl-core</code> Vm + chamber_ratify · not in UEFI TCB ·
+      trust order: dispose → ratify → digest
+    </p>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ members = [
     "kernel",
     "tests",
     "tools/bil1asm",
+    "tools/bilvis",
     "softcpu",
 ]
 default-members = ["bilkrnl-core", "tests", "tools/bil1asm", "softcpu"]
