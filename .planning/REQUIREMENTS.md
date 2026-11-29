@@ -21,9 +21,9 @@
 
 ### Primitives (L1)
 
-- [ ] **PRI-01**: Named PolicyStore (compile-time registry OK)
-- [ ] **PRI-02**: Append-only AttestationLog of ratify decisions
-- [ ] **PRI-03**: JobHandle naming for monitor commands
+- [x] **PRI-01**: Named PolicyStore (compile-time registry OK)
+- [x] **PRI-02**: Append-only AttestationLog of ratify decisions
+- [x] **PRI-03**: JobHandle naming for monitor commands
 
 ### RTL / FPGA
 

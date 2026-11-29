@@ -6,6 +6,7 @@
 
 extern crate alloc;
 
+pub mod attestation;
 pub mod budget;
 pub mod cap;
 pub mod chamber;
@@ -13,7 +14,12 @@ pub mod digest;
 pub mod enclave;
 pub mod image;
 pub mod isa;
+pub mod job;
+pub mod policy_store;
 
+pub use attestation::{
+    AttestationDecision, AttestationLog, AttestationRecord, CAPACITY as ATTESTATION_LOG_CAPACITY,
+};
 pub use budget::ResourceBudget;
 pub use cap::{Cap, CapError, CapPoset};
 pub use chamber::{
@@ -28,3 +34,5 @@ pub use enclave::{
 };
 pub use image::{BytecodeImage, ImageError, IMAGE_MAGIC};
 pub use isa::{EnclaveResult, ExitReason, FaultKind, Vm, PAGE_SIZE};
+pub use job::{job_by_name, job_list, JobHandle};
+pub use policy_store::{policy_digest, PolicyEntry, PolicyStore};

@@ -8,8 +8,8 @@ Grow from boot-demo sealed jobs into an interactive chamber monitor, L1 OS primi
 
 - [x] **Phase 1: More chamber workloads** — ship `sum4` (+ goldens/markers)
 - [x] **Phase 2: Minimal OS monitor** — `MONITOR=1` serial REPL (`help`/`blast`/`quit`)
-- [ ] **Phase 3: Chamber OS primitives L1** — PolicyStore, AttestationLog, JobHandle
-- [x] **Phase 4: RTL/FPGA plan + sibling stub** — `1d-fpga.md` + `bil-softcpu-rtl`
+- [x] **Phase 3: Chamber OS primitives L1** — PolicyStore, AttestationLog, JobHandle
+- [x] **Phase 4: RTL/FPGA plan + sibling stub** — `1d-fpga.md` + `bil-softcpu-rtl` (+ sim skeleton)
 - [ ] **Phase 5: Converge demo** (optional) — monitor + sum4 + attestation log narrative
 
 ## Phase Details

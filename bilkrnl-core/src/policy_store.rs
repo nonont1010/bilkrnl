@@ -1,0 +1,111 @@
+//! Compile-time named registry of [`RatifySpec`] fixtures (PRI-01).
+//!
+//! # Policy digest
+//!
+//! `policy_digest(name)` is SHA-256 over a stable binary encoding of the named
+//! policy identity plus key constraints (not the full predicate payload):
+//!
+//! ```text
+//! "BKPOL1\0" || name || NUL || max_cycles LE64 || max_out_bytes LE32
+//! || required_caps_ceiling as u8
+//! ```
+//!
+//! Digests bind the registry identity used at ratify time; they do **not**
+//! replace `chamber_ratify` — callers still dispose then ratify with the spec.
+
+use crate::chamber::{
+    demo_policy_pass_spec, demo_rev4_pass_spec, demo_rot4_pass_spec, demo_sum4_pass_spec,
+    RatifySpec,
+};
+use crate::digest::sha256;
+
+/// Named policy entry: stable string id + [`RatifySpec`] + policy digest.
+#[derive(Clone, Debug)]
+pub struct PolicyEntry {
+    pub name: &'static str,
+    pub spec: RatifySpec,
+    pub digest: [u8; 32],
+}
+
+/// Compile-time registry of sealed-job pass policies (`policy`, `rev4`, `rot4`, `sum4`).
+pub struct PolicyStore;
+
+const NAMES: &[&str] = &["policy", "rev4", "rot4", "sum4"];
+
+fn spec_for(name: &str) -> Option<RatifySpec> {
+    match name {
+        "policy" => Some(demo_policy_pass_spec()),
+        "rev4" => Some(demo_rev4_pass_spec()),
+        "rot4" => Some(demo_rot4_pass_spec()),
+        "sum4" => Some(demo_sum4_pass_spec()),
+        _ => None,
+    }
+}
+
+/// Encode named policy identity + key constraints for digesting.
+pub fn encode_policy_identity(name: &str, spec: &RatifySpec) -> alloc::vec::Vec<u8> {
+    let mut v = alloc::vec::Vec::with_capacity(8 + name.len() + 1 + 8 + 4 + 1);
+    v.extend_from_slice(b"BKPOL1\0");
+    v.extend_from_slice(name.as_bytes());
+    v.push(0);
+    v.extend_from_slice(&spec.max_cycles.to_le_bytes());
+    v.extend_from_slice(&spec.max_out_bytes.to_le_bytes());
+    v.push(spec.required_caps_ceiling.as_u8());
+    v
+}
+
+/// SHA-256 policy digest for a named registry entry.
+pub fn policy_digest(name: &str, spec: &RatifySpec) -> [u8; 32] {
+    sha256(&encode_policy_identity(name, spec))
+}
+
+impl PolicyStore {
+    /// All registered policy names (stable order).
+    pub fn names() -> &'static [&'static str] {
+        NAMES
+    }
+
+    /// Lookup by name; returns spec + digest, or `None` if unknown.
+    pub fn lookup(name: &str) -> Option<PolicyEntry> {
+        let name_static = *NAMES.iter().find(|n| **n == name)?;
+        let spec = spec_for(name_static)?;
+        let digest = policy_digest(name_static, &spec);
+        Some(PolicyEntry {
+            name: name_static,
+            spec,
+            digest,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chamber::demo_policy_pass_spec;
+
+    #[test]
+    fn lookup_known_policies() {
+        for name in ["policy", "rev4", "rot4", "sum4"] {
+            let e = PolicyStore::lookup(name).expect(name);
+            assert_eq!(e.name, name);
+            assert_eq!(e.digest, policy_digest(name, &e.spec));
+        }
+        assert!(PolicyStore::lookup("nope").is_none());
+    }
+
+    #[test]
+    fn policy_digest_stable_for_policy() {
+        let spec = demo_policy_pass_spec();
+        let a = policy_digest("policy", &spec);
+        let b = PolicyStore::lookup("policy").unwrap().digest;
+        assert_eq!(a, b);
+        // Distinct names with identical ceilings still differ by identity.
+        let rev = PolicyStore::lookup("rev4").unwrap();
+        assert_ne!(a, rev.digest);
+    }
+
+    #[test]
+    fn names_cover_registry() {
+        assert_eq!(PolicyStore::names(), &["policy", "rev4", "rot4", "sum4"]);
+    }
+}

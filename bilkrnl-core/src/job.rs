@@ -1,0 +1,101 @@
+//! Stable job handles: id/name ↔ image (code) digest for monitor listing (PRI-03).
+//!
+//! Handles name sealed fixtures; running a job still goes through
+//! dispose→[`crate::chamber::chamber_ratify`] — never a trust bypass.
+
+use crate::digest::sha256;
+use crate::isa::{
+    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
+    fixture_sum4_pass_program,
+};
+
+/// Named handle for a registered sealed job image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JobHandle {
+    pub id: u32,
+    pub name: &'static str,
+    /// SHA-256 of the fixture bytecode (same as enclave `code_digest`).
+    pub image_digest: [u8; 32],
+}
+
+fn digest_of_code(code: &[u8]) -> [u8; 32] {
+    sha256(code)
+}
+
+/// Registered L1 jobs in stable id order (`policy`, `rev4`, `rot4`, `sum4`).
+pub fn job_list() -> [JobHandle; 4] {
+    let (_, policy) = fixture_policy_pass_program();
+    let (_, rev4) = fixture_rev4_pass_program();
+    let (_, rot4) = fixture_rot4_pass_program();
+    let (_, sum4) = fixture_sum4_pass_program();
+    [
+        JobHandle {
+            id: 0,
+            name: "policy",
+            image_digest: digest_of_code(&policy),
+        },
+        JobHandle {
+            id: 1,
+            name: "rev4",
+            image_digest: digest_of_code(&rev4),
+        },
+        JobHandle {
+            id: 2,
+            name: "rot4",
+            image_digest: digest_of_code(&rot4),
+        },
+        JobHandle {
+            id: 3,
+            name: "sum4",
+            image_digest: digest_of_code(&sum4),
+        },
+    ]
+}
+
+/// Lookup a job by name.
+pub fn job_by_name(name: &str) -> Option<JobHandle> {
+    job_list().into_iter().find(|j| j.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::policy_store::PolicyStore;
+
+    #[test]
+    fn list_has_four_named_jobs() {
+        let jobs = job_list();
+        assert_eq!(jobs.len(), 4);
+        assert_eq!(jobs[0].name, "policy");
+        assert_eq!(jobs[1].name, "rev4");
+        assert_eq!(jobs[2].name, "rot4");
+        assert_eq!(jobs[3].name, "sum4");
+        for (i, j) in jobs.iter().enumerate() {
+            assert_eq!(j.id, i as u32);
+            assert_ne!(j.image_digest, [0u8; 32]);
+        }
+    }
+
+    #[test]
+    fn names_align_with_policy_store() {
+        for j in job_list() {
+            assert!(
+                PolicyStore::lookup(j.name).is_some(),
+                "job {} missing policy",
+                j.name
+            );
+        }
+        assert!(job_by_name("policy").is_some());
+        assert!(job_by_name("missing").is_none());
+    }
+
+    #[test]
+    fn digests_distinct() {
+        let jobs = job_list();
+        for i in 0..jobs.len() {
+            for k in (i + 1)..jobs.len() {
+                assert_ne!(jobs[i].image_digest, jobs[k].image_digest);
+            }
+        }
+    }
+}
