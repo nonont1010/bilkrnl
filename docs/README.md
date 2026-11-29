@@ -13,6 +13,12 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Components and contracts |
 | [SOFTISA.md](SOFTISA.md) | SoftISA instruction set datasheet |
 | [SOFTISA-GUIDE.md](SOFTISA-GUIDE.md) | SoftISA programmer guide |
+| [glossary/CRUCIBLE.md](glossary/CRUCIBLE.md) | Crucible / BilISA naming (blast chamber alias) |
+| [isa/bilisa-rv32i.md](isa/bilisa-rv32i.md) | BilISA V1 RV32I-compatible base |
+| [isa/xl-gfx.md](isa/xl-gfx.md) | XL_GFX graphics/math extension sketch |
+| [isa/xl-sys.md](isa/xl-sys.md) | XL_SYS systolic / mem-compute sketch |
+| [adr/0001-bilisa-rv-crucible.md](adr/0001-bilisa-rv-crucible.md) | ADR: BilISA + Crucible (Accepted) |
+| [roadmap/2a-bilisa-crucible.md](roadmap/2a-bilisa-crucible.md) | BilISA / Crucible roadmap |
 | [HOWTO.md](HOWTO.md) | Task recipes |
 | [running.md](running.md) | QEMU/KVM how to run |
 | [TESTING.md](TESTING.md) | TC matrix |

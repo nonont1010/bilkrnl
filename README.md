@@ -4,7 +4,7 @@
   <img src="docs/assets/logo.svg" alt="bilkrnl hero banner — UEFI soft-ISA enclaves and blast chamber" width="100%" />
 </p>
 
-> A research kernel that boots on UEFI aarch64 (QEMU/KVM), runs untrusted code on a **6502-style soft ISA** (linear address space, no speculative semantics), then **disposes** enclave state and **ratifies** outputs in a blast chamber.
+> A research kernel that boots on UEFI aarch64 (QEMU/KVM), runs untrusted code on a **6502-style soft ISA** (linear address space, no speculative semantics), then **disposes** enclave state and **ratifies** outputs in a **Crucible** (alias: blast chamber). Naming: [`docs/glossary/CRUCIBLE.md`](docs/glossary/CRUCIBLE.md).
 
 This is not a micro-VM guest (Firecracker isolates a guest kernel; you still trust speculative GP CPUs). bilkrnl owns the TCB: capability poset/ratchet, deterministic stepping, and post-run distrust. Host CPUs may speculate; **enclave semantics must not**. Milestone **1C**: C SoftISA body + optional QEMU `-device bil-softcpu` (`SOFTCPU=1`); host Rust `softcpu` crate is an MMIO protocol wrap of `Vm`. See [`docs/roadmap/1c-softcpu.md`](docs/roadmap/1c-softcpu.md) and [`docs/SOFTISA.md`](docs/SOFTISA.md).
 

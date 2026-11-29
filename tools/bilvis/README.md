@@ -1,7 +1,10 @@
-# bilvis — visual SoftISA / blast-chamber debugger
+# bilvis — visual SoftISA / Crucible debugger
 
-Host-only HUD that drives **real** `bilkrnl-core` (SoftISA `Vm`, PolicyStore, AttestationLog, `chamber_ratify`).  
+Host-only HUD that drives **real** `bilkrnl-core` (SoftISA `Vm`, BilISA `BilVm`, PolicyStore, AttestationLog, `chamber_ratify`).  
+**Crucible** = primary isolation name; **blast chamber** alias ([`docs/glossary/CRUCIBLE.md`](../../docs/glossary/CRUCIBLE.md)).  
 **Not** linked into the UEFI kernel. Stock `./scripts/verify.sh` does not require it.
+
+Jobs: SoftISA `policy` / `rev4` / `rot4` / `sum4`, plus BilISA smoke `bilisa_addi42` (`PATH_TAG=bilisa`).
 
 ## Run
 
@@ -16,8 +19,8 @@ Flags: `--host` (default `0.0.0.0`), `--port` (default `7780`), `--open` (xdg-op
 
 ## Demo path
 
-1. Select job `sum4` → **Load**
-2. **Step** a few times (watch ACC / PC / CAPS / NEXT) or **Run**
+1. Select job `sum4` (SoftISA) or `bilisa_addi42` (BilISA) → **Load**
+2. **Step** a few times (SoftISA: ACC; BilISA: x0–x7 strip) or **Run**
 3. **Dispose** (zeroize — do not trust the run yet)
 4. **Ratify** → `RATIFIED` + artifact digest; attestation log appends
 

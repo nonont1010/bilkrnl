@@ -53,16 +53,43 @@ function render(s) {
     n.classList.toggle("on", idx >= 0 && i >= 0 && i <= idx);
   });
 
+  const isa = s.isa || "softisa";
+  const badge = $("isa-badge");
+  badge.textContent = isa.toUpperCase();
+  badge.className = "isa-badge " + isa;
+  $("cpu-title").textContent =
+    isa === "bilisa" ? "BilISA CPU" : "SoftISA CPU";
+
   if (s.regs) {
     $("acc").textContent = "0x" + s.regs.acc.toString(16).padStart(2, "0");
     $("pc").textContent = s.regs.pc;
     $("caps").textContent = s.regs.caps;
     $("cycles").textContent = String(s.regs.cycles);
+    const xStrip = $("bil-x");
+    if (s.regs.x && s.regs.x.length > 0) {
+      const xs = s.regs.x;
+      const head = xs
+        .slice(0, 8)
+        .map((v, i) => `x${i}=0x${(v >>> 0).toString(16)}`)
+        .join("  ");
+      const x1 =
+        xs[1] !== undefined
+          ? ` · x1 (acc lo)=0x${(xs[1] >>> 0).toString(16)}`
+          : "";
+      xStrip.textContent = head + x1;
+      xStrip.hidden = false;
+    } else {
+      xStrip.textContent = "";
+      xStrip.hidden = true;
+    }
   } else {
     $("acc").textContent = "—";
     $("pc").textContent = "—";
     $("caps").textContent = "—";
     $("cycles").textContent = "—";
+    const xStrip = $("bil-x");
+    xStrip.textContent = "";
+    xStrip.hidden = true;
   }
 
   $("next").textContent = s.next

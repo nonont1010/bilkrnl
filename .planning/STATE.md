@@ -1,12 +1,12 @@
 ---
 gsd_state_version: '1.0'
-status: milestone_complete
+status: phase_in_progress
 progress:
   total_phases: 5
-  completed_phases: 5
-  total_plans: 1
-  completed_plans: 1
-  percent: 100
+  completed_phases: 4
+  total_plans: 0
+  completed_plans: 0
+  percent: 80
 ---
 
 # Project State
@@ -16,19 +16,25 @@ progress:
 See: `.planning/PROJECT.md`
 
 **Core value:** Dispose then ratify — consumable chamber digests.  
-**Current focus:** SoftISA arc sealed; next = BilISA/Crucible if ADR-0001 accepted
+**Current focus:** BilISA / Crucible — Phase 4 stub done; next = Phase 5 first sealed BilISA golden
 
 ## Current Position
 
-Phase: SoftISA next-arc 5/5 complete (+ bilvis)  
-Status: Checkpoint sealed; ADR-0001 Proposed (uncommitted→this commit)  
-Last activity: 2026-11-28 — checkpoint; BilISA intent/ADR/2a roadmap
+Phase: 2A BilISA/Crucible — Phase 4/5 complete (0–4)  
+Status: `BilVm` + bilvis `bilisa_addi42` green; SoftISA verify still OK  
+Last activity: 2026-11-28 — Phase 4 via parallel subagents
 
-Progress: [██████████] 100% (SoftISA arc)
+Progress: [████████░░] 80% (2A phases 0–4)
+
+## Session Continuity
+
+Last session: 2026-11-28  
+Stopped at: Phase 4 done; next Phase 5 fixture + golden  
+Resume file: `docs/CHECKPOINT.md`
 
 ## Notes
 
-- bilvis: `cargo run -p bilvis -- serve --open`
-- RTL: https://github.com/nonont1010/bil-softcpu-rtl
-- Next arc seed: `docs/adr/0001-bilisa-rv-crucible.md`
-- Resume: `docs/CHECKPOINT.md`
+- SoftISA: `./scripts/verify.sh --quick`
+- BilISA unit: `cargo test -p bilkrnl-core bilisa`
+- bilvis BilISA: load job `bilisa_addi42` in HUD; `cargo test -p bilvis`
+- PATH_TAG: `bilisa` (`bilkrnl_core::bilisa::PATH_TAG`)

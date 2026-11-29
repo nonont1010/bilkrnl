@@ -1,14 +1,11 @@
 //! bilvis — host visual SoftISA / blast-chamber debugger (not part of UEFI TCB).
 
-mod decode;
-mod server;
-mod session;
-
 use std::env;
 use std::process;
 use std::sync::{Arc, Mutex};
 
-use session::Session;
+use bilvis::server;
+use bilvis::session::Session;
 
 fn main() {
     let mut args = env::args().skip(1);

@@ -1,5 +1,7 @@
 # Architecture
 
+> **Naming:** **Crucible** is the primary isolation substrate name (ADR-0001); **blast chamber** is the alias. APIs stay `chamber_*` / `blast` until an explicit rename. See [`glossary/CRUCIBLE.md`](glossary/CRUCIBLE.md).
+
 ![System architecture](assets/examples/architecture.svg)
 
 Standalone Mermaid / draw.io / ASCII: [`diagrams/`](diagrams/README.md). SoftISA layers: ![SoftISA bodies](assets/examples/softisa.svg)

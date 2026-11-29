@@ -1,7 +1,8 @@
 # ADR-0001: BilISA (RV32I-compatible) + Crucible + XL_GFX / XL_SYS
 
-**Status:** Proposed · **Date:** 2026-11-28  
-**Intent:** [`docs/intent/2026-11-28-bilisa-crucible.md`](../intent/2026-11-28-bilisa-crucible.md)
+**Status:** Accepted · **Date:** 2026-11-28 · **Accepted:** 2026-11-28  
+**Intent:** [`docs/intent/2026-11-28-bilisa-crucible.md`](../intent/2026-11-28-bilisa-crucible.md)  
+**Follow-on:** [`docs/glossary/CRUCIBLE.md`](../glossary/CRUCIBLE.md) · [`docs/isa/bilisa-rv32i.md`](../isa/bilisa-rv32i.md)
 
 ## Context
 

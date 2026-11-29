@@ -1,6 +1,7 @@
 # bilkrnl User Manual
 
-Operator-focused guide. Deep design lives in [PURPOSE](../PURPOSE.md) and [ARCHITECTURE](../ARCHITECTURE.md).
+Operator-focused guide. Deep design lives in [PURPOSE](../PURPOSE.md) and [ARCHITECTURE](../ARCHITECTURE.md).  
+Isolation substrate: **Crucible** (alias: blast chamber) — [glossary](../glossary/CRUCIBLE.md).
 
 ![Blast chamber](../assets/examples/blast-chamber.svg)
 

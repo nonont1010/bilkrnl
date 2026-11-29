@@ -1,8 +1,9 @@
 # 2A — BilISA / Crucible / XL_GFX / XL_SYS
 
-**Status:** Proposed (awaiting ADR accept)  
+**Status:** In progress (ADR Accepted)  
 **ADR:** [`adr/0001-bilisa-rv-crucible.md`](../adr/0001-bilisa-rv-crucible.md)  
-**Depends on:** SoftISA sealed path remains green
+**Glossary:** [`glossary/CRUCIBLE.md`](../glossary/CRUCIBLE.md)  
+**Depends on:** SoftISA sealed path remains green (`./scripts/verify.sh --quick`)
 
 ## RISC-V reuse (summary)
 
@@ -12,16 +13,16 @@
 - Spec text is typically CC BY 4.0 if you republish excerpts — attribute.
 - This is **not legal advice**; see https://riscv.org/about/faq/ and https://riscv.org/about/brand-guidelines/
 
-## Phases (after ADR accept)
+## Phases
 
-| Phase | Outcome |
-|-------|---------|
-| 0 | ADR accepted; glossary: Crucible ↔ blast chamber |
-| 1 | BilISA RV32I subset doc (regs, ops map, vs SoftISA) |
-| 2 | XL_GFX sketch (ops, caps, out digests) |
-| 3 | XL_SYS sketch (tile pulse, mem ports, out digests) |
-| 4 | Host interpreter stub + bilvis mode (optional) |
-| 5 | First sealed BilISA crucible fixture + golden |
+| Phase | Outcome | Status |
+|-------|---------|--------|
+| 0 | ADR accepted; glossary: Crucible ↔ blast chamber | **Done** — [`glossary/CRUCIBLE.md`](../glossary/CRUCIBLE.md) |
+| 1 | BilISA RV32I subset doc (regs, ops map, vs SoftISA) | **Done** — [`isa/bilisa-rv32i.md`](../isa/bilisa-rv32i.md) |
+| 2 | XL_GFX sketch (ops, caps, out digests) | **Done (draft)** — [`isa/xl-gfx.md`](../isa/xl-gfx.md) |
+| 3 | XL_SYS sketch (tile pulse, mem ports, out digests) | **Done (draft)** — [`isa/xl-sys.md`](../isa/xl-sys.md) |
+| 4 | Host interpreter stub + bilvis mode (optional) | **Done** — `bilkrnl_core::bilisa::BilVm` + bilvis job `bilisa_addi42` |
+| 5 | First sealed BilISA crucible fixture + golden | Next |
 
 SoftISA remains stock verify until Phase 5+ dual-path policy.
 

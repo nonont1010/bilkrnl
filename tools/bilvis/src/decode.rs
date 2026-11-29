@@ -1,5 +1,6 @@
-//! Non-destructive SoftISA peek/disassemble at PC (host debugger only).
+//! Non-destructive peek at PC (SoftISA disasm; BilISA raw word).
 
+use bilkrnl_core::bilisa::BilVm;
 use bilkrnl_core::isa::Vm;
 
 #[derive(Clone, Debug)]
@@ -83,5 +84,20 @@ pub fn peek(vm: &Vm) -> Option<DecodedOp> {
         raw,
         mnemonic,
         text,
+    })
+}
+
+/// Peek the 32-bit instruction word at `vm.pc` (BilISA; minimal hex display).
+pub fn peek_bil(vm: &BilVm) -> Option<DecodedOp> {
+    let pc = vm.pc as usize;
+    let raw: Vec<u8> = vm.mem.get(pc..pc.saturating_add(4))?.to_vec();
+    if raw.len() < 4 {
+        return None;
+    }
+    let word = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    Some(DecodedOp {
+        raw,
+        mnemonic: "word",
+        text: format!("word 0x{word:08x}"),
     })
 }

@@ -1,5 +1,6 @@
-//! Debugger session wrapping real bilkrnl-core SoftISA + chamber (host only).
+//! Debugger session wrapping real bilkrnl-core SoftISA / BilISA + chamber (host only).
 
+use bilkrnl_core::bilisa::{self, BilVm, PATH_TAG as BILISA_PATH_TAG};
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
@@ -15,6 +16,17 @@ use bilkrnl_core::{
 use serde::Serialize;
 
 use crate::decode::{self, DecodedOp};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IsaKind {
+    Softisa,
+    Bilisa,
+}
+
+enum IsaEngine {
+    Soft(Vm),
+    Bil(BilVm),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +50,8 @@ pub struct TimelineEvent {
 pub struct Snapshot {
     pub phase: Phase,
     pub job: Option<String>,
+    pub isa: String,
+    pub path_tag: String,
     pub regs: Option<RegsView>,
     pub next: Option<NextOpView>,
     pub out_hex: String,
@@ -61,6 +75,8 @@ pub struct RegsView {
     pub caps: String,
     pub cycles: u64,
     pub mem_high_water: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -103,7 +119,8 @@ pub struct AttestView {
 pub struct Session {
     phase: Phase,
     job: Option<String>,
-    vm: Option<Vm>,
+    isa_kind: IsaKind,
+    vm: Option<IsaEngine>,
     result: Option<EnclaveResult>,
     policy_digest: Option<[u8; 32]>,
     artifact: Option<[u8; 32]>,
@@ -115,6 +132,7 @@ pub struct Session {
     last_step: Option<DecodedOp>,
     final_acc: Option<u8>,
     final_pc: Option<u32>,
+    final_x: Option<[u32; 32]>,
 }
 
 impl Default for Session {
@@ -128,6 +146,7 @@ impl Session {
         Self {
             phase: Phase::Idle,
             job: None,
+            isa_kind: IsaKind::Softisa,
             vm: None,
             result: None,
             policy_digest: None,
@@ -140,6 +159,7 @@ impl Session {
             last_step: None,
             final_acc: None,
             final_pc: None,
+            final_x: None,
         }
     }
 
@@ -155,84 +175,144 @@ impl Session {
         }
     }
 
-    fn job_image(name: &str) -> Option<(u32, Vec<u8>, ResourceBudget)> {
+    fn job_image(name: &str) -> Option<(IsaKind, u32, Vec<u8>, ResourceBudget)> {
         match name {
             "policy" => {
                 let (e, c) = fixture_policy_pass_program();
-                Some((e, c, ResourceBudget::new(128, 8, 1)))
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(128, 8, 1)))
             }
             "rev4" => {
                 let (e, c) = fixture_rev4_pass_program();
-                Some((e, c, ResourceBudget::new(64, 8, 1)))
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(64, 8, 1)))
             }
             "rot4" => {
                 let (e, c) = fixture_rot4_pass_program();
-                Some((e, c, ResourceBudget::new(64, 8, 1)))
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(64, 8, 1)))
             }
             "sum4" => {
                 let (e, c) = fixture_sum4_pass_program();
-                Some((e, c, ResourceBudget::new(256, 8, 1)))
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(256, 8, 1)))
+            }
+            "bilisa_addi42" => {
+                let (e, c) = bilisa::fixture_addi42_ebreak();
+                Some((IsaKind::Bilisa, e, c, ResourceBudget::new(64, 8, 1)))
             }
             _ => None,
         }
     }
 
     pub fn load(&mut self, name: &str) -> Result<(), String> {
-        let (entry, code, budget) =
+        let (isa, entry, code, budget) =
             Self::job_image(name).ok_or_else(|| format!("unknown job '{name}'"))?;
-        let policy = PolicyStore::lookup(name).ok_or_else(|| format!("no policy for '{name}'"))?;
-        let vm = Vm::new(&code, entry, budget, Cap::IoOutBounded)
-            .map_err(|_| "Vm::new failed".to_string())?;
+        self.isa_kind = isa;
+        let caps = match isa {
+            IsaKind::Bilisa => Cap::Compute,
+            IsaKind::Softisa => Cap::IoOutBounded,
+        };
+        let engine = match isa {
+            IsaKind::Softisa => {
+                let policy =
+                    PolicyStore::lookup(name).ok_or_else(|| format!("no policy for '{name}'"))?;
+                self.policy_digest = Some(policy.digest);
+                self.push("os", format!("PolicyStore::lookup({name})"));
+                let vm = Vm::new(&code, entry, budget, caps)
+                    .map_err(|_| "Vm::new failed".to_string())?;
+                IsaEngine::Soft(vm)
+            }
+            IsaKind::Bilisa => {
+                self.policy_digest = Some(sha256(b"bilisa/addi42"));
+                self.push("os", format!("BilISA path_tag={BILISA_PATH_TAG}"));
+                let vm = BilVm::new(&code, entry, budget, caps)
+                    .map_err(|_| "BilVm::new failed".to_string())?;
+                IsaEngine::Bil(vm)
+            }
+        };
         self.phase = Phase::Loaded;
         self.job = Some(name.to_string());
-        self.vm = Some(vm);
+        self.vm = Some(engine);
         self.result = None;
-        self.policy_digest = Some(policy.digest);
         self.artifact = None;
         self.decision = None;
         self.reject_reason = None;
         self.last_step = None;
         self.final_acc = None;
         self.final_pc = None;
-        self.push("os", format!("PolicyStore::lookup({name})"));
+        self.final_x = None;
         self.push("os", format!("JobHandle load image={name}"));
         self.push(
             "enclave",
-            format!("load {name} entry={entry} code_len={}", code.len()),
+            format!("load {name} isa={isa:?} entry={entry} code_len={}", code.len()),
         );
         Ok(())
+    }
+
+    fn peek_engine(engine: &IsaEngine) -> Option<DecodedOp> {
+        match engine {
+            IsaEngine::Soft(v) => decode::peek(v),
+            IsaEngine::Bil(v) => decode::peek_bil(v),
+        }
     }
 
     pub fn step(&mut self) -> Result<(), String> {
         if self.phase != Phase::Loaded {
             return Err("step requires phase=loaded".into());
         }
-        let vm = self.vm.as_mut().ok_or("no vm")?;
-        let peeked = decode::peek(vm);
-        match vm.step() {
-            Ok(None) => {
-                if let Some(d) = peeked {
-                    self.push("cpu", d.text.clone());
-                    self.last_step = Some(d);
+        let peeked = self
+            .vm
+            .as_ref()
+            .and_then(Self::peek_engine);
+        match self.vm.as_mut() {
+            Some(IsaEngine::Soft(vm)) => match vm.step() {
+                Ok(None) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", d.text.clone());
+                        self.last_step = Some(d);
+                    }
+                    Ok(())
                 }
-                Ok(())
-            }
-            Ok(Some(reason)) => {
-                if let Some(d) = peeked {
-                    self.push("cpu", format!("{} → {:?}", d.text, reason_label(&reason)));
-                    self.last_step = Some(d);
+                Ok(Some(reason)) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", format!("{} → {:?}", d.text, reason_label(&reason)));
+                        self.last_step = Some(d);
+                    }
+                    self.finish_from_soft(reason);
+                    Ok(())
                 }
-                self.finish_from_vm(reason);
-                Ok(())
-            }
-            Err(kind) => {
-                if let Some(d) = peeked {
-                    self.push("cpu", format!("{} → fault {:?}", d.text, kind));
-                    self.last_step = Some(d);
+                Err(kind) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", format!("{} → fault {:?}", d.text, kind));
+                        self.last_step = Some(d);
+                    }
+                    self.finish_from_soft(ExitReason::Fault(kind));
+                    Ok(())
                 }
-                self.finish_from_vm(ExitReason::Fault(kind));
-                Ok(())
-            }
+            },
+            Some(IsaEngine::Bil(vm)) => match vm.step() {
+                Ok(None) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", d.text.clone());
+                        self.last_step = Some(d);
+                    }
+                    Ok(())
+                }
+                Ok(Some(reason)) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", format!("{} → {:?}", d.text, reason_label(&reason)));
+                        self.last_step = Some(d);
+                    }
+                    self.finish_from_bil(reason);
+                    Ok(())
+                }
+                Err(kind) => {
+                    if let Some(d) = peeked {
+                        self.push("cpu", format!("{} → fault {:?}", d.text, kind));
+                        self.last_step = Some(d);
+                    }
+                    self.finish_from_bil(ExitReason::Fault(kind));
+                    Ok(())
+                }
+            },
+            None => Err("no vm".into()),
         }
     }
 
@@ -250,10 +330,14 @@ impl Session {
         Ok(())
     }
 
-    fn finish_from_vm(&mut self, exit: ExitReason) {
-        let vm = self.vm.as_ref().expect("vm");
+    fn finish_from_soft(&mut self, exit: ExitReason) {
+        let vm = match self.vm.as_ref() {
+            Some(IsaEngine::Soft(v)) => v,
+            _ => return,
+        };
         self.final_acc = Some(vm.acc);
         self.final_pc = Some(vm.pc);
+        self.final_x = None;
         let out_digest = sha256(&vm.out);
         let result = EnclaveResult {
             exit,
@@ -264,6 +348,31 @@ impl Session {
             out_digest,
             caps_at_exit: vm.caps,
         };
+        self.record_halt(&result);
+    }
+
+    fn finish_from_bil(&mut self, exit: ExitReason) {
+        let vm = match self.vm.as_ref() {
+            Some(IsaEngine::Bil(v)) => v,
+            _ => return,
+        };
+        self.final_acc = Some((vm.x[1] & 0xff) as u8);
+        self.final_pc = Some(vm.pc);
+        self.final_x = Some(vm.x);
+        let out_digest = sha256(&vm.out);
+        let result = EnclaveResult {
+            exit,
+            out: vm.out.clone(),
+            cycles: vm.account.cycles,
+            mem_high_water: vm.account.mem_high_water_pages,
+            code_digest: vm.code_digest,
+            out_digest,
+            caps_at_exit: vm.caps,
+        };
+        self.record_halt(&result);
+    }
+
+    fn record_halt(&mut self, result: &EnclaveResult) {
         self.push(
             "enclave",
             format!(
@@ -273,7 +382,7 @@ impl Session {
                 result.out.len()
             ),
         );
-        self.result = Some(result);
+        self.result = Some(result.clone());
         self.phase = Phase::Halted;
     }
 
@@ -281,8 +390,11 @@ impl Session {
         if self.phase != Phase::Halted {
             return Err("dispose requires phase=halted (run/step to completion first)".into());
         }
-        if let Some(vm) = self.vm.as_mut() {
-            vm.zeroize();
+        if let Some(engine) = self.vm.as_mut() {
+            match engine {
+                IsaEngine::Soft(v) => v.zeroize(),
+                IsaEngine::Bil(v) => v.zeroize(),
+            }
         }
         self.phase = Phase::Disposed;
         self.push("chamber", "dispose / zeroize workspace");
@@ -295,10 +407,21 @@ impl Session {
             return Err("ratify requires phase=disposed (dispose first)".into());
         }
         let name = self.job.clone().ok_or("no job")?;
-        let policy = PolicyStore::lookup(&name).ok_or("missing policy")?;
         let result = self.result.clone().ok_or("missing result")?;
-        self.push("os", format!("chamber_ratify vs policy '{name}'"));
-        let decision = chamber_ratify(&result, &policy.spec);
+        let policy_digest = self.policy_digest.ok_or("missing policy digest")?;
+
+        let decision = match self.isa_kind {
+            IsaKind::Softisa => {
+                let policy = PolicyStore::lookup(&name).ok_or("missing policy")?;
+                self.push("os", format!("chamber_ratify vs policy '{name}'"));
+                chamber_ratify(&result, &policy.spec)
+            }
+            IsaKind::Bilisa => {
+                self.push("os", "chamber_ratify vs demo_addi42_spec()");
+                chamber_ratify(&result, &bilisa::demo_addi42_spec())
+            }
+        };
+
         let (label, artifact, reject) = match &decision {
             ChamberDecision::Ratified { artifact_digest } => {
                 ("RATIFIED".to_string(), Some(*artifact_digest), None)
@@ -316,7 +439,7 @@ impl Session {
         };
         let _ = self.attest.append(AttestationRecord {
             image_digest: result.code_digest,
-            policy_digest: policy.digest,
+            policy_digest,
             artifact_digest: art,
             decision: att,
         });
@@ -342,7 +465,7 @@ impl Session {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let jobs: Vec<JobView> = job_list()
+        let mut jobs: Vec<JobView> = job_list()
             .into_iter()
             .map(|j| JobView {
                 id: j.id,
@@ -350,65 +473,24 @@ impl Session {
                 image_digest: hex32(&j.image_digest).as_str().to_string(),
             })
             .collect();
+        let (_, bil_code) = bilisa::fixture_addi42_ebreak();
+        jobs.push(JobView {
+            id: 100,
+            name: "bilisa_addi42".to_string(),
+            image_digest: hex32(&sha256(&bil_code)).as_str().to_string(),
+        });
 
-        let (regs, next, out_hex, mem_hex, code_len, budget) = if let Some(vm) = &self.vm {
-            let window = 64u32.min(vm.mem.len() as u32);
-            let mem_slice = &vm.mem[..window as usize];
-            let regs = if let Some(r) = &self.result {
-                if matches!(
-                    self.phase,
-                    Phase::Halted | Phase::Disposed | Phase::Ratified | Phase::Rejected
-                ) {
-                    Some(RegsView {
-                        acc: self.final_acc.unwrap_or(0),
-                        pc: self.final_pc.unwrap_or(0),
-                        caps: cap_name(r.caps_at_exit).to_string(),
-                        cycles: r.cycles,
-                        mem_high_water: r.mem_high_water,
-                    })
-                } else {
-                    Some(RegsView {
-                        acc: vm.acc,
-                        pc: vm.pc,
-                        caps: cap_name(vm.caps).to_string(),
-                        cycles: vm.account.cycles,
-                        mem_high_water: vm.account.mem_high_water_pages,
-                    })
-                }
-            } else {
-                Some(RegsView {
-                    acc: vm.acc,
-                    pc: vm.pc,
-                    caps: cap_name(vm.caps).to_string(),
-                    cycles: vm.account.cycles,
-                    mem_high_water: vm.account.mem_high_water_pages,
-                })
-            };
-            (
-                regs,
-                if self.phase == Phase::Loaded {
-                    decode::peek(vm).map(|d| NextOpView {
-                        mnemonic: d.mnemonic.to_string(),
-                        text: d.text,
-                        raw_hex: hex_bytes(&d.raw),
-                    })
-                } else {
-                    None
-                },
-                hex_bytes(&vm.out),
-                hex_bytes(mem_slice),
-                vm.code_len,
-                Some(BudgetView {
-                    max_cycles: vm.budget.max_cycles,
-                    max_out_bytes: vm.budget.max_out_bytes,
-                    max_mem_pages: vm.budget.max_mem_pages,
-                }),
-            )
-        } else {
-            (None, None, String::new(), String::new(), 0, None)
+        let (isa_str, path_tag) = match self.isa_kind {
+            IsaKind::Softisa => ("softisa".into(), "softisa".into()),
+            IsaKind::Bilisa => ("bilisa".into(), BILISA_PATH_TAG.to_string()),
         };
 
-        // After halt, prefer result out buffer for display if vm zeroized.
+        let (regs, next, out_hex, mem_hex, code_len, budget) = match &self.vm {
+            Some(IsaEngine::Soft(vm)) => self.snapshot_soft(vm),
+            Some(IsaEngine::Bil(vm)) => self.snapshot_bil(vm),
+            None => (None, None, String::new(), String::new(), 0, None),
+        };
+
         let out_hex = if self.phase == Phase::Disposed
             || self.phase == Phase::Ratified
             || self.phase == Phase::Rejected
@@ -426,20 +508,12 @@ impl Session {
                 .result
                 .as_ref()
                 .map(|r| hex32(&r.code_digest).as_str().to_string())
-                .or_else(|| {
-                    self.vm
-                        .as_ref()
-                        .map(|v| hex32(&v.code_digest).as_str().to_string())
-                }),
+                .or_else(|| self.vm_code_digest_hex()),
             out: self
                 .result
                 .as_ref()
                 .map(|r| hex32(&r.out_digest).as_str().to_string())
-                .or_else(|| {
-                    self.vm
-                        .as_ref()
-                        .map(|v| hex32(&sha256(&v.out)).as_str().to_string())
-                }),
+                .or_else(|| self.vm_out_digest_hex()),
             artifact: self.artifact.map(|a| hex32(&a).as_str().to_string()),
             policy: self.policy_digest.map(|p| hex32(&p).as_str().to_string()),
         };
@@ -461,6 +535,9 @@ impl Session {
             "AttestationLog append-only".into(),
             "dispose → chamber_ratify → digest".into(),
         ];
+        if self.isa_kind == IsaKind::Bilisa {
+            os_ops.insert(0, format!("BilISA path: {BILISA_PATH_TAG}"));
+        }
         if let Some(j) = &self.job {
             os_ops.insert(0, format!("active job: {j}"));
         }
@@ -468,6 +545,8 @@ impl Session {
         Snapshot {
             phase: self.phase,
             job: self.job.clone(),
+            isa: isa_str,
+            path_tag,
             regs,
             next,
             out_hex,
@@ -483,6 +562,150 @@ impl Session {
             jobs,
             os_ops,
         }
+    }
+
+    fn snapshot_soft(
+        &self,
+        vm: &Vm,
+    ) -> (
+        Option<RegsView>,
+        Option<NextOpView>,
+        String,
+        String,
+        u32,
+        Option<BudgetView>,
+    ) {
+        let window = 64u32.min(vm.mem.len() as u32);
+        let mem_slice = &vm.mem[..window as usize];
+        let regs = self.regs_from_live_or_final(||
+            RegsView {
+                acc: vm.acc,
+                pc: vm.pc,
+                caps: cap_name(vm.caps).to_string(),
+                cycles: vm.account.cycles,
+                mem_high_water: vm.account.mem_high_water_pages,
+                x: None,
+            },
+        );
+        let next = if self.phase == Phase::Loaded {
+            decode::peek(vm).map(|d| next_from_decoded(&d))
+        } else {
+            None
+        };
+        (
+            regs,
+            next,
+            hex_bytes(&vm.out),
+            hex_bytes(mem_slice),
+            vm.code_len,
+            Some(budget_view(&vm.budget)),
+        )
+    }
+
+    fn snapshot_bil(
+        &self,
+        vm: &BilVm,
+    ) -> (
+        Option<RegsView>,
+        Option<NextOpView>,
+        String,
+        String,
+        u32,
+        Option<BudgetView>,
+    ) {
+        let window = 64u32.min(vm.mem.len() as u32);
+        let mem_slice = &vm.mem[..window as usize];
+        let live_regs = || RegsView {
+            acc: (vm.x[1] & 0xff) as u8,
+            pc: vm.pc,
+            caps: cap_name(vm.caps).to_string(),
+            cycles: vm.account.cycles,
+            mem_high_water: vm.account.mem_high_water_pages,
+            x: Some(vm.x.to_vec()),
+        };
+        let regs = self.regs_from_live_or_final_bil(live_regs);
+        let next = if self.phase == Phase::Loaded {
+            decode::peek_bil(vm).map(|d| next_from_decoded(&d))
+        } else {
+            None
+        };
+        (
+            regs,
+            next,
+            hex_bytes(&vm.out),
+            hex_bytes(mem_slice),
+            vm.code_len,
+            Some(budget_view(&vm.budget)),
+        )
+    }
+
+    fn regs_from_live_or_final(&self, live: impl FnOnce() -> RegsView) -> Option<RegsView> {
+        if let Some(r) = &self.result {
+            if matches!(
+                self.phase,
+                Phase::Halted | Phase::Disposed | Phase::Ratified | Phase::Rejected
+            ) {
+                return Some(RegsView {
+                    acc: self.final_acc.unwrap_or(0),
+                    pc: self.final_pc.unwrap_or(0),
+                    caps: cap_name(r.caps_at_exit).to_string(),
+                    cycles: r.cycles,
+                    mem_high_water: r.mem_high_water,
+                    x: None,
+                });
+            }
+        }
+        Some(live())
+    }
+
+    fn regs_from_live_or_final_bil(&self, live: impl FnOnce() -> RegsView) -> Option<RegsView> {
+        if let Some(r) = &self.result {
+            if matches!(
+                self.phase,
+                Phase::Halted | Phase::Disposed | Phase::Ratified | Phase::Rejected
+            ) {
+                let x = self.final_x.map(|arr| arr.to_vec());
+                return Some(RegsView {
+                    acc: self.final_acc.unwrap_or(0),
+                    pc: self.final_pc.unwrap_or(0),
+                    caps: cap_name(r.caps_at_exit).to_string(),
+                    cycles: r.cycles,
+                    mem_high_water: r.mem_high_water,
+                    x,
+                });
+            }
+        }
+        Some(live())
+    }
+
+    fn vm_code_digest_hex(&self) -> Option<String> {
+        match self.vm.as_ref()? {
+            IsaEngine::Soft(v) => Some(hex32(&v.code_digest).as_str().to_string()),
+            IsaEngine::Bil(v) => Some(hex32(&v.code_digest).as_str().to_string()),
+        }
+    }
+
+    fn vm_out_digest_hex(&self) -> Option<String> {
+        match self.vm.as_ref()? {
+            IsaEngine::Soft(v) => Some(hex32(&sha256(&v.out)).as_str().to_string()),
+            IsaEngine::Bil(v) => Some(hex32(&sha256(&v.out)).as_str().to_string()),
+        }
+    }
+}
+
+fn budget_view(b: &ResourceBudget) -> BudgetView {
+    BudgetView {
+        max_cycles: b.max_cycles,
+        max_out_bytes: b.max_out_bytes,
+        max_mem_pages: b.max_mem_pages,
+    }
+}
+
+fn next_from_decoded(d: &DecodedOp) -> NextOpView {
+    NextOpView {
+        mnemonic: d.mnemonic.to_string(),
+        text: d.text.clone(),
+        raw_hex: hex_bytes(&d.raw),
     }
 }
 

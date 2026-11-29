@@ -6,6 +6,10 @@ license.workspace = true
 description = "Host-only visual SoftISA / blast-chamber debugger. Never linked into UEFI TCB."
 publish = false
 
+[lib]
+name = "bilvis"
+path = "src/lib.rs"
+
 [[bin]]
 name = "bilvis"
 path = "src/main.rs"

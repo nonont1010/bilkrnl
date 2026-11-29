@@ -58,3 +58,14 @@ Grow from boot-demo sealed jobs into an interactive chamber monitor, L1 OS primi
 ## Parallelization
 
 Phases **1** and **4** independent. **2 → 3** critical path for interactive OS-around-chambers.
+
+## Next milestone: 2A BilISA / Crucible
+
+Detail: [`docs/roadmap/2a-bilisa-crucible.md`](../docs/roadmap/2a-bilisa-crucible.md).
+
+- [x] Phase 0 — ADR-0001 Accepted + Crucible glossary
+- [x] Phase 1 — BilISA RV32I subset doc
+- [x] Phase 2 — XL_GFX sketch
+- [x] Phase 3 — XL_SYS sketch
+- [x] Phase 4 — Host interpreter stub + bilvis mode (`BilVm`, `bilisa_addi42`)
+- [ ] Phase 5 — First sealed BilISA crucible fixture + golden

@@ -11,7 +11,7 @@ Untrusted compute (agent-generated code, AISec workloads, experimental numerical
 1. **Bootable research TCB** on UEFI aarch64 under QEMU/KVM.
 2. **6502-style direct execution** — linear address space, per-instruction commit/fault, no speculative interpreter paths ([`SOFTISA.md`](SOFTISA.md)).
 3. **Capability poset with forward-only ratchet** — enclaves cannot regain dropped privilege.
-4. **Blast chamber (2C)** — always dispose, then ratify against typed predicates (exit, cycles, out, cap ceiling).
+4. **Crucible / blast chamber (2C)** — always dispose, then ratify against typed predicates (exit, cycles, out, cap ceiling). Primary name **Crucible** ([`glossary/CRUCIBLE.md`](glossary/CRUCIBLE.md)).
 5. **Contract stability for 1C** — same `BIL1` images and digests on the C SoftISA body (`softcpu/qemu/bil_isa.c`) and optional QEMU device; host Rust `softcpu` remains an MMIO protocol wrap of `Vm`.
 6. **Consumable sealed workloads** — serial `chamber:… RATIFIED <digest>` lines someone else can gate on (policy, `rev4`, `rot4`, `sum4`).
 

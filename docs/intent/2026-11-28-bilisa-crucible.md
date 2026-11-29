@@ -12,6 +12,6 @@
 
 **Assumptions:** Research/non-commercial use of the words “RISC-V compatible” is OK if brand guidelines followed; custom ops stay in RISC-V custom encoding space.
 
-**[DECISION NEEDED]:** Strategic ISA path — see ADR (recommend **B staged**: RV32I-compatible BilISA + XL_GFX + XL_SYS; SoftISA legacy sealed jobs).
+**[DECIDED]:** Strategic ISA path — **B staged**: RV32I-compatible BilISA + XL_GFX + XL_SYS; SoftISA legacy sealed jobs (ADR-0001 Accepted 2026-11-28).
 
-**[DECISION NEEDED]:** Chamber rename — keep “blast chamber” in docs vs adopt **Crucible** (recommended) as primary term with blast chamber as alias.
+**[DECIDED]:** Chamber rename — **Crucible** primary; **blast chamber** alias. API identifiers (`chamber_ratify`, `blast`) stay until an explicit rename plan; see [`docs/glossary/CRUCIBLE.md`](../glossary/CRUCIBLE.md).

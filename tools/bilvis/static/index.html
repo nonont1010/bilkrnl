@@ -13,7 +13,8 @@
   <div class="shell">
     <header class="brand">
       <h1>bilkrnl</h1>
-      <span class="tag">bilvis · SoftISA step debugger · blast chamber · L1 OS ops</span>
+      <span class="tag">bilvis · SoftISA / BilISA step debugger · blast chamber · L1 OS ops</span>
+      <span class="isa-badge" id="isa-badge">—</span>
     </header>
 
     <div class="toolbar">
@@ -29,7 +30,7 @@
 
     <div class="layout">
       <section class="panel">
-        <h2>SoftISA CPU</h2>
+        <h2 id="cpu-title">CPU</h2>
         <div class="phase" id="phase">idle</div>
         <div class="regs" id="regs">
           <div class="reg"><span class="k">ACC</span><span class="v" id="acc">—</span></div>
@@ -38,6 +39,7 @@
           <div class="reg"><span class="k">CYCLES</span><span class="v" id="cycles">—</span></div>
           <div class="reg wide"><span class="k">NEXT</span><span class="v" id="next">—</span></div>
         </div>
+        <pre class="mono-block bil-x" id="bil-x" hidden></pre>
         <h2 style="margin-top:1rem">Memory window</h2>
         <pre class="mono-block" id="mem"></pre>
         <h2 style="margin-top:1rem">Out FIFO</h2>

@@ -1,58 +1,51 @@
 ---
-status: COMPLETE — SoftISA arc sealed; BilISA/Crucible ADR proposed
-next: accept or revise ADR-0001 — then `docs/roadmap/2a-bilisa-crucible.md` Phase 0/1
-depends: [bil-softcpu-rtl]
+status: IN PROGRESS — BilISA 2A Phase 4 done; next Phase 5 golden
+next: first sealed BilISA crucible fixture + golden (path-tagged bilisa/)
+depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-11-28
 
-**Status:** COMPLETE (shipped SoftISA world) · **Proposed next:** BilISA  
-**Branch:** `main`
+**Status:** IN PROGRESS — BilISA/Crucible · **Branch:** `main`
 
 ## Goal (this arc)
 
-Ship chamber workloads → monitor → L1 primitives → Phase 5 converge → host visual debugger; plan RISC-V–shaped BilISA + Crucible without breaking SoftISA digests.
+BilISA host path without breaking SoftISA digests: docs → interpreter stub → first PARITY-class golden.
 
 ## Done (evidence)
 
 | Landed | Proof |
 |--------|-------|
-| sum4 + goldens | `chamber:sum4:`; artifact `8d76a73c…` |
-| GSD + Phase 5 | `.planning/`; monitor `blast [job]` / `jobs` / `log` |
-| L1 primitives | PolicyStore / AttestationLog / JobHandle |
-| bilvis HUD | `cargo run -p bilvis -- serve --open` → http://127.0.0.1:7780/ (`7077165` fetch harden) |
-| RTL sibling | https://github.com/nonont1010/bil-softcpu-rtl — Verilator MAGIC/VERSION smoke PASS |
-| BilISA plan (docs only) | ADR-0001 **Proposed**; intent + `2a-bilisa-crucible.md` |
-
-**Tips (pushed SoftISA line):** `7077165` bilvis · `aa474ca` bilvis feat · `df3f43e` Phase 5 · `78434c3` L1 · RTL `a377467`.
+| SoftISA baseline | `./scripts/verify.sh --quick` → OK |
+| ADR-0001 Accepted | `docs/adr/0001-bilisa-rv-crucible.md` |
+| Phases 0–3 docs | glossary + `docs/isa/{bilisa-rv32i,xl-gfx,xl-sys}.md` |
+| Phase 4 `BilVm` | `cargo test -p bilkrnl-core bilisa` → 2 passed |
+| Phase 4 bilvis | `cargo test -p bilvis` → `bilisa_addi42_run_dispose_ratify` + SoftISA golden OK |
 
 ## Durable decisions
 
-- Dispose → ratify → digest; monitor/bilvis wrap, never bypass.
-- SoftISA: C `bil_isa.c` = in-tree 1C body; Rust softcpu = MMIO wrap of `Vm`.
-- Dual-marker greps: `chamber: RATIFIED` ≠ `chamber:<name>:`.
-- Monitor + bilvis are host/opt-in; stock `verify.sh` does not need them or Verilator.
-- RTL out-of-tree under **nonont1010** (stale `bsommers` README redirects).
-- **Proposed (not accepted):** BilISA = RV32I-compatible + XL_GFX + XL_SYS; chamber rename **Crucible**; SoftISA legacy until BilISA digests exist. RISC-V reuse OK for research with trademark care (not legal advice).
+- SoftISA default sealed path until BilISA PARITY goldens.
+- BilISA stub in `bilkrnl-core::bilisa` (not a new crate yet).
+- bilvis job `bilisa_addi42` uses `demo_addi42_spec()` (not PolicyStore).
+- `PATH_TAG = "bilisa"`; digests path-tagged at Phase 5 layout.
 
 ## Failed / blocked
 
-- ADR-0001 awaits explicit accept/revise.
-- bilvis “Failed to fetch” was dead server / bind; mitigated in `7077165` — keep `bilvis serve` running.
+- Phase 5 not started (no `bilisa/` golden under tests yet).
+- Custom opcode hex table still TBD.
+- BilISA image magic (BIL1 reuse vs new) open.
 
-## Next steps (pick one)
+## Next steps
 
-1. **Accept ADR-0001** — then draft BilISA RV32I + XL sketches (`2a` Phase 1–3).  
-2. **Revise naming** — keep “blast chamber” only / alternate Crucible.  
-3. **Pause SoftISA demo** — four jobs + monitor + bilvis + RTL smoke.
+1. **Phase 5** — sealed BilISA fixture + golden under path-tagged layout; wire verify without SoftISA churn.  
+2. Optional: register BilISA job in `job_list()` / PolicyStore when dual-path policy is ready.  
+3. Optional: freeze custom-0..3 allocation in `bilisa-rv32i.md` §6.
 
 ## Resume
 
 ```bash
-cd /home/bill/src/os/bilkrnl && git status -sb && ./scripts/verify.sh --quick
-cargo run -p bilvis -- serve --open
-# plan:
-#   docs/adr/0001-bilisa-rv-crucible.md
-#   docs/roadmap/2a-bilisa-crucible.md
-make -C /home/bill/src/os/bil-softcpu-rtl/sim smoke   # needs verilator on PATH
+cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick
+cargo test -p bilkrnl-core bilisa
+cargo test -p bilvis
+cargo run -p bilvis -- serve --open   # job: bilisa_addi42
 ```

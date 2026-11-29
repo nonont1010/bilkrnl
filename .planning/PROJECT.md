@@ -19,9 +19,11 @@ A research TCB that runs untrusted SoftISA bytecode in a disposable blast chambe
 
 ### Active
 
-- [ ] Interactive serial monitor (`MONITOR=1`) driving blast/ratify
-- [ ] L1 chamber OS primitives (PolicyStore, AttestationLog, JobHandle)
-- [ ] Out-of-tree RTL/FPGA plan + sim skeleton against PARITY
+- [x] Interactive serial monitor (`MONITOR=1`) driving blast/ratify
+- [x] L1 chamber OS primitives (PolicyStore, AttestationLog, JobHandle)
+- [x] Out-of-tree RTL/FPGA plan + sim skeleton against PARITY
+- [x] BilISA Phase 4 — host interpreter stub (+ bilvis `bilisa_addi42`)
+- [ ] BilISA Phase 5 — first sealed BilISA crucible fixture + golden
 - [ ] More sealed workloads as needed (cmp4, lenN, …)
 
 ### Out of Scope
@@ -49,7 +51,9 @@ Brownfield. Prior arc sealed SoftISA docs + rot4 (`e9dabf2`). Multi-phase plan: 
 | C SoftISA = sole 1C body | Digest parity; Rust softcpu is protocol wrap | ✓ |
 | Dual-marker greps | Policy vs named jobs | ✓ |
 | FPGA out-of-tree | Keep TCB/verify lean | ✓ Pending RTL |
-| Monitor behind flag | Preserve verify.sh | — Pending |
+| Monitor behind flag | Preserve verify.sh | ✓ |
+| BilISA = RV32I + XL_* ; SoftISA legacy | Fuller CPU + GFX/SYS without golden churn | ✓ ADR-0001 Accepted |
+| Crucible primary; blast chamber alias | Brand without mass API rename | ✓ Phase 0 glossary |
 
 ---
-*Last updated: 2026-11-28 after GSD onboard + sum4*
+*Last updated: 2026-11-28 after ADR-0001 accept + 2A Phases 0–3 docs*

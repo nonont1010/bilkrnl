@@ -1,0 +1,183 @@
+# BilISA V1 — RV32I-compatible base
+
+[← Documentation hub](../README.md)
+
+**Doc status:** Phase 1 research datasheet · **ISA posture:** RISC-V–compatible, **not** certified or trademark-branded  
+**ADR:** [`adr/0001-bilisa-rv-crucible.md`](../adr/0001-bilisa-rv-crucible.md)
+
+---
+
+## 1. Purpose and status
+
+**BilISA** is the staged strategic ISA for Crucible sealed workloads: an **RV32I-compatible** 32-bit integer base, with **XL_GFX** and **XL_SYS** customs confined to the RISC-V **custom** opcode quadrants (see [§6](#6-custom-opcode-reservation)). This document defines **V1 = RV32I subset only**; extension op sketches live in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md) (Phase 2–3).
+
+| Claim | Posture |
+|-------|---------|
+| Instruction semantics (V1) | Match published **RV32I** behavior for the included mnemonics |
+| Product naming | **BilISA** (project brand); describe as “RISC-V–compatible research BilISA” |
+| Certification / logo | None; no “official RISC-V” or ratified-profile claims unless membership + conformance are pursued later |
+| Default sealed path | **[`SOFTISA.md`](../SOFTISA.md)** (ACC/`u8` PC, 11 opcodes, **BIL1**) remains the sealed default until a BilISA Crucible path reaches **PARITY-class** digests |
+
+*(Licensing and trademark notes in ADR and [`2a-bilisa-crucible.md`](../roadmap/2a-bilisa-crucible.md) are informational, not legal advice.)*
+
+---
+
+## 2. Crucible trust order
+
+Isolation substrate: **Crucible** (alias: blast chamber). Trust is **not** granted on halt alone.
+
+```
+load → run → dispose → crucible_ratify → digest
+```
+
+| Stage | Role |
+|-------|------|
+| **load** | Copy sealed image + policy (`max_cycles`, `max_out_bytes`, caps ceiling, mem budget) into the guest arena |
+| **run** | Interpret until `Halt`, budget fault, or architectural trap |
+| **dispose** | Tear down mutable guest state; freeze attested fields (`out`, digests, exit tag, cycles, caps_at_exit) |
+| **crucible_ratify** | `RatifySpec`: allowed exits, ceilings, caps monotonicity, **OutPred** |
+| **digest** | `artifact_digest` over exit + cycles + `out` + `code_digest` + `out_digest` (path-tagged; see [§7](#7-digests--outpred-v1)) |
+
+BilISA does not relax dispose-before-ratify. Host escape via guest “syscall” encodings is out of scope for V1 (illegal or chamber-defined fault).
+
+---
+
+## 3. Machine model
+
+Direct, sequential execution: one architectural commit per instruction retire (no branch speculation in the reference model).
+
+| Resource | V1 model | Notes |
+|----------|----------|-------|
+| **GPRs** | `x0`–`x31`, `x0` hard-wired **zero** | RV32I calling convention applies to demos; ABI doc deferred |
+| **PC** | `u32` | Current instruction address; 4-byte aligned fetches for 32-bit instructions |
+| **RAM** | Little-endian linear byte array | Load/store width LE; misaligned access policy = **RV32I** (allowed at byte/halfword/word granularity per spec) |
+| **Cycles** | `u64` budget | Charge per retired instruction (exact tariff table = implementation detail; must be deterministic) |
+| **`out`** | Bounded byte FIFO | `max_out_bytes`; overflow → architectural fault |
+| **Caps** | `Cap` poset (Crucible) | Same weaken-only ratchet as SoftISA: `None < Compute < IoOutBounded`; see [SOFTISA.md — Capability ratchet](../SOFTISA.md#capability-ratchet) |
+
+**Endianness:** all multi-byte quantities in RAM and instruction immediates are **little-endian** (RISC-V default).
+
+**Image container (V1 demos):** reuse **BIL1** header semantics where possible until a BilISA-specific image magic is specified in Phase 5; entry must point at a 4-byte-aligned code region. Details TBD in crucible loader stub — this datasheet does not freeze a second header until PARITY fixtures exist.
+
+---
+
+## 4. V1 RV32I subset
+
+V1 implements the **RV32I** base integer ISA only. Mnemonics and encodings follow the public RISC-V specification for the operations listed below.
+
+### Included (V1)
+
+| Class | Mnemonics |
+|-------|-----------|
+| **U-type** | `LUI`, `AUIPC` |
+| **J-type** | `JAL` |
+| **I-type (jump/load/immediate)** | `JALR`; `LB`, `LH`, `LW`, `LBU`, `LHU`; `ADDI`, `SLTI`, `SLTIU`, `XORI`, `ORI`, `ANDI`; `SLLI`, `SRLI`, `SRAI` |
+| **S-type** | `SB`, `SH`, `SW` |
+| **B-type** | `BEQ`, `BNE`, `BLT`, `BGE`, `BLTU`, `BGEU` |
+| **R-type** | `ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND` |
+| **Synchronization** | `FENCE` (I/O `fence` subset as RV32I; `fence.tso` / `pause` = **illegal** unless added explicitly) |
+| **System (minimal)** | `ECALL`, `EBREAK` — retire as **environment traps** with chamber-defined `FaultKind` (no host syscall); not a ratify bypass |
+
+### Explicitly excluded (V1)
+
+| Extension | Reason |
+|-----------|--------|
+| **M** | Integer multiply/divide/rem |
+| **A** | Atomics (`LR`/`SC`, `AMO*`) |
+| **F** / **D** | Single/double float |
+| **C** | Compressed (`RVC`) 16-bit instructions |
+| **V** | Vector |
+| **Zicsr** / **Zifencei** | CSR and `fence.i` (no PC/CSR model in V1 crucible stub) |
+| **RV64** | `*W` ops, 64-bit registers, `LD`/`SD`, upper XLEN |
+| **H** | Hypervisor |
+| **B** (bitmanip), **K** (crypto), **P** (packed SIMD), etc. | Standard and semi-standard extensions not in RV32I base |
+
+Any encoding reserved for the above or for unallocated **custom** quadrants decodes as **illegal instruction** in V1 (see [§5](#5-encoding--illegal-instruction)).
+
+---
+
+## 5. Encoding and illegal-instruction
+
+- **Instruction length:** 32 bits, little-endian in memory (`inst[7:0]` at `PC`).
+- **Illegal instruction:** any 32-bit word that is not a listed V1 RV32I encoding, any **16-bit** fetch pattern (compressed not supported), any opcode routed to **UNALLOCATED** custom space (§6), and any excluded extension opcode.
+- **Undefined `funct3`/`funct7`/`opcode` combinations:** illegal (do not treat as NOP).
+- **Writes to `x0`:** no architectural register write (RV32I rule).
+- **`JALR` LSB of target:** cleared to 0 per RISC-V.
+- **Shift immediate encodings:** `SLLI`/`SRLI`/`SRAI` shamt range per RV32I; illegal shamt → illegal instruction (implementation choice must match goldens).
+- **PC alignment:** `JAL`/`branch` targets follow RV32I; PC-on-fault reporting is implementation-defined but stable per fixture.
+
+Reference bit patterns: use the canonical RISC-V instruction encoding chapters; this repo does not duplicate opcode hex tables in V1.
+
+---
+
+## 6. Custom-opcode reservation
+
+Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`custom-0..3` in the ratified encoding map). **Per-quadrant hex primary-opcode values are not fixed in this doc** — they are recorded in the allocation table below when Phase 2–3 sketches land (avoid conflicting with “standard” opcode claims in prose).
+
+| Reservation tag | Owner | V1 behavior | Future doc |
+|-----------------|-------|-------------|------------|
+| **UNALLOCATED** | — | All encodings in custom-0..3 quadrants **illegal** until mapped | This table |
+| **XL_GFX** | Graphics/math vec/mat/pack ops | Illegal in V1 base-only builds | [`xl-gfx.md`](xl-gfx.md) |
+| **XL_SYS** | Systolic tile / mem-compute pulse ops | Illegal in V1 base-only builds | [`xl-sys.md`](xl-sys.md) |
+
+Rules:
+
+1. No XL_GFX / XL_SYS opcode ships in the RV32I V1 interpreter without an update to this table.
+2. Do not repurpose standard RV32I encodings for customs.
+3. **`custom-0..3` quadrant ↔ primary opcode bit patterns:** TBD in the allocation table (cross-check against the current RISC-V unprivileged spec before implementation).
+
+---
+
+## 7. Digests / OutPred (V1)
+
+Crucible artifacts remain comparable to SoftISA framing (`code_digest`, `out_digest`, `artifact_digest`) but **verification paths must be tagged** so SoftISA goldens and BilISA goldens never silently alias.
+
+| Field | BilISA V1 policy |
+|-------|------------------|
+| `code_digest` | SHA-256(sealed **code** bytes only, not header) |
+| `out_digest` | SHA-256(`out`) |
+| `artifact_digest` | Same composition as SoftISA (`exit_tag ‖ cycles ‖ out ‖ code_digest ‖ out_digest`) |
+| Path tag | Fixtures, CI greps, and `PARITY` siblings prefixed or keyed **`bilisa/`** vs **`softisa/`** (exact file layout = Phase 5) |
+
+**OutPred (V1 demos):** default **`ExactBytes`** — ratify compares disposed `out` to a constant byte sequence (same pattern as [`SOFTISA-GUIDE.md`](../SOFTISA-GUIDE.md) workloads). **Sha256Eq** / **LenLe** are reserved for XL_GFX / XL_SYS tensor outputs (ADR-0001); not required for RV32I-only smoke tests.
+
+Until BilISA PARITY exists, production sealed jobs and verify gates remain on the SoftISA path.
+
+---
+
+## 8. SoftISA comparison (V1)
+
+| Dimension | SoftISA (sealed default) | BilISA V1 (Crucible research) |
+|-----------|--------------------------|----------------------------------|
+| **Registers** | `ACC` (`u8`) | `x0`–`x31` (32-bit) |
+| **PC** | `u32`, byte-oriented fetch | `u32`, 32-bit instruction fetch |
+| **Addressing** | `u16` absolute in 11 opcodes | RISC-V load/store / branch / `AUIPC`+`JALR` |
+| **Opcode count** | 11 + `Weaken` + host-trap range | Full RV32I listed set (§4) |
+| **Image** | **BIL1**, max 64 KiB code | BIL1-compatible staging; BilISA magic TBD |
+| **Caps** | `None < Compute < IoOutBounded` | Same poset at Crucible boundary |
+| **Chamber boundary** | `chamber_ratify` + dispose gate | Identical trust order; Crucible naming preferred |
+| **Verify default** | `softcpu/PARITY.md`, in-tree goldens | Experimental; no churn on SoftISA greps |
+
+---
+
+## 9. Non-goals
+
+- Full **RV64GC**, **V**, privileged multi-hart, or hypervisor profiles.
+- In-tree FPGA / RTL mandatory for BilISA day one.
+- Replacing SoftISA goldens or BIL1 demos without dual-path policy.
+- Vulkan-class GPU stack, driver model, or Google TPU clone (**XL_SYS** is a dataflow sketch, not third-party IP).
+- Disney / **TRON** trademarks; neon “grid” aesthetic only (see intent doc).
+
+### Related documents
+
+| Doc | Link |
+|-----|------|
+| ADR-0001 (BilISA + Crucible + XL_*) | [`../adr/0001-bilisa-rv-crucible.md`](../adr/0001-bilisa-rv-crucible.md) |
+| Roadmap Phase 0–5 | [`../roadmap/2a-bilisa-crucible.md`](../roadmap/2a-bilisa-crucible.md) |
+| SoftISA datasheet (default body) | [`../SOFTISA.md`](../SOFTISA.md) |
+| XL_GFX sketch (Phase 2) | [`xl-gfx.md`](xl-gfx.md) |
+| XL_SYS sketch (Phase 3) | [`xl-sys.md`](xl-sys.md) |
+
+---
+
+*V1 is documentation-only until Phase 4–5 interpreter stub and first sealed BilISA crucible fixture exist.*
