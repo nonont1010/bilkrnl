@@ -68,4 +68,4 @@ Detail: [`docs/roadmap/2a-bilisa-crucible.md`](../docs/roadmap/2a-bilisa-crucibl
 - [x] Phase 2 — XL_GFX sketch
 - [x] Phase 3 — XL_SYS sketch
 - [x] Phase 4 — Host interpreter stub + bilvis mode (`BilVm`, `bilisa_addi42`)
-- [ ] Phase 5 — First sealed BilISA crucible fixture + golden
+- [x] Phase 5 — First sealed BilISA crucible fixture + golden (`addi42`, PATH_TAG=bilisa)

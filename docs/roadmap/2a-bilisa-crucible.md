@@ -22,9 +22,9 @@
 | 2 | XL_GFX sketch (ops, caps, out digests) | **Done (draft)** — [`isa/xl-gfx.md`](../isa/xl-gfx.md) |
 | 3 | XL_SYS sketch (tile pulse, mem ports, out digests) | **Done (draft)** — [`isa/xl-sys.md`](../isa/xl-sys.md) |
 | 4 | Host interpreter stub + bilvis mode (optional) | **Done** — `bilkrnl_core::bilisa::BilVm` + bilvis job `bilisa_addi42` |
-| 5 | First sealed BilISA crucible fixture + golden | Next |
+| 5 | First sealed BilISA crucible fixture + golden | **Done** — `tests/bilisa/golden/addi42_*` + `docs/isa/PARITY.md` |
 
-SoftISA remains stock verify until Phase 5+ dual-path policy.
+SoftISA remains stock verify default; BilISA golden is path-tagged and also gated in `verify.sh --quick`.
 
 ## Non-goals
 

@@ -66,3 +66,7 @@ path = "parity/test_digest_oracle.rs"
 [[test]]
 name = "test_lowered_goldens"
 path = "parity/test_lowered_goldens.rs"
+
+[[test]]
+name = "test_addi42_golden"
+path = "bilisa/test_addi42_golden.rs"

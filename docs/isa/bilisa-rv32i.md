@@ -137,7 +137,7 @@ Crucible artifacts remain comparable to SoftISA framing (`code_digest`, `out_dig
 | `code_digest` | SHA-256(sealed **code** bytes only, not header) |
 | `out_digest` | SHA-256(`out`) |
 | `artifact_digest` | Same composition as SoftISA (`exit_tag ‖ cycles ‖ out ‖ code_digest ‖ out_digest`) |
-| Path tag | Fixtures, CI greps, and `PARITY` siblings prefixed or keyed **`bilisa/`** vs **`softisa/`** (exact file layout = Phase 5) |
+| Path tag | Fixtures, CI greps, and [`PARITY.md`](PARITY.md) siblings keyed **`bilisa/`** vs **`softisa/`** |
 
 **OutPred (V1 demos):** default **`ExactBytes`** — ratify compares disposed `out` to a constant byte sequence (same pattern as [`SOFTISA-GUIDE.md`](../SOFTISA-GUIDE.md) workloads). **Sha256Eq** / **LenLe** are reserved for XL_GFX / XL_SYS tensor outputs (ADR-0001); not required for RV32I-only smoke tests.
 

@@ -1,0 +1,43 @@
+# BilISA digest parity (path-tagged)
+
+Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on the stock verify path; BilISA fixtures use **`PATH_TAG=bilisa`** (`bilkrnl_core::bilisa::PATH_TAG`) so goldens never alias SoftISA digests.
+
+| API | Role |
+|-----|------|
+| `bilkrnl_core::bilisa::BilVm` | RV32I host interpreter |
+| `fixture_addi42_ebreak` | Sealed code bytes + entry `0` |
+| `demo_addi42_spec` | `chamber_ratify` spec for the fixture |
+
+## Fixture `addi42`
+
+Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).
+
+| Field | Value |
+|-------|-------|
+| Caps | `Compute` (`1`) |
+| Budget | `max_cycles = 64`, `max_out_bytes = 8`, `max_mem_pages = 1` |
+| Exit | `Halt`, `cycles = 2`, `out` empty, `x1 = 42` |
+
+Code (8 bytes, LE): `93 00 a0 02 73 00 10 00`.
+
+### Pinned digests (1A / `BilVm::run`)
+
+| Field | SHA-256 |
+|-------|---------|
+| `code_digest` | `95cada9649027b280f82d587cd0f185ebd31a2b61742eac8aa728e0d049d76f8` |
+| `out_digest` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `artifact_digest` | `434ecc7811148e9137fc1fdacb12f79812cdebb061491502b77ca45ac4a94a21` |
+
+`artifact_digest` uses the same `artifact_bytes` layout as SoftISA (`exit_tag ‖ cycles_le64 ‖ out_len_le32 ‖ out ‖ code_digest ‖ out_digest`).
+
+Golden files: `tests/bilisa/golden/` (path prefix `bilisa/`, not `tests/system/golden/`).
+
+Host check:
+
+```text
+cargo test -p bilkrnl-tests --test test_addi42_golden
+```
+
+`scripts/verify.sh` and SoftISA sealed jobs (`policy` / `rev4` / `rot4` / `sum4`) are unchanged; BilISA does not replace SoftISA PARITY or ratify-gate goldens.
+
+See also: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7 (digests / path tag).
