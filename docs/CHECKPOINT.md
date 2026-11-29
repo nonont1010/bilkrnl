@@ -1,6 +1,6 @@
 ---
-status: COMPLETE — Phase 3 L1 + RTL sim; push under nonont1010
-next: optional Phase 5 converge — `cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick`
+status: COMPLETE — Phase 5 converge + RTL smoke green
+next: next workload or SoftISA RTL PARITY vectors — `cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick`
 depends: [bil-softcpu-rtl]
 ---
 
@@ -9,37 +9,37 @@ depends: [bil-softcpu-rtl]
 **Status:** COMPLETE  
 **Branch:** `main`
 
-## Goal (user words)
+## Goal
 
-Save Phase 3 + RTL execute plan; run Track A and Track B in parallel subagents.
+Phase 5 converge (named `blast [job]` + demo doc) in parallel with RTL Verilator smoke green under `nonont1010/bil-softcpu-rtl`.
 
-## Plan artifact
+## Plan artifacts
 
-[`docs/roadmap/phase3-rtl-execute.md`](roadmap/phase3-rtl-execute.md) — both tracks accepted.
+- [`docs/roadmap/phase5-rtl-smoke-execute.md`](roadmap/phase5-rtl-smoke-execute.md)
+- [`docs/roadmap/phase5-demo.md`](roadmap/phase5-demo.md)
 
 | Track | Result |
 |-------|--------|
-| A — L1 primitives | `policy_store` / `attestation` / `job` in bilkrnl-core; monitor `jobs`/`log`; 8 unit tests; `verify.sh --quick` OK |
-| B — RTL sim | https://github.com/nonont1010/bil-softcpu-rtl — SV + Verilator TB; smoke needs `verilator` |
+| A — Phase 5 | Monitor `blast [job]` for policy/rev4/rot4/sum4; attestation log; `verify.sh --quick` OK |
+| B — RTL smoke | https://github.com/nonont1010/bil-softcpu-rtl — `PASS: mmio MAGIC/VERSION/STATUS idle smoke` (Verilator 5.054) |
 
 ## Durable decisions
 
-- C `bil_isa.c` = sole in-tree 1C SoftISA body; Rust `softcpu` = MMIO wrap of `Vm`.
-- Dual-marker greps: `chamber: RATIFIED` (space) ≠ `chamber:<name>:`.
-- Monitor is **compile-time opt-in**; stock verify builds without `monitor`.
-- RTL **out-of-tree**; stock verify never needs Verilator.
+- Dispose → `chamber_ratify` → digest; monitor wraps, never bypasses.
+- Monitor compile-time opt-in (`MONITOR=1` / `--features monitor`).
+- RTL out-of-tree under `nonont1010`; stock bilkrnl verify never needs Verilator.
 - License: GPL-3.0-or-later.
 
-## Next steps (exact; pick one)
+## Next steps (pick)
 
-1. **Install Verilator** and run `make -C /home/bill/src/os/bil-softcpu-rtl/sim smoke`.  
-2. **Phase 5** converge demo (optional) — monitor + jobs + attestation narrative.  
-3. Archive/delete leftover `bsommers/bil-softcpu-rtl` if still present.
+1. **RTL PARITY vectors** — halt / host_escape in `bil-softcpu-rtl` (still no stock verify dep).  
+2. **Next sealed workload** — `cmp4` / `lenN` / `pack2` (WL-05).  
+3. **Pause** — arc complete through Phase 5.
 
 ## Resume command
 
 ```bash
 cd /home/bill/src/os/bilkrnl && git status -sb && ./scripts/verify.sh --quick
-# RTL smoke (needs verilator):
-#   make -C /home/bill/src/os/bil-softcpu-rtl/sim smoke
+MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh   # jobs / blast sum4 / log / quit
+make -C /home/bill/src/os/bil-softcpu-rtl/sim smoke
 ```

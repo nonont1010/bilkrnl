@@ -2,11 +2,15 @@
 
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
-use bilkrnl_core::chamber::{chamber_ratify, demo_policy_pass_spec, ChamberDecision};
+use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
 use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{artifact_digest, blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
-use bilkrnl_core::isa::fixture_policy_pass_program;
+use bilkrnl_core::isa::{
+    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
+    fixture_sum4_pass_program,
+};
+use bilkrnl_core::PolicyStore;
 
 use crate::serial;
 
@@ -14,27 +18,54 @@ use crate::serial;
 pub fn run_demo_commands() {
     serial::write_str("cli: help enclave-load enclave-run enclave-dispose chamber-ratify blast\r\n");
     serial::write_str("cli: blast\r\n");
-    do_blast(None);
+    do_blast("policy", None);
 }
 
-fn do_blast(mut log: Option<&mut bilkrnl_core::AttestationLog>) {
+/// Fixture + budget for a registered job name (budgets match `main.rs` blast blocks).
+fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
+    match name {
+        "policy" => {
+            let (entry, code) = fixture_policy_pass_program();
+            Some((entry, code, ResourceBudget::new(128, 8, 1)))
+        }
+        "rev4" => {
+            let (entry, code) = fixture_rev4_pass_program();
+            Some((entry, code, ResourceBudget::new(64, 8, 1)))
+        }
+        "rot4" => {
+            let (entry, code) = fixture_rot4_pass_program();
+            Some((entry, code, ResourceBudget::new(64, 8, 1)))
+        }
+        "sum4" => {
+            let (entry, code) = fixture_sum4_pass_program();
+            Some((entry, code, ResourceBudget::new(256, 8, 1)))
+        }
+        _ => None,
+    }
+}
+
+fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
+    let Some(policy) = PolicyStore::lookup(job) else {
+        serial::write_str("cli: unknown job ");
+        serial::write_str(job);
+        serial::write_str(" (try: policy|rev4|rot4|sum4)\r\n");
+        return;
+    };
+    let Some((entry, code, budget)) = job_image(job) else {
+        serial::write_str("cli: unknown job ");
+        serial::write_str(job);
+        serial::write_str("\r\n");
+        return;
+    };
+
     let mut slot = EnclaveSlot::new();
-    let (entry, code) = fixture_policy_pass_program();
-    let img = BytecodeImage::new(
-        entry,
-        code,
-        Cap::IoOutBounded,
-        ResourceBudget::new(128, 8, 1),
-    )
-    .expect("cli image");
+    let img = BytecodeImage::new(entry, code, Cap::IoOutBounded, budget).expect("cli image");
 
     match blast(&mut slot, img) {
         Ok(result) => {
             // Trust gate unchanged: dispose already done inside blast; ratify here.
-            let decision = chamber_ratify(&result, &demo_policy_pass_spec());
+            let decision = chamber_ratify(&result, &policy.spec);
             if let Some(log) = log.as_mut() {
-                let policy = bilkrnl_core::PolicyStore::lookup("policy")
-                    .expect("policy registry entry");
                 let att_decision = match &decision {
                     ChamberDecision::Ratified { .. } => {
                         bilkrnl_core::AttestationDecision::Ratified
@@ -86,12 +117,12 @@ fn write_u32(mut n: u32) {
 
 /// Interactive chamber monitor. Built only with `--features monitor` (MONITOR=1).
 ///
-/// Commands: `help`, `blast`, `jobs`, `log`, `quit`.
+/// Commands: `help`, `blast [job]`, `jobs`, `log`, `quit`.
 #[cfg(feature = "monitor")]
 pub fn run_monitor() {
     use bilkrnl_core::{job_list, AttestationLog};
 
-    serial::write_str("monitor: ready (help|blast|jobs|log|quit)\r\n");
+    serial::write_str("monitor: ready (help|blast [job]|jobs|log|quit)\r\n");
     let mut attest = AttestationLog::new();
     let mut line = [0u8; 64];
     loop {
@@ -103,17 +134,26 @@ pub fn run_monitor() {
         if cmd.is_empty() {
             continue;
         }
-        match cmd {
+        let (verb, rest) = match cmd.split_once(char::is_whitespace) {
+            Some((v, r)) => (v, Some(r.trim())),
+            None => (cmd, None),
+        };
+        match verb {
             "help" => {
-                serial::write_str("monitor: help blast jobs log quit\r\n");
-                serial::write_str("  blast — policy fixture → chamber_ratify (interp)\r\n");
+                serial::write_str("monitor: help blast [job] jobs log quit\r\n");
+                serial::write_str(
+                    "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
+                );
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");
                 serial::write_str("  quit  — exit monitor and halt\r\n");
             }
             "blast" => {
-                serial::write_str("cli: blast\r\n");
-                do_blast(Some(&mut attest));
+                let job = rest.filter(|s| !s.is_empty()).unwrap_or("policy");
+                serial::write_str("cli: blast ");
+                serial::write_str(job);
+                serial::write_str("\r\n");
+                do_blast(job, Some(&mut attest));
             }
             "jobs" => {
                 serial::write_str("monitor: jobs\r\n");

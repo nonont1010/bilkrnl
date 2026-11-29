@@ -3,10 +3,10 @@ gsd_state_version: '1.0'
 status: milestone_complete
 progress:
   total_phases: 5
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 1
   completed_plans: 1
-  percent: 80
+  percent: 100
 ---
 
 # Project State
@@ -16,19 +16,19 @@ progress:
 See: `.planning/PROJECT.md` (updated 2026-11-28)
 
 **Core value:** Dispose then ratify — consumable chamber digests.  
-**Current focus:** Phase 5 optional converge demo (or commit/push Phase 3+RTL)
+**Current focus:** Arc complete through Phase 5; optional next = RTL PARITY or WL-05
 
 ## Current Position
 
-Phase: 4 of 5 complete (Phase 3 L1 + Phase 4 sim skeleton landed this session)  
-Status: Phase 3+RTL sim committed; RTL remote = nonont1010/bil-softcpu-rtl  
-Last activity: 2026-11-28 — parallel Track A/B; rehome RTL under nonont1010; push
+Phase: 5 of 5 complete  
+Status: Phase 5 + RTL smoke integrated  
+Last activity: 2026-11-28 — named `blast [job]`; RTL MAGIC/VERSION smoke PASS (Verilator 5.054)
 
-Progress: [████████░░] 80%
+Progress: [██████████] 100%
 
 ## Notes
 
-- PRI-01..03 done; monitor `jobs`/`log` wired.
-- RTL smoke sources ready; Verilator not installed on host.
-- Optional Phase 5 remain.
+- PRI-01..03 done; monitor `jobs`/`log`/`blast [job]` wired.
+- Demo: `docs/roadmap/phase5-demo.md`
+- RTL: https://github.com/nonont1010/bil-softcpu-rtl
 - Resume: `docs/CHECKPOINT.md`
