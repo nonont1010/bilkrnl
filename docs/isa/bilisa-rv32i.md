@@ -112,19 +112,24 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 ## 6. Custom-opcode reservation
 
-Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`custom-0..3` in the ratified encoding map). **Per-quadrant hex primary-opcode values are not fixed in this doc** — they are recorded in the allocation table below when Phase 2–3 sketches land (avoid conflicting with “standard” opcode claims in prose).
+Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-| Reservation tag | Owner | V1 behavior | Future doc |
-|-----------------|-------|-------------|------------|
-| **UNALLOCATED** | — | All encodings in custom-0..3 quadrants **illegal** until mapped | This table |
-| **XL_GFX** | Graphics/math vec/mat/pack ops | Illegal in V1 base-only builds | [`xl-gfx.md`](xl-gfx.md) |
-| **XL_SYS** | Systolic tile / mem-compute pulse ops | Illegal in V1 base-only builds | [`xl-sys.md`](xl-sys.md) |
+In **RV32I V1 base-only** builds (before XL decode is wired), **every** encoding in custom-0..3 is **illegal**, regardless of owner row below.
+
+### Allocation table (frozen)
+
+| Quadrant | `opcode[6:0]` (binary) | Hex (`inst[6:0]`) | Owner | V1 behavior |
+|----------|------------------------|-------------------|-------|-------------|
+| **custom-0** | `0001011` | `0x0B` | **XL_GFX** | Illegal until XL decode; see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-1** | `0101011` | `0x2B` | **XL_GFX** (overflow / reserved to GFX) | Illegal until XL decode; see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-2** | `1011011` | `0x5B` | **XL_SYS** | Illegal until XL decode; see [`xl-sys.md`](xl-sys.md) |
+| **custom-3** | `1111011` | `0x7B` | **UNALLOCATED** (research reserve) | Illegal |
 
 Rules:
 
 1. No XL_GFX / XL_SYS opcode ships in the RV32I V1 interpreter without an update to this table.
 2. Do not repurpose standard RV32I encodings for customs.
-3. **`custom-0..3` quadrant ↔ primary opcode bit patterns:** TBD in the allocation table (cross-check against the current RISC-V unprivileged spec before implementation).
+3. **funct3 / funct7 / immediate layouts** for XL ops are **not** fixed here — remain TBD in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md).
 
 ---
 

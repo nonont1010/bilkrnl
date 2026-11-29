@@ -24,6 +24,7 @@ A research TCB that runs untrusted SoftISA bytecode in a disposable blast chambe
 - [x] Out-of-tree RTL/FPGA plan + sim skeleton against PARITY
 - [x] BilISA Phase 4 — host interpreter stub (+ bilvis `bilisa_addi42`)
 - [x] BilISA Phase 5 — first sealed BilISA crucible fixture + golden
+- [x] BilISA follow-on — custom opcode freeze + PolicyStore dual-path (`bilisa_addi42`)
 - [ ] More sealed workloads as needed (cmp4, lenN, …)
 
 ### Out of Scope

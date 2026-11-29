@@ -14,7 +14,7 @@ Software (or chamber-loaded stubs) must **explicitly** issue ingest/drain ops; t
 
 ## Custom encoding
 
-All `sys.*` ops live only in the RISC-V **custom** opcode spaces allocated in [`bilisa-rv32i.md`](bilisa-rv32i.md) — **separate sub-space from `XL_GFX`** (e.g. dedicated `custom-2` lane or `funct7` owner `SYS`; GFX owns a disjoint row). Illegal or unallocated encodings → `IllegalInstruction`. Funct/imm layouts are **TBD** at encode time; this doc fixes **semantics** only.
+Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct/imm layouts are **TBD** at encode time; this doc fixes **semantics** only.
 
 ## Pulse model
 

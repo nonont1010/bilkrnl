@@ -220,8 +220,10 @@ impl Session {
                 IsaEngine::Soft(vm)
             }
             IsaKind::Bilisa => {
-                self.policy_digest = Some(sha256(b"bilisa/addi42"));
-                self.push("os", format!("BilISA path_tag={BILISA_PATH_TAG}"));
+                let policy =
+                    PolicyStore::lookup(name).ok_or_else(|| format!("no policy for '{name}'"))?;
+                self.policy_digest = Some(policy.digest);
+                self.push("os", format!("PolicyStore::lookup({name})"));
                 let vm = BilVm::new(&code, entry, budget, caps)
                     .map_err(|_| "BilVm::new failed".to_string())?;
                 IsaEngine::Bil(vm)
@@ -465,7 +467,7 @@ impl Session {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let mut jobs: Vec<JobView> = job_list()
+        let jobs: Vec<JobView> = job_list()
             .into_iter()
             .map(|j| JobView {
                 id: j.id,
@@ -473,12 +475,6 @@ impl Session {
                 image_digest: hex32(&j.image_digest).as_str().to_string(),
             })
             .collect();
-        let (_, bil_code) = bilisa::fixture_addi42_ebreak();
-        jobs.push(JobView {
-            id: 100,
-            name: "bilisa_addi42".to_string(),
-            image_digest: hex32(&sha256(&bil_code)).as_str().to_string(),
-        });
 
         let (isa_str, path_tag) = match self.isa_kind {
             IsaKind::Softisa => ("softisa".into(), "softisa".into()),

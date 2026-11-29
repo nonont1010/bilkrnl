@@ -69,3 +69,5 @@ Detail: [`docs/roadmap/2a-bilisa-crucible.md`](../docs/roadmap/2a-bilisa-crucibl
 - [x] Phase 3 — XL_SYS sketch
 - [x] Phase 4 — Host interpreter stub + bilvis mode (`BilVm`, `bilisa_addi42`)
 - [x] Phase 5 — First sealed BilISA crucible fixture + golden (`addi42`, PATH_TAG=bilisa)
+- [x] Follow-on — Freeze custom-0..3 opcode table (`bilisa-rv32i.md` §6)
+- [x] Follow-on — Dual-path PolicyStore / `job_list` for `bilisa_addi42`

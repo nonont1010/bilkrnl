@@ -1,6 +1,6 @@
 # 2A — BilISA / Crucible / XL_GFX / XL_SYS
 
-**Status:** In progress (ADR Accepted)  
+**Status:** Complete (ADR Accepted + follow-ons)  
 **ADR:** [`adr/0001-bilisa-rv-crucible.md`](../adr/0001-bilisa-rv-crucible.md)  
 **Glossary:** [`glossary/CRUCIBLE.md`](../glossary/CRUCIBLE.md)  
 **Depends on:** SoftISA sealed path remains green (`./scripts/verify.sh --quick`)
@@ -25,6 +25,13 @@
 | 5 | First sealed BilISA crucible fixture + golden | **Done** — `tests/bilisa/golden/addi42_*` + `docs/isa/PARITY.md` |
 
 SoftISA remains stock verify default; BilISA golden is path-tagged and also gated in `verify.sh --quick`.
+
+### Follow-ons (post Phase 5)
+
+| Item | Status |
+|------|--------|
+| Freeze custom-0..3 primary opcodes in [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §6 | **Done** — GFX `0x0B`/`0x2B`, SYS `0x5B`, UNALLOC `0x7B` |
+| Dual-path `PolicyStore` / `job_list` for `bilisa_addi42` | **Done** — BKPOL1 digest; bilvis uses registry |
 
 ## Non-goals
 

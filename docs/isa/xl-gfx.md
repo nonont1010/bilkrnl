@@ -15,7 +15,7 @@ RISC-V–compatible **research BilISA** custom extension for vec/mat/pack math o
 | Strided buffer operands (host-visible linear RAM) | Systolic pulses (see XL_SYS) |
 | Cycle + byte budgets; crucible `out` digests | RV64GC, V extension, certified RISC-V claims |
 
-Custom instructions live only in the **RISC-V custom opcode space** allocated in the RV32I map (funct / `custom-0..2` slots — **TBD**; authoritative table in [`bilisa-rv32i.md`](bilisa-rv32i.md)). Compatible, not ratified.
+Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX overflow) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-2** is XL_SYS, **custom-3** unallocated. Funct3/funct7 encodings remain TBD in this doc. Compatible, not ratified.
 
 ---
 

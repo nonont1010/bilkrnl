@@ -28,7 +28,7 @@ quit
 | Step | Expect |
 |------|--------|
 | `help` | Documents `blast [job]` (default `policy`) |
-| `jobs` | Lists four JobHandles (`policy`, `rev4`, `rot4`, `sum4`) |
+| `jobs` | Lists five JobHandles (`policy`, `rev4`, `rot4`, `sum4`, `bilisa_addi42`) |
 | `blast sum4` | `cli: blast sum4` then `cli: RATIFIED` + digest |
 | `log` | One attestation row (RATIFIED + img/pol/art digests) |
 | `quit` | `monitor: bye` then guest halt |
