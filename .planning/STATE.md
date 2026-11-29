@@ -13,23 +13,22 @@ progress:
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-11-28)
+See: `.planning/PROJECT.md`
 
 **Core value:** Dispose then ratify — consumable chamber digests.  
-**Current focus:** bilvis HUD shipped; optional next = RTL PARITY or WL-05
+**Current focus:** SoftISA arc sealed; next = BilISA/Crucible if ADR-0001 accepted
 
 ## Current Position
 
-Phase: 5 of 5 complete (+ host visual debugger)  
-Status: bilvis uncommitted until push  
-Last activity: 2026-11-28 — `tools/bilvis` SoftISA/chamber HUD
+Phase: SoftISA next-arc 5/5 complete (+ bilvis)  
+Status: Checkpoint sealed; ADR-0001 Proposed (uncommitted→this commit)  
+Last activity: 2026-11-28 — checkpoint; BilISA intent/ADR/2a roadmap
 
-Progress: [██████████] 100%
+Progress: [██████████] 100% (SoftISA arc)
 
 ## Notes
 
-- PRI-01..03 done; monitor `jobs`/`log`/`blast [job]` wired.
 - bilvis: `cargo run -p bilvis -- serve --open`
-- Demo: `docs/roadmap/phase5-demo.md`
 - RTL: https://github.com/nonont1010/bil-softcpu-rtl
+- Next arc seed: `docs/adr/0001-bilisa-rv-crucible.md`
 - Resume: `docs/CHECKPOINT.md`
