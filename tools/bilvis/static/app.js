@@ -3,10 +3,18 @@
 const $ = (id) => document.getElementById(id);
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+  } catch (e) {
+    throw new Error(
+      "server unreachable (Failed to fetch) — is `bilvis serve` still running on this port? " +
+        "Restart: cargo run -p bilvis -- serve --open"
+    );
+  }
   const text = await res.text();
   let data;
   try {

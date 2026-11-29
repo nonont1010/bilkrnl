@@ -10,7 +10,9 @@ cargo run -p bilvis -- serve --open
 # → http://127.0.0.1:7780/
 ```
 
-Flags: `--host`, `--port`, `--open` (xdg-open).
+Leave that process running. If the HUD shows **Failed to fetch**, the server exited (or the tab points at a dead port) — restart the command above.
+
+Flags: `--host` (default `0.0.0.0`), `--port` (default `7780`), `--open` (xdg-open).
 
 ## Demo path
 

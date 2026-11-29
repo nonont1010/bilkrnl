@@ -15,7 +15,8 @@ fn main() {
     let cmd = args.next().unwrap_or_else(|| "help".into());
     match cmd.as_str() {
         "serve" => {
-            let mut host = "127.0.0.1".to_string();
+            // Bind all interfaces so both 127.0.0.1 and localhost (::1) can reach us.
+            let mut host = "0.0.0.0".to_string();
             let mut port = 7780u16;
             while let Some(a) = args.next() {
                 match a.as_str() {
@@ -27,7 +28,6 @@ fn main() {
                             .unwrap_or(port);
                     }
                     "--open" => {
-                        // handled after bind message via env flag
                         env::set_var("BILVIS_OPEN", "1");
                     }
                     other => {
@@ -38,7 +38,8 @@ fn main() {
             }
             let addr = format!("{host}:{port}");
             if env::var_os("BILVIS_OPEN").is_some() {
-                let url = format!("http://{addr}/");
+                // Prefer IPv4 loopback URL (matches common xdg-open / Chrome behavior).
+                let url = format!("http://127.0.0.1:{port}/");
                 let _ = process::Command::new("xdg-open").arg(&url).spawn();
             }
             let session = Arc::new(Mutex::new(Session::new()));
