@@ -3,7 +3,7 @@
 //! Handles name sealed fixtures; running a job still goes through
 //! dispose→[`crate::chamber::chamber_ratify`] — never a trust bypass.
 
-use crate::bilisa::fixture_addi42_ebreak;
+use crate::bilisa::{fixture_addi42_ebreak, fixture_pack8_ebreak};
 use crate::digest::sha256;
 use crate::isa::{
     fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
@@ -23,14 +23,15 @@ fn digest_of_code(code: &[u8]) -> [u8; 32] {
     sha256(code)
 }
 
-/// Registered L1 jobs in stable id order (SoftISA fixtures + BilISA `bilisa_addi42`).
-pub fn job_list() -> [JobHandle; 6] {
+/// Registered L1 jobs in stable id order (SoftISA fixtures + BilISA `bilisa_addi42` / `bilisa_pack8`).
+pub fn job_list() -> [JobHandle; 7] {
     let (_, policy) = fixture_policy_pass_program();
     let (_, rev4) = fixture_rev4_pass_program();
     let (_, rot4) = fixture_rot4_pass_program();
     let (_, sum4) = fixture_sum4_pass_program();
     let (_, cmp4) = fixture_cmp4_pass_program();
     let (_, bilisa_addi42) = fixture_addi42_ebreak();
+    let (_, bilisa_pack8) = fixture_pack8_ebreak();
     [
         JobHandle {
             id: 0,
@@ -62,6 +63,11 @@ pub fn job_list() -> [JobHandle; 6] {
             name: "bilisa_addi42",
             image_digest: digest_of_code(&bilisa_addi42),
         },
+        JobHandle {
+            id: 6,
+            name: "bilisa_pack8",
+            image_digest: digest_of_code(&bilisa_pack8),
+        },
     ]
 }
 
@@ -76,15 +82,16 @@ mod tests {
     use crate::policy_store::PolicyStore;
 
     #[test]
-    fn list_has_six_named_jobs() {
+    fn list_has_seven_named_jobs() {
         let jobs = job_list();
-        assert_eq!(jobs.len(), 6);
+        assert_eq!(jobs.len(), 7);
         assert_eq!(jobs[0].name, "policy");
         assert_eq!(jobs[1].name, "rev4");
         assert_eq!(jobs[2].name, "rot4");
         assert_eq!(jobs[3].name, "sum4");
         assert_eq!(jobs[4].name, "cmp4");
         assert_eq!(jobs[5].name, "bilisa_addi42");
+        assert_eq!(jobs[6].name, "bilisa_pack8");
         for (i, j) in jobs.iter().enumerate() {
             assert_eq!(j.id, i as u32);
             assert_ne!(j.image_digest, [0u8; 32]);
