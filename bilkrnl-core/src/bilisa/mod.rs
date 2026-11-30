@@ -253,9 +253,9 @@ impl BilVm {
                 let addr = self.reg_read(rs1).wrapping_add(imm_s(insn));
                 let val = self.reg_read(rs2);
                 match funct3 {
-                    0 => self.store_bytes(addr, &[val as u8])?,            // SB
+                    0 => self.store_bytes(addr, &[val as u8])?, // SB
                     1 => self.store_bytes(addr, &(val as u16).to_le_bytes())?, // SH
-                    2 => self.store_bytes(addr, &val.to_le_bytes())?,      // SW
+                    2 => self.store_bytes(addr, &val.to_le_bytes())?, // SW
                     _ => return illegal(),
                 }
                 self.pc = next_pc;
@@ -265,15 +265,15 @@ impl BilVm {
                 let a = self.reg_read(rs1);
                 let imm = imm_i(insn);
                 let val = match funct3 {
-                    0 => a.wrapping_add(imm),                          // ADDI
-                    2 => ((a as i32) < (imm as i32)) as u32,           // SLTI
-                    3 => (a < imm) as u32,                             // SLTIU
-                    4 => a ^ imm,                                      // XORI
-                    6 => a | imm,                                      // ORI
-                    7 => a & imm,                                      // ANDI
+                    0 => a.wrapping_add(imm),                // ADDI
+                    2 => ((a as i32) < (imm as i32)) as u32, // SLTI
+                    3 => (a < imm) as u32,                   // SLTIU
+                    4 => a ^ imm,                            // XORI
+                    6 => a | imm,                            // ORI
+                    7 => a & imm,                            // ANDI
                     // Shift-immediates: imm[11:5] is funct7; shamt = imm[4:0] (shamt>31 ⇒ funct7 bit0 set ⇒ illegal).
-                    1 if funct7 == 0x00 => a << rs2,                   // SLLI
-                    5 if funct7 == 0x00 => a >> rs2,                   // SRLI
+                    1 if funct7 == 0x00 => a << rs2, // SLLI
+                    5 if funct7 == 0x00 => a >> rs2, // SRLI
                     5 if funct7 == 0x20 => ((a as i32) >> rs2) as u32, // SRAI
                     _ => return illegal(),
                 };
@@ -286,16 +286,16 @@ impl BilVm {
                 let b = self.reg_read(rs2);
                 let sh = b & 0x1f;
                 let val = match (funct7, funct3) {
-                    (0x00, 0) => a.wrapping_add(b),                   // ADD
-                    (0x20, 0) => a.wrapping_sub(b),                   // SUB
-                    (0x00, 1) => a << sh,                             // SLL
-                    (0x00, 2) => ((a as i32) < (b as i32)) as u32,    // SLT
-                    (0x00, 3) => (a < b) as u32,                      // SLTU
-                    (0x00, 4) => a ^ b,                               // XOR
-                    (0x00, 5) => a >> sh,                             // SRL
-                    (0x20, 5) => ((a as i32) >> sh) as u32,           // SRA
-                    (0x00, 6) => a | b,                               // OR
-                    (0x00, 7) => a & b,                               // AND
+                    (0x00, 0) => a.wrapping_add(b),                // ADD
+                    (0x20, 0) => a.wrapping_sub(b),                // SUB
+                    (0x00, 1) => a << sh,                          // SLL
+                    (0x00, 2) => ((a as i32) < (b as i32)) as u32, // SLT
+                    (0x00, 3) => (a < b) as u32,                   // SLTU
+                    (0x00, 4) => a ^ b,                            // XOR
+                    (0x00, 5) => a >> sh,                          // SRL
+                    (0x20, 5) => ((a as i32) >> sh) as u32,        // SRA
+                    (0x00, 6) => a | b,                            // OR
+                    (0x00, 7) => a & b,                            // AND
                     _ => return illegal(),
                 };
                 self.reg_write(rd, val);
@@ -319,7 +319,7 @@ impl BilVm {
                 }
             }
             OP_SYSTEM => illegal(),
-OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
+            OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
             OP_CUSTOM1 => illegal(),
             OP_CUSTOM2 => {
                 xl_sys::step(self, funct3, funct7, rs1)?;
@@ -362,6 +362,7 @@ OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
         self.pc = 0;
         self.caps = Cap::None;
         self.account = BudgetAccount::default();
+        self.xl_sys = xl_sys::XlSysState::default();
     }
 }
 
@@ -448,7 +449,10 @@ mod tests {
         assert!(vm.out.is_empty());
         assert!(res.out.is_empty());
         let decision = chamber_ratify(&res, &demo_addi42_spec());
-        assert!(matches!(decision, crate::chamber::ChamberDecision::Ratified { .. }));
+        assert!(matches!(
+            decision,
+            crate::chamber::ChamberDecision::Ratified { .. }
+        ));
     }
 
     #[test]
@@ -565,9 +569,9 @@ mod tests {
     #[test]
     fn sh_then_lh_lhu_sign_and_zero_extend() {
         let vm = run_ok(&[
-            lui(1, 0xffff8),         // x1 = 0xffff8000
-            addi(2, 0, 0x100),       // base
-            enc_s(1, 2, 1, 0),       // sh x1, 0(x2) → 0x8000
+            lui(1, 0xffff8),            // x1 = 0xffff8000
+            addi(2, 0, 0x100),          // base
+            enc_s(1, 2, 1, 0),          // sh x1, 0(x2) → 0x8000
             enc_i(OP_LOAD, 1, 3, 2, 0), // lh
             enc_i(OP_LOAD, 5, 4, 2, 0), // lhu
             EBREAK,
@@ -580,9 +584,9 @@ mod tests {
     #[test]
     fn sb_then_lb_lbu_sign_and_zero_extend() {
         let vm = run_ok(&[
-            addi(1, 0, -2),          // 0xfffffffe
+            addi(1, 0, -2), // 0xfffffffe
             addi(2, 0, 0x100),
-            enc_s(0, 2, 1, 3),       // sb x1, 3(x2) → 0xfe
+            enc_s(0, 2, 1, 3),          // sb x1, 3(x2) → 0xfe
             enc_i(OP_LOAD, 0, 3, 2, 3), // lb
             enc_i(OP_LOAD, 4, 4, 2, 3), // lbu
             EBREAK,
@@ -669,9 +673,9 @@ mod tests {
     fn slli_srli_srai() {
         let vm = run_ok(&[
             addi(1, 0, 1),
-            enc_i(OP_OP_IMM, 1, 2, 1, 31),            // slli x2,x1,31 → 0x80000000
-            enc_i(OP_OP_IMM, 5, 3, 2, 31),            // srli → 1
-            enc_i(OP_OP_IMM, 5, 4, 2, 31 | 0x400),    // srai → 0xffffffff
+            enc_i(OP_OP_IMM, 1, 2, 1, 31), // slli x2,x1,31 → 0x80000000
+            enc_i(OP_OP_IMM, 5, 3, 2, 31), // srli → 1
+            enc_i(OP_OP_IMM, 5, 4, 2, 31 | 0x400), // srai → 0xffffffff
             EBREAK,
         ]);
         assert_eq!(vm.x[2], 0x8000_0000);
@@ -702,12 +706,12 @@ mod tests {
     #[test]
     fn sll_srl_sra_use_low_5_bits_of_rs2() {
         let vm = run_ok(&[
-            lui(1, 0x80000),                         // x1 = 0x80000000
-            addi(2, 0, 33),                          // shamt = 33 & 31 = 1
-            enc_r(0x00, 5, 3, 1, 2),                 // srl → 0x40000000
-            enc_r(0x20, 5, 4, 1, 2),                 // sra → 0xc0000000
+            lui(1, 0x80000),         // x1 = 0x80000000
+            addi(2, 0, 33),          // shamt = 33 & 31 = 1
+            enc_r(0x00, 5, 3, 1, 2), // srl → 0x40000000
+            enc_r(0x20, 5, 4, 1, 2), // sra → 0xc0000000
             addi(5, 0, 1),
-            enc_r(0x00, 1, 6, 5, 2),                 // sll 1<<1 = 2
+            enc_r(0x00, 1, 6, 5, 2), // sll 1<<1 = 2
             EBREAK,
         ]);
         assert_eq!(vm.x[3], 0x4000_0000);

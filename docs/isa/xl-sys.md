@@ -14,7 +14,7 @@ Software (or chamber-loaded stubs) must **explicitly** issue ingest/drain ops; t
 
 ## Custom encoding
 
-Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch); semantics below. **Illegal** in RV32I V1 BilVm until XL decode lands.
+Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch); semantics below. V1 `BilVm` decodes only the ops listed under [V1 decode status](#encoding-frozen-sketch); all other funct values are illegal.
 
 ## Pulse model
 
@@ -85,6 +85,8 @@ chamber output.
 - Max tile volume `M×N×K`, max pulses, max C write bytes per drain.
 - Optional enable for `atomic_add_c`.
 - Missing cap or budget exhaustion → fault before side effect.
+
+**V1 rule (live in `BilVm`):** `sys.cfg_tile` and `sys.pulse_mac` require `caps >= Compute` (the base interpreter gate). `sys.drain_acc` appends to chamber `out` and therefore additionally requires `caps >= IoOutBounded`; with only `Compute` it faults `MissingCap` before touching `out` or the output budget. `Cap` discriminants are unchanged.
 
 ## Candidate ops
 

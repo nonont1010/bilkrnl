@@ -1,5 +1,6 @@
 use super::BilVm;
 use crate::budget::BudgetError;
+use crate::cap::Cap;
 use crate::isa::FaultKind;
 
 const OP_CUSTOM2: u8 = 0x5b;
@@ -58,6 +59,9 @@ pub(super) fn step(vm: &mut BilVm, funct3: u32, funct7: u32, rs1: usize) -> Resu
             Ok(())
         }
         DRAIN_ACC => {
+            if vm.caps < Cap::IoOutBounded {
+                return Err(FaultKind::MissingCap);
+            }
             if !vm.xl_sys.configured {
                 return Err(FaultKind::IllegalOpcode(OP_CUSTOM2));
             }
@@ -77,6 +81,7 @@ pub(super) fn step(vm: &mut BilVm, funct3: u32, funct7: u32, rs1: usize) -> Resu
 #[cfg(test)]
 mod tests {
     use super::super::BilVm;
+    use super::XlSysState;
     use crate::budget::ResourceBudget;
     use crate::cap::Cap;
     use crate::isa::FaultKind;
@@ -90,14 +95,12 @@ mod tests {
         ((funct7 << 25) | (rs1 << 15) | OP_CUSTOM2).to_le_bytes()
     }
 
+    fn vm_with_caps(code: &[u8], max_out_bytes: u32, caps: Cap) -> BilVm {
+        BilVm::new(code, 0, ResourceBudget::new(16, max_out_bytes, 1), caps).expect("new")
+    }
+
     fn vm_with_code(code: &[u8], max_out_bytes: u32) -> BilVm {
-        BilVm::new(
-            code,
-            0,
-            ResourceBudget::new(16, max_out_bytes, 1),
-            Cap::Compute,
-        )
-        .expect("new")
+        vm_with_caps(code, max_out_bytes, Cap::IoOutBounded)
     }
 
     fn put_cfg(vm: &mut BilVm, addr: usize, accum_w_bits: u16, a_base: u32) {
@@ -185,6 +188,49 @@ mod tests {
     #[test]
     fn unknown_sys_funct_is_illegal() {
         let mut vm = vm_with_code(&sys_insn(0b1111111, 0), 4);
+        assert_eq!(vm.step(), Err(FaultKind::IllegalOpcode(OP_CUSTOM2 as u8)));
+    }
+
+    #[test]
+    fn drain_requires_io_out_bounded_cap() {
+        let mut code = Vec::new();
+        code.extend_from_slice(&sys_insn(CFG_TILE, 1));
+        code.extend_from_slice(&sys_insn(DRAIN_ACC, 0));
+        let mut vm = vm_with_caps(&code, 4, Cap::Compute);
+        vm.x[1] = 64;
+        put_cfg(&mut vm, 64, 32, 96);
+
+        vm.step().expect("cfg is allowed with Compute");
+        assert_eq!(vm.step(), Err(FaultKind::MissingCap));
+        assert!(vm.out.is_empty());
+        assert_eq!(vm.account.out_bytes, 0);
+    }
+
+    #[test]
+    fn zeroize_clears_xl_sys_state() {
+        let mut code = Vec::new();
+        code.extend_from_slice(&sys_insn(CFG_TILE, 1));
+        code.extend_from_slice(&sys_insn(PULSE_MAC, 0));
+        let mut vm = vm_with_code(&code, 4);
+        vm.x[1] = 64;
+        put_cfg(&mut vm, 64, 32, 96);
+        vm.mem[96..100].copy_from_slice(&7u32.to_le_bytes());
+        vm.step().expect("cfg");
+        vm.step().expect("pulse");
+        assert_eq!(vm.xl_sys.pulse_ctr, 1);
+
+        vm.zeroize();
+
+        assert_eq!(
+            format!("{:?}", vm.xl_sys),
+            format!("{:?}", XlSysState::default())
+        );
+        assert_eq!(vm.xl_sys.pulse_ctr, 0);
+        assert_eq!(vm.xl_sys.a_base, 0);
+        // Private `configured`/`acc` cleared: drain after zeroize needs caps and cfg.
+        vm.caps = Cap::IoOutBounded;
+        vm.pc = 0;
+        vm.mem[0..4].copy_from_slice(&sys_insn(DRAIN_ACC, 0));
         assert_eq!(vm.step(), Err(FaultKind::IllegalOpcode(OP_CUSTOM2 as u8)));
     }
 }

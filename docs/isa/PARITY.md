@@ -19,7 +19,11 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | Shift-imm `shamt > 31` / bad `funct7` | `IllegalOpcode(0x13)` |
 | R-type with unknown `funct7`/`funct3` (incl. M-ext) | `IllegalOpcode(0x33)` |
 | `fence.i`, `fence.tso`, `pause` | `IllegalOpcode(0x0f)` |
-| Compressed (16-bit) / custom quadrants | `IllegalOpcode(opcode)` (XL arms land in separate tasks) |
+| Compressed (16-bit), custom-1, custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
+| `xl.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
+| `sys.cfg_tile` / `sys.pulse_mac` (custom-2) | Live; need `Compute`; `cfg_tile` resets scalar accumulator |
+| `sys.drain_acc` (custom-2) | Live; needs `IoOutBounded` (`MissingCap` otherwise), charges `out` budget before write |
+| `BilVm::zeroize` | Clears mem/out/regs/pc/caps/account **and** XL_SYS tile state |
 
 Unit tests: `cargo test -p bilkrnl-core --lib bilisa::`.
 

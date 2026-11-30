@@ -59,13 +59,8 @@ fn reg_read(vm: &BilVm, register: usize) -> u32 {
 }
 
 fn load_u32(vm: &mut BilVm, addr: u32) -> Result<u32, FaultKind> {
-    vm.account
-        .note_addr(addr, &vm.budget)
-        .map_err(|_| FaultKind::MemOob)?;
-    let start = addr as usize;
-    let end = start.checked_add(4).ok_or(FaultKind::MemOob)?;
-    let bytes = vm.mem.get(start..end).ok_or(FaultKind::MemOob)?;
-    Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    // Same bounds + mem high-water accounting as RV32I `LW` (start and last byte).
+    vm.load_word(addr)
 }
 
 #[cfg(test)]
@@ -118,5 +113,23 @@ mod tests {
         let mut vm = BilVm::new(&custom1, 0, budget, Cap::Compute).expect("new vm");
 
         assert_eq!(vm.step(), Err(FaultKind::IllegalOpcode(0x2b)));
+    }
+
+    #[test]
+    fn descriptor_straddling_page_updates_high_water_like_lw() {
+        let code = PACK_RGBA8.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 2);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        let descriptor_addr = 4094usize;
+        vm.x[1] = descriptor_addr as u32;
+        let words = [64u32, 4, 0, 4];
+        for (i, w) in words.iter().enumerate() {
+            let at = descriptor_addr + i * 4;
+            vm.mem[at..at + 4].copy_from_slice(&w.to_le_bytes());
+        }
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(vm.account.mem_high_water_pages, 2);
     }
 }
