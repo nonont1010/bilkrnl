@@ -21,17 +21,10 @@ Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX o
 
 ## Capability gate
 
-BilISA caps extend the SoftISA poset (weakest → strongest):
-
-`None < Compute < GfxCompute < IoOutBounded` *(provisional names; exact ordinals TBD with RV32I doc)*
-
-| Rule | Semantics |
-|------|-----------|
-| **Subset** | `GfxCompute` ⊆ chamber `required_caps_ceiling`; entry `initial_caps` must be ≤ ceiling. |
-| **Step** | Every RV32I step still requires `Compute`. Each `gfx.*` op additionally requires `caps ≥ GfxCompute`. |
-| **Ratchet** | Caps may only weaken downward (`CapPoset::weaken`); strengthen → **cap miss** fault. |
-| **Budget** | Per-op and per-job `max_gfx_ops` / `max_gfx_bytes` (image header fields TBD) charge before execution; exceed → **budget** fault. |
-| **Exit** | Successful crucible paths typically weaken past `GfxCompute` before `Halt`, same discipline as IO demos. |
+The V1 stub requires `caps >= Compute`. It does not add or renumber capability
+discriminants; `GfxCompute` remains a possible future documentation concept.
+The normal BilVM cycle charge performed before dispatch is the only charge for
+the V1 `gfx.pack_rgba8` stub.
 
 ---
 
@@ -39,14 +32,20 @@ BilISA caps extend the SoftISA poset (weakest → strongest):
 
 All GFX state is **ordinary byte-addressable RAM** (Crucible linear map). No side-port MMIO in V1.
 
-A **GFX descriptor** (fixed layout TBD, likely 16–32 B) names:
+### V1 descriptor (frozen)
 
-| Field | Role |
-|-------|------|
-| `base` | `u32` start address |
-| `len_elems` | Element count (interpretation per op) |
-| `stride` | Byte stride between logical elements (`0` = dense) |
-| `width` | Bytes per element (`4` for `f32`/vec4, `16` for `mat4`, etc.) |
+A GFX descriptor is exactly 16 bytes in little-endian field order:
+
+| Offset | Type | Field | Semantics |
+|--------|------|-------|-----------|
+| 0 | `u32` | `base` | Start address |
+| 4 | `u32` | `len_elems` | Logical element count |
+| 8 | `u32` | `stride_bytes` | Byte stride; `0` means dense (`width_bytes`) |
+| 12 | `u32` | `width_bytes` | Bytes per element |
+
+`rs1` contains the guest address of descriptor A. `rs2` contains descriptor B
+when an operation uses it and is otherwise unused. `rd` names a destination
+descriptor or, where specified, the scalar result GPR.
 
 Operands are passed via GPR pairs (base reg + offset) or inline immediates pointing at descriptors in RAM. Loads/stores use the same OOB rules as RV32I loads; **descriptor + indexed access** that crosses `base + (len-1)*stride + width` → **OOB** fault.
 
@@ -64,7 +63,7 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 | `gfx.madd4` | Fused `a*b+c` per lane on vec4 buffers (`dst[i] = a[i]*b[i]+c[i]`). |
 | `gfx.lerp4` | Per-lane `lerp(a,b,t)` with shared or per-lane `t`. |
 | `gfx.clamp4` | Per-lane clamp to `[lo, hi]` (immediate or buffer bounds). |
-| `gfx.pack_rgba8` | Four `f32` lanes (0..1) → one `u32` rgba8 (saturate + round-nearest). |
+| `gfx.pack_rgba8` | Four `f32` lanes (0..1) from descriptor A → one `u32` rgba8 in `x[rd]` (saturate + round-nearest). |
 | `gfx.unpack_rgba8` | One `u32` rgba8 → four normalized `f32` lanes in 0..1. |
 | `gfx.mat3_mul` | 3×3 × vec3 or 3×3 × 3×3 multiply into strided destination. |
 | `gfx.mat4_mul` | 4×4 × vec4 or 4×4 × 4×4 multiply into strided destination. |
@@ -87,7 +86,7 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 | `gfx.madd4` | `0x0B` | `0b000` | `0b0000010` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.lerp4` | `0x0B` | `0b000` | `0b0000011` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.clamp4` | `0x0B` | `0b000` | `0b0000100` | rs1/rs2/rd = descriptor ptrs TBD |
-| `gfx.pack_rgba8` | `0x0B` | `0b000` | `0b0000101` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.pack_rgba8` | `0x0B` | `0b000` | `0b0000101` | `rs1` = descriptor A, `rs2` unused, `rd` = result GPR |
 | `gfx.unpack_rgba8` | `0x0B` | `0b000` | `0b0000110` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.mat3_mul` | `0x0B` | `0b000` | `0b0000111` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.mat4_mul` | `0x0B` | `0b000` | `0b0001000` | rs1/rs2/rd = descriptor ptrs TBD |
@@ -104,8 +103,8 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 
 Before a custom `gfx.*` insn executes (after RV32I fetch/decode):
 
-1. Charge cycle(s) + GFX byte budget.
-2. Require `caps ≥ GfxCompute` and `caps ≥ Compute`.
+1. Charge one normal BilVM cycle (no separate GFX byte charge in the V1 stub).
+2. Require `caps ≥ Compute`.
 3. Decode funct; unknown/custom reserved slot → **illegal funct**.
 4. Resolve descriptors; any touch outside RAM or tile bounds → **OOB**.
 5. Execute; writeback only through declared strides.
@@ -117,7 +116,7 @@ Before a custom `gfx.*` insn executes (after RV32I fetch/decode):
 | Fault | When |
 |-------|------|
 | **OOB** | Address, stride walk, or tile rectangle escapes linear RAM / descriptor `len`. |
-| **Cap miss** | Step or `gfx.*` without `Compute` / `GfxCompute`; illegal weaken. |
+| **Cap miss** | Step or `gfx.*` without `Compute`; illegal weaken. |
 | **Budget** | `max_cycles`, `max_gfx_ops`, or `max_gfx_bytes` exceeded. |
 | **Illegal funct** | Unallocated custom encoding or reserved funct3/funct7 combo. |
 
@@ -148,6 +147,6 @@ Host must not see `out` during execution; predicates compare only after dispose.
 
 ## Open items (Phase 2)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)) and V1 **`funct3`/`funct7`** rows in the sketch table above. **Still TBD:** GFX descriptor layout, rs1/rs2/rd usage, and immediate packing for each mnemonic.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte descriptor layout above. Operand usage is frozen for `gfx.pack_rgba8`; other operations remain TBD.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
 - Golden crucible fixture: minimal `dot4` + `pack_rgba8` → `Sha256Eq` (Phase 5).
