@@ -10,15 +10,15 @@ mod softcpu_mmio;
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{
-    chamber_ratify, demo_policy_pass_spec, demo_rev4_pass_spec, demo_rot4_pass_spec,
-    demo_sum4_pass_spec, ChamberDecision,
+    chamber_ratify, demo_cmp4_pass_spec, demo_policy_pass_spec, demo_rev4_pass_spec,
+    demo_rot4_pass_spec, demo_sum4_pass_spec, ChamberDecision,
 };
 use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
-    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
-    fixture_sum4_pass_program, EnclaveResult,
+    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
+    fixture_rot4_pass_program, fixture_sum4_pass_program, EnclaveResult,
 };
 use uefi::prelude::*;
 use uefi::runtime::{self, ResetType};
@@ -158,6 +158,31 @@ fn main() -> Status {
                 );
             }
             Err(()) => serial::write_str("blast:sum4: ERROR\r\n"),
+        }
+    }
+
+    // Workload 5: sealed 4-byte equality (AA BB CC DD == AA BB CC DD → 0x01).
+    {
+        let (entry, code) = fixture_cmp4_pass_program();
+        let img = BytecodeImage::new(
+            entry,
+            code,
+            Cap::IoOutBounded,
+            ResourceBudget::new(256, 8, 1),
+        )
+        .expect("cmp4 image");
+        match blast_auto(img) {
+            Ok((result, via)) => {
+                serial::write_str("blast: cmp4 via ");
+                serial::write_str(via);
+                serial::write_str("\r\n");
+                ratify_line(
+                    "chamber:cmp4:",
+                    &result,
+                    chamber_ratify(&result, &demo_cmp4_pass_spec()),
+                );
+            }
+            Err(()) => serial::write_str("blast:cmp4: ERROR\r\n"),
         }
     }
 

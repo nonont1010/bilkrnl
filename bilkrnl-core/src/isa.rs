@@ -428,3 +428,44 @@ pub fn fixture_sum4_fail_program() -> (u32, Vec<u8>) {
     code[3] = 0x00;
     (entry, code)
 }
+
+/// Sealed 4-byte equality (PASS): `@0..@3` = A = `AA BB CC DD`, `@4..@7` = B = same,
+/// entry=8; program compares `A[i] == B[i]` for `i = 0..3` and Outs `0x01` if all
+/// match, else `0x00`, then weakens to Compute and Halts.
+///
+/// SoftISA has no register-register compare, so each step self-patches the imm8 of a
+/// `subi` with `A[i]` (`ld @i; st @imm`), loads `B[i]`, and `jz`s on `B[i] - A[i] == 0`.
+/// Bytes match `tools/bil1asm/examples/cmp4_pass.bil1.ir`. Digests bind the sealed
+/// payload via `code_digest`; a consumer ratifies ExactBytes(`\x01`).
+pub fn fixture_cmp4_pass_program() -> (u32, Vec<u8>) {
+    (
+        8,
+        alloc::vec![
+            0xaa, 0xbb, 0xcc, 0xdd, // A @0..@3
+            0xaa, 0xbb, 0xcc, 0xdd, // B @4..@7
+            // cmp0 (@8): ld @0; st @18 (imm of subi); ld @4; subi _; jz ok0; jmp fail
+            0x03, 0x00, 0x00, 0x04, 0x12, 0x00, 0x03, 0x04, 0x00, 0x06, 0x00, 0x08, 0x19, 0x00,
+            0x07, 0x52, 0x00,
+            // cmp1 (@25): ld @1; st @35; ld @5; subi _; jz ok1; jmp fail
+            0x03, 0x01, 0x00, 0x04, 0x23, 0x00, 0x03, 0x05, 0x00, 0x06, 0x00, 0x08, 0x2a, 0x00,
+            0x07, 0x52, 0x00,
+            // cmp2 (@42): ld @2; st @52; ld @6; subi _; jz ok2; jmp fail
+            0x03, 0x02, 0x00, 0x04, 0x34, 0x00, 0x03, 0x06, 0x00, 0x06, 0x00, 0x08, 0x3b, 0x00,
+            0x07, 0x52, 0x00,
+            // cmp3 (@59): ld @3; st @69; ld @7; subi _; jz ok3; jmp fail
+            0x03, 0x03, 0x00, 0x04, 0x45, 0x00, 0x03, 0x07, 0x00, 0x06, 0x00, 0x08, 0x4c, 0x00,
+            0x07, 0x52, 0x00,
+            // ok3 (@76): ldi 1; out; weaken Compute; halt
+            0x02, 0x01, 0x09, 0x0a, 0x01, 0x00,
+            // fail (@82): ldi 0; out; weaken Compute; halt
+            0x02, 0x00, 0x09, 0x0a, 0x01, 0x00,
+        ],
+    )
+}
+
+/// Negative twin: `B[0] = 0x00` differs from `A[0] = 0xAA` → Out `0x00` (same instruction stream).
+pub fn fixture_cmp4_fail_program() -> (u32, Vec<u8>) {
+    let (entry, mut code) = fixture_cmp4_pass_program();
+    code[4] = 0x00;
+    (entry, code)
+}

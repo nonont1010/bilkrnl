@@ -7,8 +7,8 @@ use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{artifact_digest, blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
-    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
-    fixture_sum4_pass_program,
+    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
+    fixture_rot4_pass_program, fixture_sum4_pass_program,
 };
 use bilkrnl_core::PolicyStore;
 
@@ -40,6 +40,10 @@ fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
             let (entry, code) = fixture_sum4_pass_program();
             Some((entry, code, ResourceBudget::new(256, 8, 1)))
         }
+        "cmp4" => {
+            let (entry, code) = fixture_cmp4_pass_program();
+            Some((entry, code, ResourceBudget::new(256, 8, 1)))
+        }
         _ => None,
     }
 }
@@ -48,7 +52,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     let Some(policy) = PolicyStore::lookup(job) else {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
-        serial::write_str(" (try: policy|rev4|rot4|sum4)\r\n");
+        serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4)\r\n");
         return;
     };
     let Some((entry, code, budget)) = job_image(job) else {

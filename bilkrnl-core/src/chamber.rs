@@ -200,3 +200,25 @@ pub fn demo_sum4_fail_spec() -> RatifySpec {
         out_predicate: OutPred::ExactBytes(b"\x00"),
     }
 }
+
+/// Spec for the sealed 4-byte equality job (`AA BB CC DD` == `AA BB CC DD` → Out `\x01`).
+pub fn demo_cmp4_pass_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\x01"),
+    }
+}
+
+/// Negative twin: ratify ExactBytes(`\x00`) for the mismatching sealed blob.
+pub fn demo_cmp4_fail_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\x00"),
+    }
+}
