@@ -82,8 +82,8 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
-| `gfx.dot4` | `0x0B` | `0b000` | `0b0000001` | rs1/rs2/rd = descriptor ptrs TBD |
-| `gfx.madd4` | `0x0B` | `0b000` | `0b0000010` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.dot4` | `0x0B` | `0b000` | `0b0000001` | `rs1` = descriptor A, `rs2` = descriptor B, `rd` = scalar result GPR |
+| `gfx.madd4` | `0x0B` | `0b000` | `0b0000010` | `rs1` = descriptor A, `rs2` = descriptor B, `x[rd]` = destination descriptor address |
 | `gfx.lerp4` | `0x0B` | `0b000` | `0b0000011` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.clamp4` | `0x0B` | `0b000` | `0b0000100` | rs1/rs2/rd = descriptor ptrs TBD |
 | `gfx.pack_rgba8` | `0x0B` | `0b000` | `0b0000101` | `rs1` = descriptor A, `rs2` unused, `rd` = result GPR |

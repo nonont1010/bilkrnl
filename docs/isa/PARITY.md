@@ -20,6 +20,8 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | R-type with unknown `funct7`/`funct3` (incl. M-ext) | `IllegalOpcode(0x33)` |
 | `fence.i`, `fence.tso`, `pause` | `IllegalOpcode(0x0f)` |
 | Compressed (16-bit), custom-1, custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
+| `gfx.dot4` (custom-0, `funct7=0b0000001`) | Live; reads four `f32` lanes from each source descriptor and writes scalar result bits to `x[rd]` |
+| `gfx.madd4` (custom-0, `funct7=0b0000010`) | Live; `x[rd]` supplies the destination descriptor address for four-lane read-modify-write |
 | `xl.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
 | `sys.cfg_tile` / `sys.pulse_mac` (custom-2) | Live; need `Compute`; `cfg_tile` resets scalar accumulator |
 | `sys.drain_acc` (custom-2) | Live; needs `IoOutBounded` (`MissingCap` otherwise), charges `out` budget before write |
