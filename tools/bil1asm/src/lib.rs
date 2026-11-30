@@ -798,4 +798,40 @@ mod policy_examples {
         assert_eq!(a.image.entry, entry);
         assert_eq!(a.image.code, code);
     }
+
+    #[test]
+    fn lenn_pass_ir_matches_core_fixture() {
+        let src = fs::read_to_string(example("lenN_pass.bil1.ir")).unwrap();
+        let a = assemble(&src).unwrap();
+        let (entry, code) = bilkrnl_core::isa::fixture_lenn_pass_program();
+        assert_eq!(a.image.entry, entry);
+        assert_eq!(a.image.code, code);
+    }
+
+    #[test]
+    fn lenn_fail_ir_matches_core_fixture() {
+        let src = fs::read_to_string(example("lenN_fail.bil1.ir")).unwrap();
+        let a = assemble(&src).unwrap();
+        let (entry, code) = bilkrnl_core::isa::fixture_lenn_fail_program();
+        assert_eq!(a.image.entry, entry);
+        assert_eq!(a.image.code, code);
+    }
+
+    #[test]
+    fn pack2_pass_ir_matches_core_fixture() {
+        let src = fs::read_to_string(example("pack2_pass.bil1.ir")).unwrap();
+        let a = assemble(&src).unwrap();
+        let (entry, code) = bilkrnl_core::isa::fixture_pack2_pass_program();
+        assert_eq!(a.image.entry, entry);
+        assert_eq!(a.image.code, code);
+    }
+
+    #[test]
+    fn pack2_fail_ir_matches_core_fixture() {
+        let src = fs::read_to_string(example("pack2_fail.bil1.ir")).unwrap();
+        let a = assemble(&src).unwrap();
+        let (entry, code) = bilkrnl_core::isa::fixture_pack2_fail_program();
+        assert_eq!(a.image.entry, entry);
+        assert_eq!(a.image.code, code);
+    }
 }

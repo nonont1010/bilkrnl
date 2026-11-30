@@ -38,9 +38,9 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. More sealed SoftISA workloads — `lenN`, `pack2` (see [`next-arc.md`](roadmap/next-arc.md)).
+1. SoftISA `lenN` / `pack2` sealed workloads landed (`job_list` ids 5–6, goldens `tests/system/golden/{lenN,pack2}_pass.artifact_digest`); more sealed workloads — see [`next-arc.md`](roadmap/next-arc.md).
 2. Extend XL decode beyond the V1 stubs: `pack_rgba8`, `sys.cfg_tile`/`pulse_mac`/`drain_acc` are live; remaining XL_GFX ops and XL_SYS ops (`load_row_a`, `load_col_b`, `store_slice_c`, `sync_tile`, `zero_tile`, `halt_tile`, `atomic_add_c`) are still illegal and need descriptor layouts.
-3. SoftCPU live path for `cmp4` (RTL sibling / parity — optional `SOFTCPU=1`).
+3. SoftCPU live path for `cmp4`, `lenN`, `pack2` (RTL sibling / parity — optional `SOFTCPU=1`).
 
 ## Resume
 

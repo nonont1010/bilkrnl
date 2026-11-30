@@ -7,8 +7,9 @@ use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
 use bilkrnl_core::digest::{hex32, sha256};
 use bilkrnl_core::enclave::artifact_digest;
 use bilkrnl_core::isa::{
-    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
-    fixture_rot4_pass_program, fixture_sum4_pass_program, EnclaveResult, ExitReason, Vm,
+    fixture_cmp4_pass_program, fixture_lenn_pass_program, fixture_pack2_pass_program,
+    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
+    fixture_sum4_pass_program, EnclaveResult, ExitReason, Vm,
 };
 use bilkrnl_core::{
     job_list, AttestationDecision, AttestationLog, AttestationRecord, PolicyStore,
@@ -195,6 +196,14 @@ impl Session {
             }
             "cmp4" => {
                 let (e, c) = fixture_cmp4_pass_program();
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(256, 8, 1)))
+            }
+            "lenN" => {
+                let (e, c) = fixture_lenn_pass_program();
+                Some((IsaKind::Softisa, e, c, ResourceBudget::new(256, 8, 1)))
+            }
+            "pack2" => {
+                let (e, c) = fixture_pack2_pass_program();
                 Some((IsaKind::Softisa, e, c, ResourceBudget::new(256, 8, 1)))
             }
             "bilisa_addi42" => {

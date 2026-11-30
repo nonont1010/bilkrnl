@@ -222,3 +222,47 @@ pub fn demo_cmp4_fail_spec() -> RatifySpec {
         out_predicate: OutPred::ExactBytes(b"\x00"),
     }
 }
+
+/// Spec for the sealed length-prefixed emit job (`N=3`, payload `41 42 43 00` → Out `ABC`).
+pub fn demo_lenn_pass_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"ABC"),
+    }
+}
+
+/// Negative twin: ratify ExactBytes(`AB`) for the `N=2` sealed blob.
+pub fn demo_lenn_fail_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\x41\x42"),
+    }
+}
+
+/// Spec for the sealed nibble-pack job (hi `0A`, lo `0B` → Out `\xab`).
+pub fn demo_pack2_pass_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\xab"),
+    }
+}
+
+/// Negative twin: ratify ExactBytes(`\xa0`) for the `lo = 0` sealed blob.
+pub fn demo_pack2_fail_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 256,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b"\xa0"),
+    }
+}

@@ -7,8 +7,9 @@ use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{artifact_digest, blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
-    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
-    fixture_rot4_pass_program, fixture_sum4_pass_program,
+    fixture_cmp4_pass_program, fixture_lenn_pass_program, fixture_pack2_pass_program,
+    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
+    fixture_sum4_pass_program,
 };
 use bilkrnl_core::{fixture_addi42_ebreak, BilVm, PolicyEntry, PolicyStore};
 
@@ -42,6 +43,14 @@ fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
         }
         "cmp4" => {
             let (entry, code) = fixture_cmp4_pass_program();
+            Some((entry, code, ResourceBudget::new(256, 8, 1)))
+        }
+        "lenN" => {
+            let (entry, code) = fixture_lenn_pass_program();
+            Some((entry, code, ResourceBudget::new(256, 8, 1)))
+        }
+        "pack2" => {
+            let (entry, code) = fixture_pack2_pass_program();
             Some((entry, code, ResourceBudget::new(256, 8, 1)))
         }
         _ => None,
@@ -88,7 +97,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     let Some(policy) = PolicyStore::lookup(job) else {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
-        serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4|bilisa_addi42)\r\n");
+        serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42)\r\n");
         return;
     };
     if job == "bilisa_addi42" {
@@ -188,7 +197,7 @@ pub fn run_monitor() {
                 serial::write_str(
                     "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
                 );
-                serial::write_str("    jobs: policy|rev4|rot4|sum4|cmp4|bilisa_addi42\r\n");
+                serial::write_str("    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42\r\n");
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");
                 serial::write_str("  quit  — exit monitor and halt\r\n");
