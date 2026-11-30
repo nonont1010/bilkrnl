@@ -11,13 +11,13 @@ cargo build -p bilkrnl --target aarch64-unknown-uefi --release
 INTERACTIVE=1 ./scripts/run-qemu.sh   # attach serial
 ```
 
-Expect markers: `bilkrnl: ready` → `chamber: RATIFIED` → `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` → `cli: RATIFIED` (policy digest) → `bilkrnl: halt`.
+Expect markers: `bilkrnl: ready` → `chamber: RATIFIED` → `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` / `chamber:cmp4:` → `cli: RATIFIED` (policy digest) → `bilkrnl: halt`.
 
 SoftCPU path: [`running.md`](running.md#opt-in-softisa-device-softcpu1).
 
 ## Host ratify gate (external consumer)
 
-Treats `chamber: RATIFIED <digest>` as the sole go-signal. Exit 0 only if the digest matches the PASS golden in `tests/system/golden/policy_pass.artifact_digest`. Greps use the space after the colon so `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` do not match.
+Treats `chamber: RATIFIED <digest>` as the sole go-signal. Exit 0 only if the digest matches the PASS golden in `tests/system/golden/policy_pass.artifact_digest`. Greps use the space after the colon so `chamber:rev4:` / `chamber:rot4:` / `chamber:sum4:` / `chamber:cmp4:` do not match.
 
 ```bash
 cargo build -p bilkrnl --target aarch64-unknown-uefi --release

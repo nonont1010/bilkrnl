@@ -145,6 +145,16 @@ Maps to `isa::fixture_sum4_pass_program` / `tools/bil1asm/examples/sum4_pass.bil
 - `artifact_digest` `8d76a73c18e48626c9c979bf827a64cf2a5b61b9cd2c63b33e253444575ef030`
   (also `tests/system/golden/sum4_pass.artifact_digest`)
 
+### `cmp4_pass` (sealed 4-byte equality — fifth chamber workload, WL-05)
+
+Maps to `isa::fixture_cmp4_pass_program` / `tools/bil1asm/examples/cmp4_pass.bil1.ir`. Sealed A `@0..@3 = AA BB CC DD`, B `@4..@7 = AA BB CC DD`, entry=8; per byte `ld @i; st @imm` self-patches a `subi` imm8 with `A[i]`, then `ld @4+i; subi _; jz` compares; all equal → Out `0x01` (any mismatch → `0x00`), weaken to Compute, Halt. Negative twin `fixture_cmp4_fail_program` flips `code[4]` → Out `0x00`.
+
+- Expect `EXIT_KIND = Halt (0)`, `cycles = 24`, `out = 01`, `caps_at_exit = 1`.
+- `code_digest` `88109d22a5b3d3a915a04c13f1f66fb081a57eb425b327c739069e9cc7dd1eb6`
+- `out_digest` `4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a`
+- `artifact_digest` `ad81704cadf0732df953644e0bf311454ddf19f5c0260c8d36f7a3c60c05c235`
+  (also `tests/system/golden/cmp4_pass.artifact_digest`)
+
 ### B3.4 lowered (1A goldens from `bil1asm lower`)
 
 Produced by `bil1asm::lower_stack_bc` from stack-bytecode `.bc.txt` (no `bil` binary). Enforced by `tests/parity/test_lowered_goldens.rs` (`Vm::run` + `blast`). Once 1C exists, these rows are extra parity vectors with no change to 1C itself.

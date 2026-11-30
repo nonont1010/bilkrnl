@@ -74,7 +74,7 @@ run_e2e_qemu() {
 run_serial_parity() {
   SERIAL_LOG="$ROOT/target/qemu-serial.log"
   # Policy auto-blast (`chamber: RATIFIED`) must match CLI blast; ignore other workloads
-  # (e.g. `chamber:rev4: RATIFIED`, `chamber:rot4: RATIFIED`, `chamber:sum4: RATIFIED`).
+  # (e.g. `chamber:rev4: RATIFIED`, `chamber:rot4: RATIFIED`, `chamber:sum4: RATIFIED`, `chamber:cmp4: RATIFIED`).
   mapfile -t chamber < <(grep -oE 'chamber: RATIFIED [0-9a-f]{64}' "$SERIAL_LOG" | awk '{print $3}')
   mapfile -t cli < <(grep -oE 'cli: RATIFIED [0-9a-f]{64}' "$SERIAL_LOG" | awk '{print $3}')
   [[ ${#chamber[@]} -ge 1 && ${#cli[@]} -ge 1 ]] || fail "need chamber: + cli: RATIFIED digests"
@@ -147,6 +147,7 @@ run_softcpu_qemu() {
   grep -q "blast: rev4 via softcpu" "$SERIAL_LOG" || fail "rev4 not via softcpu"
   grep -q "blast: rot4 via softcpu" "$SERIAL_LOG" || fail "rot4 not via softcpu"
   grep -q "blast: sum4 via softcpu" "$SERIAL_LOG" || fail "sum4 not via softcpu"
+  grep -q "blast: cmp4 via softcpu" "$SERIAL_LOG" || fail "cmp4 not via softcpu"
   grep -q "chamber: RATIFIED 14ad56f22141c89095b78d1eb28cd846b3ad2c331a5c693f24a9a68711b317ea" "$SERIAL_LOG" \
     || fail "policy digest mismatch under softcpu"
   grep -q "chamber:rev4: RATIFIED 33140a88274a2f81b7d3b245b7506a020f6180debd32cc89b575d2343a646f09" "$SERIAL_LOG" \
@@ -155,7 +156,9 @@ run_softcpu_qemu() {
     || fail "rot4 digest mismatch under softcpu"
   grep -q "chamber:sum4: RATIFIED 8d76a73c18e48626c9c979bf827a64cf2a5b61b9cd2c63b33e253444575ef030" "$SERIAL_LOG" \
     || fail "sum4 digest mismatch under softcpu"
-  pass "softcpu QEMU e2e (policy + rev4 + rot4 + sum4)"
+  grep -q "chamber:cmp4: RATIFIED ad81704cadf0732df953644e0bf311454ddf19f5c0260c8d36f7a3c60c05c235" "$SERIAL_LOG" \
+    || fail "cmp4 digest mismatch under softcpu"
+  pass "softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4)"
 }
 
 refresh_docs() {

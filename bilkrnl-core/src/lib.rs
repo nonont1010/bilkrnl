@@ -24,10 +24,10 @@ pub use attestation::{
 pub use budget::ResourceBudget;
 pub use cap::{Cap, CapError, CapPoset};
 pub use chamber::{
-    chamber_ratify, demo_ok_spec, demo_policy_fail_spec, demo_policy_pass_spec,
-    demo_rev4_fail_spec, demo_rev4_pass_spec, demo_rot4_fail_spec, demo_rot4_pass_spec,
-    demo_sum4_fail_spec, demo_sum4_pass_spec, ChamberDecision, ChamberReject, OutPred,
-    RatifySpec,
+    chamber_ratify, demo_cmp4_fail_spec, demo_cmp4_pass_spec, demo_ok_spec,
+    demo_policy_fail_spec, demo_policy_pass_spec, demo_rev4_fail_spec, demo_rev4_pass_spec,
+    demo_rot4_fail_spec, demo_rot4_pass_spec, demo_sum4_fail_spec, demo_sum4_pass_spec,
+    ChamberDecision, ChamberReject, OutPred, RatifySpec,
 };
 pub use enclave::{
     enclave_dispose, enclave_load, enclave_run, blast, DisposeError, EnclaveId, EnclaveSlot,
