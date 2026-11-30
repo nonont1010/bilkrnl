@@ -14,6 +14,8 @@ use crate::chamber::{OutPred, RatifySpec};
 use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind, MAX_LINEAR_BYTES, PAGE_SIZE};
 
+mod xl_gfx;
+
 pub const PATH_TAG: &str = "bilisa";
 
 const OP_LUI: u32 = 0x37;
@@ -27,6 +29,8 @@ const OP_OP_IMM: u32 = 0x13;
 const OP_OP: u32 = 0x33;
 const OP_MISC_MEM: u32 = 0x0f;
 const OP_SYSTEM: u32 = 0x73;
+const OP_CUSTOM0: u32 = 0x0b;
+const OP_CUSTOM1: u32 = 0x2b;
 
 /// RV32I guest with Crucible budget/cap accounting (same mem model as SoftISA).
 #[derive(Debug)]
@@ -311,6 +315,8 @@ impl BilVm {
                 }
             }
             OP_SYSTEM => illegal(),
+            OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
+            OP_CUSTOM1 => illegal(),
             _ => illegal(),
         }
     }
