@@ -6,8 +6,8 @@
 use crate::bilisa::fixture_addi42_ebreak;
 use crate::digest::sha256;
 use crate::isa::{
-    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
-    fixture_sum4_pass_program,
+    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
+    fixture_rot4_pass_program, fixture_sum4_pass_program,
 };
 
 /// Named handle for a registered sealed job image.
@@ -24,11 +24,12 @@ fn digest_of_code(code: &[u8]) -> [u8; 32] {
 }
 
 /// Registered L1 jobs in stable id order (SoftISA fixtures + BilISA `bilisa_addi42`).
-pub fn job_list() -> [JobHandle; 5] {
+pub fn job_list() -> [JobHandle; 6] {
     let (_, policy) = fixture_policy_pass_program();
     let (_, rev4) = fixture_rev4_pass_program();
     let (_, rot4) = fixture_rot4_pass_program();
     let (_, sum4) = fixture_sum4_pass_program();
+    let (_, cmp4) = fixture_cmp4_pass_program();
     let (_, bilisa_addi42) = fixture_addi42_ebreak();
     [
         JobHandle {
@@ -53,6 +54,11 @@ pub fn job_list() -> [JobHandle; 5] {
         },
         JobHandle {
             id: 4,
+            name: "cmp4",
+            image_digest: digest_of_code(&cmp4),
+        },
+        JobHandle {
+            id: 5,
             name: "bilisa_addi42",
             image_digest: digest_of_code(&bilisa_addi42),
         },
@@ -70,14 +76,15 @@ mod tests {
     use crate::policy_store::PolicyStore;
 
     #[test]
-    fn list_has_five_named_jobs() {
+    fn list_has_six_named_jobs() {
         let jobs = job_list();
-        assert_eq!(jobs.len(), 5);
+        assert_eq!(jobs.len(), 6);
         assert_eq!(jobs[0].name, "policy");
         assert_eq!(jobs[1].name, "rev4");
         assert_eq!(jobs[2].name, "rot4");
         assert_eq!(jobs[3].name, "sum4");
-        assert_eq!(jobs[4].name, "bilisa_addi42");
+        assert_eq!(jobs[4].name, "cmp4");
+        assert_eq!(jobs[5].name, "bilisa_addi42");
         for (i, j) in jobs.iter().enumerate() {
             assert_eq!(j.id, i as u32);
             assert_ne!(j.image_digest, [0u8; 32]);

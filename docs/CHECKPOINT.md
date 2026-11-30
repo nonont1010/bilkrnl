@@ -1,6 +1,6 @@
 ---
 status: COMPLETE — BilISA 2A sealed + opcode freeze + PolicyStore dual-path
-next: more sealed workloads (cmp4/lenN) or XL funct encode; kernel BilVm blast optional
+next: lenN/pack2 sealed workloads, XL decode stubs, SoftCPU live cmp4
 depends: []
 ---
 
@@ -20,7 +20,10 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | Phases 0–4 | commit `2da2339` |
 | Phase 5 golden | commit `7094141` — artifact `434ecc78…` |
 | Custom opcode table | `docs/isa/bilisa-rv32i.md` §6 — custom-0/1 GFX, custom-2 SYS, custom-3 UNALLOC |
-| Dual-path registry | `PolicyStore` + `job_list` include `bilisa_addi42`; bilvis uses BKPOL1 digest |
+| Dual-path registry | `PolicyStore` + `job_list` (six handles incl. `cmp4`) + `bilisa_addi42`; bilvis uses BKPOL1 digest |
+| `cmp4` sealed job | `job_list` id 4; bil1asm/core fixture + e2e golden |
+| XL funct encode | [`xl-gfx.md`](isa/xl-gfx.md) / [`xl-sys.md`](isa/xl-sys.md) frozen sketches + §6 primary-opcode table |
+| BilVm monitor blast | opt-in UEFI monitor `blast bilisa_addi42` → `BilVm` → RATIFIED + BKPOL1 policy digest |
 
 ## Durable decisions
 
@@ -31,13 +34,13 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Failed / blocked
 
-- None. Kernel `blast` still SoftISA-only (`job_image`); BilISA runs via bilvis / host tests.
+- None. The opt-in kernel monitor runs `blast bilisa_addi42` through `BilVm`; the default boot demo remains SoftISA-only.
 
-## Next steps (pick one)
+## Next steps
 
-1. More sealed SoftISA workloads (`cmp4`, `lenN`, …).
-2. XL funct3/funct7 encode tables (after §6 freeze).
-3. Optional UEFI/monitor BilVm blast for `bilisa_addi42`.
+1. More sealed SoftISA workloads — `lenN`, `pack2` (see [`next-arc.md`](roadmap/next-arc.md)).
+2. XL_GFX / XL_SYS **decode** stubs in `BilVm` (funct tables frozen; descriptor/imm layouts still TBD).
+3. SoftCPU live path for `cmp4` (RTL sibling / parity — optional `SOFTCPU=1`).
 
 ## Resume
 
