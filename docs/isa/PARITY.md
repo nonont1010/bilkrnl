@@ -8,6 +8,25 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | `fixture_addi42_ebreak` | Sealed code bytes + entry `0` |
 | `demo_addi42_spec` | `chamber_ratify` spec for the fixture |
 
+## RV32I completeness
+
+`BilVm` implements the full V1 RV32I subset from [`bilisa-rv32i.md`](bilisa-rv32i.md) §4: `LUI`/`AUIPC`/`JAL`/`JALR`; branches `BEQ`/`BNE`/`BLT`/`BGE`/`BLTU`/`BGEU`; loads `LB`/`LH`/`LW`/`LBU`/`LHU`; stores `SB`/`SH`/`SW`; OP-IMM incl. `SLTI`/`SLTIU`/`XORI`/`ORI`/`ANDI`/`SLLI`/`SRLI`/`SRAI`; all R-type ops; `FENCE` (NOP).
+
+| Behavior | V1 stub policy |
+|----------|----------------|
+| `ECALL` / `EBREAK` | Both retire as `Halt` (no host syscall) |
+| Misaligned load/store | Allowed, little-endian; out-of-range → `MemOob` |
+| Shift-imm `shamt > 31` / bad `funct7` | `IllegalOpcode(0x13)` |
+| R-type with unknown `funct7`/`funct3` (incl. M-ext) | `IllegalOpcode(0x33)` |
+| `fence.i`, `fence.tso`, `pause` | `IllegalOpcode(0x0f)` |
+| Compressed (16-bit), custom-1, custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
+| `xl.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
+| `sys.cfg_tile` / `sys.pulse_mac` (custom-2) | Live; need `Compute`; `cfg_tile` resets scalar accumulator |
+| `sys.drain_acc` (custom-2) | Live; needs `IoOutBounded` (`MissingCap` otherwise), charges `out` budget before write |
+| `BilVm::zeroize` | Clears mem/out/regs/pc/caps/account **and** XL_SYS tile state |
+
+Unit tests: `cargo test -p bilkrnl-core --lib bilisa::`.
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).

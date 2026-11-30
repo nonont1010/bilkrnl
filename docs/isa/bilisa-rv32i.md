@@ -114,15 +114,15 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-In **RV32I V1 base-only** builds (before XL decode is wired), **every** encoding in custom-0..3 is **illegal**, regardless of owner row below.
+In the V1 `BilVm`, custom space is **not** all-illegal: `xl.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**.
 
 ### Allocation table (frozen)
 
 | Quadrant | `opcode[6:0]` (binary) | Hex (`inst[6:0]`) | Owner | V1 behavior |
 |----------|------------------------|-------------------|-------|-------------|
-| **custom-0** | `0001011` | `0x0B` | **XL_GFX** | Illegal until XL decode; see [`xl-gfx.md`](xl-gfx.md) |
-| **custom-1** | `0101011` | `0x2B` | **XL_GFX** (overflow / reserved to GFX) | Illegal until XL decode; see [`xl-gfx.md`](xl-gfx.md) |
-| **custom-2** | `1011011` | `0x5B` | **XL_SYS** | Illegal until XL decode; see [`xl-sys.md`](xl-sys.md) |
+| **custom-0** | `0001011` | `0x0B` | **XL_GFX** | `pack_rgba8` live (`funct3=0`, `funct7=0b0000101`); all else illegal; see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-1** | `0101011` | `0x2B` | **XL_GFX** (overflow / reserved to GFX) | Illegal (unallocated in V1 `BilVm`); see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-2** | `1011011` | `0x5B` | **XL_SYS** | `cfg_tile` / `pulse_mac` / `drain_acc` live (`funct3=0`); all else illegal; `drain_acc` needs `IoOutBounded`; see [`xl-sys.md`](xl-sys.md) |
 | **custom-3** | `1111011` | `0x7B` | **UNALLOCATED** (research reserve) | Illegal |
 
 Rules:
