@@ -15,7 +15,7 @@ RISC-V–compatible **research BilISA** custom extension for vec/mat/pack math o
 | Strided buffer operands (host-visible linear RAM) | Systolic pulses (see XL_SYS) |
 | Cycle + byte budgets; crucible `out` digests | RV64GC, V extension, certified RISC-V claims |
 
-Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX overflow) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-2** is XL_SYS, **custom-3** unallocated. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch) below. Compatible, not ratified; RV32I V1 BilVm decodes `gfx.dot4`, `gfx.madd4`, and `gfx.pack_rgba8` on custom-0, while other GFX funct encodings and custom-1 remain **illegal**.
+Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX overflow) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-2** is XL_SYS, **custom-3** unallocated. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch) below. Compatible, not ratified; RV32I V1 BilVm decodes `gfx.pack_rgba8` on custom-0, while other GFX funct encodings and custom-1 remain **illegal**.
 
 ---
 
@@ -24,7 +24,7 @@ Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX o
 The V1 stub requires `caps >= Compute`. It does not add or renumber capability
 discriminants; `GfxCompute` remains a possible future documentation concept.
 The normal BilVM cycle charge performed before dispatch is the only charge for
-the live V1 GFX stubs.
+the V1 `gfx.pack_rgba8` stub.
 
 ---
 
@@ -59,8 +59,8 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 
 | Mnemonic | Semantics |
 |----------|-----------|
-| `gfx.dot4` | Dot product of the first four `f32` lanes from descriptors A and B → scalar `f32` bits in `x[rd]`. |
-| `gfx.madd4` | `a*b+c` on the first four `f32` lanes; `c` is read from and results are written to the destination buffer. |
+| `gfx.dot4` | Dot product of two vec4 buffers → scalar `f32` (per lane-set or broadcast policy TBD). |
+| `gfx.madd4` | Fused `a*b+c` per lane on vec4 buffers (`dst[i] = a[i]*b[i]+c[i]`). |
 | `gfx.lerp4` | Per-lane `lerp(a,b,t)` with shared or per-lane `t`. |
 | `gfx.clamp4` | Per-lane clamp to `[lo, hi]` (immediate or buffer bounds). |
 | `gfx.pack_rgba8` | Four `f32` lanes (0..1) from descriptor A → one `u32` rgba8 in `x[rd]` (saturate + round-nearest). |
@@ -78,7 +78,7 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 
 **Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
 
-**V1 policy:** All rows below use **custom-0** (`0x0B`). **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. GFX assigns `funct7 = 0b0000000 \| op_id` with `op_id` in the low 7 bits (contiguous **1..12** in mnemonic table order). RV32I V1 BilVm decodes `gfx.dot4` (`funct7 = 0b0000001`), `gfx.madd4` (`funct7 = 0b0000010`), and `gfx.pack_rgba8` (`funct7 = 0b0000101`); every other GFX `funct7` is an **illegal instruction**. **custom-3** (`0x7B`) is untouched ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)); custom-1 remains unallocated and illegal as specified below.
+**V1 policy:** All rows below use **custom-0** (`0x0B`). **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. GFX assigns `funct7 = 0b0000000 \| op_id` with `op_id` in the low 7 bits (contiguous **1..12** in mnemonic table order). RV32I V1 BilVm decodes `gfx.pack_rgba8` (`funct7 = 0b0000101`); every other GFX `funct7` is an **illegal instruction**. **custom-3** (`0x7B`) is untouched ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)); custom-1 remains unallocated and illegal as specified below.
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
@@ -147,6 +147,6 @@ Host must not see `out` during execution; predicates compare only after dispose.
 
 ## Open items (Phase 2)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte descriptor layout above. Operand usage is frozen for `gfx.dot4`, `gfx.madd4`, and `gfx.pack_rgba8`; other operations remain TBD.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte descriptor layout above. Operand usage is frozen for `gfx.pack_rgba8`; other operations remain TBD.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
 - Golden crucible fixture: minimal `dot4` + `pack_rgba8` → `Sha256Eq` (Phase 5).

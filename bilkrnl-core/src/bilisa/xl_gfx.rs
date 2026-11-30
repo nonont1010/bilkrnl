@@ -54,11 +54,20 @@ fn execute_madd4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<()
     let a = load_descriptor(vm, reg_read(vm, rs1))?;
     let b = load_descriptor(vm, reg_read(vm, rs2))?;
     let destination = load_descriptor(vm, destination_addr)?;
+
+    let mut destination_lanes = [0u32; 4];
+    let mut results = [0.0f32; 4];
     for lane in 0..4 {
-        let destination_lane = lane_addr(destination, lane)?;
-        let c = f32::from_bits(load_u32(vm, destination_lane)?);
-        let result = load_lane(vm, a, lane)? * load_lane(vm, b, lane)? + c;
-        vm.store_bytes(destination_lane, &result.to_bits().to_le_bytes())?;
+        let lane_index = lane as u32;
+        destination_lanes[lane] = lane_addr(destination, lane_index)?;
+        let c = f32::from_bits(load_u32(vm, destination_lanes[lane])?);
+        results[lane] = load_lane(vm, a, lane_index)? * load_lane(vm, b, lane_index)? + c;
+    }
+    for lane in 0..4 {
+        vm.store_bytes(
+            destination_lanes[lane],
+            &results[lane].to_bits().to_le_bytes(),
+        )?;
     }
     Ok(())
 }
@@ -172,6 +181,26 @@ mod tests {
         assert_eq!(read_lanes(&vm, 160), [15.0f32, 32.0f32, 51.0f32, 72.0f32]);
         assert_eq!(vm.pc, 4);
         assert_eq!(vm.account.cycles, 1);
+    }
+
+    #[test]
+    fn madd4_snapshots_overlapping_source_and_destination_lanes() {
+        let code = MADD4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        vm.x[5] = 96;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 160, 0);
+        write_descriptor(&mut vm, 96, 132, 0);
+        write_lanes(&mut vm, 128, &[1.0, 2.0, 3.0, 4.0]);
+        vm.mem[144..148].copy_from_slice(&5.0f32.to_bits().to_le_bytes());
+        write_lanes(&mut vm, 160, &[1.0, 1.0, 1.0, 1.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(read_lanes(&vm, 132), [3.0f32, 5.0f32, 7.0f32, 9.0f32]);
     }
 
     #[test]
