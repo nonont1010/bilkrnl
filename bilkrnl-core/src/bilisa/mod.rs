@@ -6,6 +6,9 @@
 //! V1 RV32I base is complete per `docs/isa/bilisa-rv32i.md` §4. Misaligned loads/stores are
 //! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
+mod xl_gfx;
+mod xl_sys;
+
 use alloc::vec::Vec;
 
 use crate::budget::{BudgetAccount, BudgetError, ResourceBudget};
@@ -13,8 +16,6 @@ use crate::cap::Cap;
 use crate::chamber::{OutPred, RatifySpec};
 use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind, MAX_LINEAR_BYTES, PAGE_SIZE};
-
-mod xl_gfx;
 
 pub const PATH_TAG: &str = "bilisa";
 
@@ -31,6 +32,7 @@ const OP_MISC_MEM: u32 = 0x0f;
 const OP_SYSTEM: u32 = 0x73;
 const OP_CUSTOM0: u32 = 0x0b;
 const OP_CUSTOM1: u32 = 0x2b;
+const OP_CUSTOM2: u32 = 0x5b;
 
 /// RV32I guest with Crucible budget/cap accounting (same mem model as SoftISA).
 #[derive(Debug)]
@@ -44,6 +46,7 @@ pub struct BilVm {
     pub caps: Cap,
     pub code_digest: [u8; 32],
     pub code_len: u32,
+    pub xl_sys: xl_sys::XlSysState,
 }
 
 impl BilVm {
@@ -79,6 +82,7 @@ impl BilVm {
             caps,
             code_digest,
             code_len: code.len() as u32,
+            xl_sys: xl_sys::XlSysState::default(),
         })
     }
 
@@ -315,8 +319,13 @@ impl BilVm {
                 }
             }
             OP_SYSTEM => illegal(),
-            OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
+OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
             OP_CUSTOM1 => illegal(),
+            OP_CUSTOM2 => {
+                xl_sys::step(self, funct3, funct7, rs1)?;
+                self.pc = next_pc;
+                Ok(None)
+            }
             _ => illegal(),
         }
     }

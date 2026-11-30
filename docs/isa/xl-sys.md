@@ -49,7 +49,7 @@ Max **pulses per run** and **per-pulse cycle cost** are chamber-budgeted (cap ra
 
 | Field | Meaning |
 |-------|---------|
-| `M`, `N`, `K` | Tile outer/inner dims (u16/u32 sketch; exact widths TBD) |
+| `M`, `N`, `K` | Tile outer/inner dims (`u16` in the V1 tile cfg) |
 | `accum_w` | Accumulator bit width (e.g. 32b fixed-point or i32; float deferred) |
 | `pulse_ctr` | MAC pulses executed since last `cfg_tile` / `zero_tile` |
 | `sync_gen` | Barrier generation; `sync_tile` waits until all participants match |
@@ -57,6 +57,26 @@ Max **pulses per run** and **per-pulse cycle cost** are chamber-budgeted (cap ra
 | `halted` | Set by `halt_tile`; further SYS ops fault unless reconfigured |
 
 State is **not** host-visible except via explicit drain/store and ratified `out`.
+
+### V1 tile cfg (frozen)
+
+`sys.cfg_tile` reads exactly 16 little-endian bytes from the guest address in
+`rs1`:
+
+| Offset | Type | Field | V1 constraint |
+|--------|------|-------|---------------|
+| 0 | `u16` | `M` | |
+| 2 | `u16` | `N` | |
+| 4 | `u16` | `K` | |
+| 6 | `u16` | `accum_w_bits` | must be `32` |
+| 8 | `u32` | `a_base` | guest memory address |
+| 12 | `u32` | `reserved0` | reserved |
+
+For the V1 scalar stub, `sys.pulse_mac` adds the little-endian `u32` at
+`a_base` to one wrapping 32-bit accumulator. `sys.cfg_tile` resets the pulse
+counter and zeroes the accumulator, starting a fresh accumulation epoch.
+`sys.drain_acc` appends that accumulator as a little-endian `u32` to bounded
+chamber output.
 
 ## Capability gate (sketch)
 
@@ -87,15 +107,19 @@ Names are stable **candidates**; bit patterns in [Encoding (frozen sketch)](#enc
 
 **Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
 
-**V1 policy:** **custom-2** (`0x5B`) only. **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. SYS assigns `funct7 = 0b1000000 \| op_id` (high-bit pattern `0b1` at `funct7[6]`, `op_id` **1..10** in mnemonic table order in the low bits) so GFX/SYS funct spaces do not collide if mis-decoded. Unknown `funct7` at decode → **illegal instruction**. **custom-3** (`0x7B`) is untouched. Encodings remain **illegal** in RV32I V1 BilVm until XL decode is wired.
+**V1 policy:** **custom-2** (`0x5B`) only. **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. SYS assigns `funct7 = 0b1000000 \| op_id` (high-bit pattern `0b1` at `funct7[6]`, `op_id` **1..10** in mnemonic table order in the low bits) so GFX/SYS funct spaces do not collide if mis-decoded. Unknown `funct7` at decode → **illegal instruction**.
+
+**V1 decode status:** `sys.cfg_tile`, `sys.pulse_mac`, and `sys.drain_acc` are
+live in `BilVm`; every other custom-2 `funct7` remains illegal. **custom-3**
+(`0x7B`) is untouched and illegal.
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
-| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | `rs1` = V1 tile cfg pointer; `rs2`/`rd` unused |
 | `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | rs1/rs2/rd = descriptor ptrs TBD |
 | `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.pulse_mac` | `0x5B` | `0b000` | `0b1000100` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.drain_acc` | `0x5B` | `0b000` | `0b1000101` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.pulse_mac` | `0x5B` | `0b000` | `0b1000100` | V1 scalar MAC; `rs1`/`rs2`/`rd` unused |
+| `sys.drain_acc` | `0x5B` | `0b000` | `0b1000101` | append LE `u32` accumulator to bounded `out` |
 | `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | rs1/rs2/rd = descriptor ptrs TBD |
 | `sys.sync_tile` | `0x5B` | `0b000` | `0b1000111` | rs1/rs2/rd = descriptor ptrs TBD |
 | `sys.zero_tile` | `0x5B` | `0b000` | `0b1001000` | rs1/rs2/rd = descriptor ptrs TBD |
@@ -136,7 +160,7 @@ Trust order unchanged: **load → run → dispose → crucible_ratify → digest
 
 ## Open items (Phase 3)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)) and V1 **`funct3`/`funct7`** rows in the sketch table above. **Still TBD:** tile cfg descriptor layout, port ingest immediates, and rs1/rs2/rd binding per op.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
 
 ## See also
 
