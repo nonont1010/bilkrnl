@@ -10,7 +10,7 @@ use bilkrnl_core::isa::{
     fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
     fixture_rot4_pass_program, fixture_sum4_pass_program,
 };
-use bilkrnl_core::PolicyStore;
+use bilkrnl_core::{fixture_addi42_ebreak, BilVm, PolicyEntry, PolicyStore};
 
 use crate::serial;
 
@@ -48,13 +48,53 @@ fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
     }
 }
 
+fn do_bilisa_addi42(policy: PolicyEntry, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
+    let (entry, code) = fixture_addi42_ebreak();
+    let Ok(mut vm) = BilVm::new(&code, entry, ResourceBudget::new(64, 8, 1), Cap::Compute) else {
+        serial::write_str("cli: ERROR\r\n");
+        return;
+    };
+    let result = vm.run();
+    vm.zeroize();
+
+    let decision = chamber_ratify(&result, &policy.spec);
+    if let Some(log) = log.as_mut() {
+        let att_decision = match &decision {
+            ChamberDecision::Ratified { .. } => bilkrnl_core::AttestationDecision::Ratified,
+            ChamberDecision::Reject { .. } => bilkrnl_core::AttestationDecision::Reject,
+        };
+        let artifact = match &decision {
+            ChamberDecision::Ratified { artifact_digest } => *artifact_digest,
+            ChamberDecision::Reject { .. } => artifact_digest(&result),
+        };
+        let _ = log.append(bilkrnl_core::AttestationRecord {
+            image_digest: result.code_digest,
+            policy_digest: policy.digest,
+            artifact_digest: artifact,
+            decision: att_decision,
+        });
+    }
+    match decision {
+        ChamberDecision::Ratified { artifact_digest } => {
+            serial::write_str("cli: RATIFIED ");
+            serial::write_str(hex32(&artifact_digest).as_str());
+            serial::write_str("\r\n");
+        }
+        ChamberDecision::Reject { .. } => serial::write_str("cli: REJECT\r\n"),
+    }
+}
+
 fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     let Some(policy) = PolicyStore::lookup(job) else {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
-        serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4)\r\n");
+serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4|bilisa_addi42)\r\n");
         return;
     };
+    if job == "bilisa_addi42" {
+        do_bilisa_addi42(policy, log);
+        return;
+    }
     let Some((entry, code, budget)) = job_image(job) else {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
@@ -148,6 +188,7 @@ pub fn run_monitor() {
                 serial::write_str(
                     "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
                 );
+                serial::write_str("    jobs: policy|rev4|rot4|sum4|cmp4|bilisa_addi42\r\n");
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");
                 serial::write_str("  quit  — exit monitor and halt\r\n");

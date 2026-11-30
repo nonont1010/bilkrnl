@@ -1,6 +1,6 @@
 ---
 status: COMPLETE — BilISA 2A sealed + opcode freeze + PolicyStore dual-path
-next: more sealed workloads (cmp4/lenN) or XL funct encode; kernel BilVm blast optional
+next: more sealed workloads (cmp4/lenN) or XL funct encode
 depends: []
 ---
 
@@ -31,13 +31,14 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Failed / blocked
 
-- None. Kernel `blast` still SoftISA-only (`job_image`); BilISA runs via bilvis / host tests.
+- None. The opt-in kernel monitor runs `blast bilisa_addi42` through `BilVm`; the default boot demo remains SoftISA-only.
 
 ## Next steps (pick one)
 
+Completed follow-on: the opt-in UEFI monitor now runs `blast bilisa_addi42` through `BilVm`, ratifies it, and records the BKPOL1 policy digest without changing the default SoftISA boot demo.
+
 1. More sealed SoftISA workloads (`cmp4`, `lenN`, …).
 2. XL funct3/funct7 encode tables (after §6 freeze).
-3. Optional UEFI/monitor BilVm blast for `bilisa_addi42`.
 
 ## Resume
 
