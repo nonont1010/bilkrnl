@@ -10,15 +10,17 @@ mod softcpu_mmio;
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{
-    chamber_ratify, demo_cmp4_pass_spec, demo_policy_pass_spec, demo_rev4_pass_spec,
-    demo_rot4_pass_spec, demo_sum4_pass_spec, ChamberDecision,
+    chamber_ratify, demo_cmp4_pass_spec, demo_lenn_pass_spec, demo_pack2_pass_spec,
+    demo_policy_pass_spec, demo_rev4_pass_spec, demo_rot4_pass_spec, demo_sum4_pass_spec,
+    ChamberDecision,
 };
 use bilkrnl_core::digest::hex32;
 use bilkrnl_core::enclave::{blast, EnclaveSlot};
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
-    fixture_cmp4_pass_program, fixture_policy_pass_program, fixture_rev4_pass_program,
-    fixture_rot4_pass_program, fixture_sum4_pass_program, EnclaveResult,
+    fixture_cmp4_pass_program, fixture_lenn_pass_program, fixture_pack2_pass_program,
+    fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
+    fixture_sum4_pass_program, EnclaveResult,
 };
 use uefi::prelude::*;
 use uefi::runtime::{self, ResetType};
@@ -183,6 +185,56 @@ fn main() -> Status {
                 );
             }
             Err(()) => serial::write_str("blast:cmp4: ERROR\r\n"),
+        }
+    }
+
+    // Workload 6: lenN sealed length-prefixed emit (N=3 → ABC).
+    {
+        let (entry, code) = fixture_lenn_pass_program();
+        let img = BytecodeImage::new(
+            entry,
+            code,
+            Cap::IoOutBounded,
+            ResourceBudget::new(256, 8, 1),
+        )
+        .expect("lenN image");
+        match blast_auto(img) {
+            Ok((result, via)) => {
+                serial::write_str("blast: lenN via ");
+                serial::write_str(via);
+                serial::write_str("\r\n");
+                ratify_line(
+                    "chamber:lenN:",
+                    &result,
+                    chamber_ratify(&result, &demo_lenn_pass_spec()),
+                );
+            }
+            Err(()) => serial::write_str("blast:lenN: ERROR\r\n"),
+        }
+    }
+
+    // Workload 7: pack2 sealed nibble pack (0A,0B → 0xAB).
+    {
+        let (entry, code) = fixture_pack2_pass_program();
+        let img = BytecodeImage::new(
+            entry,
+            code,
+            Cap::IoOutBounded,
+            ResourceBudget::new(256, 8, 1),
+        )
+        .expect("pack2 image");
+        match blast_auto(img) {
+            Ok((result, via)) => {
+                serial::write_str("blast: pack2 via ");
+                serial::write_str(via);
+                serial::write_str("\r\n");
+                ratify_line(
+                    "chamber:pack2:",
+                    &result,
+                    chamber_ratify(&result, &demo_pack2_pass_spec()),
+                );
+            }
+            Err(()) => serial::write_str("blast:pack2: ERROR\r\n"),
         }
     }
 

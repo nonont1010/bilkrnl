@@ -155,6 +155,26 @@ Maps to `isa::fixture_cmp4_pass_program` / `tools/bil1asm/examples/cmp4_pass.bil
 - `artifact_digest` `ad81704cadf0732df953644e0bf311454ddf19f5c0260c8d36f7a3c60c05c235`
   (also `tests/system/golden/cmp4_pass.artifact_digest`)
 
+### `lenN_pass` (sealed length-prefixed emit — sixth chamber workload)
+
+Maps to `isa::fixture_lenn_pass_program` / `tools/bil1asm/examples/lenN_pass.bil1.ir`. Sealed `@0 = N = 03`, payload `@1..@4 = 41 42 43 00`, entry=5; counts `@0` down in place (`ld @0; subi 1; st @0; jz done`) and Outs exactly `N` payload bytes (`N <= 4`), weaken to Compute, Halt. Negative twin `fixture_lenn_fail_program` sets `code[0] = 0x02` → Out `AB`.
+
+- Expect `EXIT_KIND = Halt (0)`, `cycles = 22`, `out = 41 42 43` (`ABC`), `caps_at_exit = 1`.
+- `code_digest` `b4924e3c0361738b0d381556c9c2a3cfa0ca22d0526ad63549bb5936a2130f1a`
+- `out_digest` `b5d4045c3f466fa91fe2cc6abe79232a1a57cdf104f7a26e716e0a1e2789df78`
+- `artifact_digest` `48aafe76f28f57f50746e0a8125c5ff8a0b4e5b5fb08c5d2dbc9bf5a10965414`
+  (also `tests/system/golden/lenN_pass.artifact_digest`)
+
+### `pack2_pass` (sealed nibble pack — seventh chamber workload)
+
+Maps to `isa::fixture_pack2_pass_program` / `tools/bil1asm/examples/pack2_pass.bil1.ir`. Sealed `@0 = hi = 0A`, `@1 = lo = 0B`, entry=2; no SoftISA shift, so `@2` accumulates `hi` ticks of `addi 16` then `lo` ticks of `addi 1` (counting `@0`/`@1` down in place), Out `(hi << 4) | lo`, weaken to Compute, Halt. Negative twin `fixture_pack2_fail_program` sets `code[1] = 0x00` → Out `0xA0`. Worst case `hi = lo = 0F` runs 250 cycles (budget 256).
+
+- Expect `EXIT_KIND = Halt (0)`, `cycles = 178`, `out = ab`, `caps_at_exit = 1`.
+- `code_digest` `7d0c8c0fef239b8ab3fd3e47eabd01ae197ef803b3076581f56ab6798b3f5985`
+- `out_digest` `087d80f7f182dd44f184aa86ca34488853ebcc04f0c60d5294919a466b463831`
+- `artifact_digest` `9d349c2c71f1abaf81e0f186dfac55abcacb4bf0c301142d2409551fcae20801`
+  (also `tests/system/golden/pack2_pass.artifact_digest`)
+
 ### B3.4 lowered (1A goldens from `bil1asm lower`)
 
 Produced by `bil1asm::lower_stack_bc` from stack-bytecode `.bc.txt` (no `bil` binary). Enforced by `tests/parity/test_lowered_goldens.rs` (`Vm::run` + `blast`). Once 1C exists, these rows are extra parity vectors with no change to 1C itself.

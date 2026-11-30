@@ -1,7 +1,15 @@
 use super::BilVm;
 use crate::isa::FaultKind;
 
+const FUNCT7_DOT4: u32 = 0b0000001;
+const FUNCT7_MADD4: u32 = 0b0000010;
 const FUNCT7_PACK_RGBA8: u32 = 0b0000101;
+
+#[derive(Clone, Copy)]
+struct GfxDescriptor {
+    base: u32,
+    stride: u32,
+}
 
 pub(super) fn execute(
     vm: &mut BilVm,
@@ -10,13 +18,75 @@ pub(super) fn execute(
 ) -> Result<Option<crate::isa::ExitReason>, FaultKind> {
     let funct3 = (insn >> 12) & 0x7;
     let funct7 = (insn >> 25) & 0x7f;
-    if funct3 != 0 || funct7 != FUNCT7_PACK_RGBA8 {
+    if funct3 != 0 {
         return Err(FaultKind::IllegalOpcode(0x0b));
     }
 
     let rd = ((insn >> 7) & 0x1f) as usize;
     let rs1 = ((insn >> 15) & 0x1f) as usize;
-    let descriptor_addr = reg_read(vm, rs1);
+    let rs2 = ((insn >> 20) & 0x1f) as usize;
+    match funct7 {
+        FUNCT7_DOT4 => execute_dot4(vm, rd, rs1, rs2)?,
+        FUNCT7_MADD4 => execute_madd4(vm, rd, rs1, rs2)?,
+        FUNCT7_PACK_RGBA8 => execute_pack_rgba8(vm, rd, rs1)?,
+        _ => return Err(FaultKind::IllegalOpcode(0x0b)),
+    }
+
+    vm.pc = next_pc;
+    Ok(None)
+}
+
+fn execute_dot4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
+    let a = load_descriptor(vm, reg_read(vm, rs1))?;
+    let b = load_descriptor(vm, reg_read(vm, rs2))?;
+    let mut sum = 0.0f32;
+    for lane in 0..4 {
+        sum += load_lane(vm, a, lane)? * load_lane(vm, b, lane)?;
+    }
+    if rd != 0 {
+        vm.x[rd] = sum.to_bits();
+    }
+    Ok(())
+}
+
+fn execute_madd4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
+    let destination_addr = reg_read(vm, rd);
+    let a = load_descriptor(vm, reg_read(vm, rs1))?;
+    let b = load_descriptor(vm, reg_read(vm, rs2))?;
+    let destination = load_descriptor(vm, destination_addr)?;
+
+    let mut destination_lanes = [0u32; 4];
+    let mut results = [0.0f32; 4];
+    for lane in 0..4 {
+        let lane_index = lane as u32;
+        destination_lanes[lane] = lane_addr(destination, lane_index)?;
+        let c = f32::from_bits(load_u32(vm, destination_lanes[lane])?);
+        results[lane] = load_lane(vm, a, lane_index)? * load_lane(vm, b, lane_index)? + c;
+    }
+    for lane in 0..4 {
+        vm.store_bytes(
+            destination_lanes[lane],
+            &results[lane].to_bits().to_le_bytes(),
+        )?;
+    }
+    Ok(())
+}
+
+fn execute_pack_rgba8(vm: &mut BilVm, rd: usize, rs1: usize) -> Result<(), FaultKind> {
+    let descriptor = load_descriptor(vm, reg_read(vm, rs1))?;
+    let mut packed = 0u32;
+    for lane in 0..4 {
+        let value = load_lane(vm, descriptor, lane)?;
+        let byte = (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+        packed |= byte << (lane * 8);
+    }
+    if rd != 0 {
+        vm.x[rd] = packed;
+    }
+    Ok(())
+}
+
+fn load_descriptor(vm: &mut BilVm, descriptor_addr: u32) -> Result<GfxDescriptor, FaultKind> {
     let base = load_u32(vm, descriptor_addr)?;
     let len_elems = load_u32(vm, descriptor_addr.checked_add(4).ok_or(FaultKind::MemOob)?)?;
     let stride_bytes = load_u32(vm, descriptor_addr.checked_add(8).ok_or(FaultKind::MemOob)?)?;
@@ -33,21 +103,18 @@ pub(super) fn execute(
     } else {
         stride_bytes
     };
+    Ok(GfxDescriptor { base, stride })
+}
 
-    let mut packed = 0u32;
-    for lane in 0..4u32 {
-        let offset = lane.checked_mul(stride).ok_or(FaultKind::MemOob)?;
-        let addr = base.checked_add(offset).ok_or(FaultKind::MemOob)?;
-        let value = f32::from_bits(load_u32(vm, addr)?);
-        let byte = (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-        packed |= byte << (lane * 8);
-    }
+fn load_lane(vm: &mut BilVm, descriptor: GfxDescriptor, lane: u32) -> Result<f32, FaultKind> {
+    Ok(f32::from_bits(load_u32(vm, lane_addr(descriptor, lane)?)?))
+}
 
-    if rd != 0 {
-        vm.x[rd] = packed;
-    }
-    vm.pc = next_pc;
-    Ok(None)
+fn lane_addr(descriptor: GfxDescriptor, lane: u32) -> Result<u32, FaultKind> {
+    let offset = lane
+        .checked_mul(descriptor.stride)
+        .ok_or(FaultKind::MemOob)?;
+    descriptor.base.checked_add(offset).ok_or(FaultKind::MemOob)
 }
 
 fn reg_read(vm: &BilVm, register: usize) -> u32 {
@@ -70,7 +137,71 @@ mod tests {
     use crate::cap::Cap;
     use crate::isa::FaultKind;
 
+    const DOT4: u32 = (0b0000001 << 25) | (2 << 20) | (1 << 15) | (5 << 7) | 0x0b;
+    const MADD4: u32 = (0b0000010 << 25) | (2 << 20) | (1 << 15) | (5 << 7) | 0x0b;
     const PACK_RGBA8: u32 = (0b0000101 << 25) | (1 << 15) | (5 << 7) | 0x0b;
+
+    #[test]
+    fn dot4_executes_through_bilvm_step() {
+        let code = DOT4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 144, 0);
+        write_lanes(&mut vm, 128, &[1.0, 2.0, 3.0, 4.0]);
+        write_lanes(&mut vm, 144, &[5.0, 6.0, 7.0, 8.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(vm.x[5], 70.0f32.to_bits());
+        assert_eq!(vm.pc, 4);
+        assert_eq!(vm.account.cycles, 1);
+    }
+
+    #[test]
+    fn madd4_executes_through_bilvm_step() {
+        let code = MADD4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        vm.x[5] = 96;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 144, 0);
+        write_descriptor(&mut vm, 96, 160, 0);
+        write_lanes(&mut vm, 128, &[1.0, 2.0, 3.0, 4.0]);
+        write_lanes(&mut vm, 144, &[5.0, 6.0, 7.0, 8.0]);
+        write_lanes(&mut vm, 160, &[10.0, 20.0, 30.0, 40.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(vm.x[5], 96);
+        assert_eq!(read_lanes(&vm, 160), [15.0f32, 32.0f32, 51.0f32, 72.0f32]);
+        assert_eq!(vm.pc, 4);
+        assert_eq!(vm.account.cycles, 1);
+    }
+
+    #[test]
+    fn madd4_snapshots_overlapping_source_and_destination_lanes() {
+        let code = MADD4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        vm.x[5] = 96;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 160, 0);
+        write_descriptor(&mut vm, 96, 132, 0);
+        write_lanes(&mut vm, 128, &[1.0, 2.0, 3.0, 4.0]);
+        vm.mem[144..148].copy_from_slice(&5.0f32.to_bits().to_le_bytes());
+        write_lanes(&mut vm, 160, &[1.0, 1.0, 1.0, 1.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(read_lanes(&vm, 132), [3.0f32, 5.0f32, 7.0f32, 9.0f32]);
+    }
 
     #[test]
     fn pack_rgba8_executes_through_bilvm_step() {
@@ -131,5 +262,28 @@ mod tests {
 
         assert_eq!(vm.step(), Ok(None));
         assert_eq!(vm.account.mem_high_water_pages, 2);
+    }
+
+    fn write_descriptor(vm: &mut BilVm, addr: usize, base: u32, stride: u32) {
+        for (index, word) in [base, 4, stride, 4].iter().enumerate() {
+            let start = addr + index * 4;
+            vm.mem[start..start + 4].copy_from_slice(&word.to_le_bytes());
+        }
+    }
+
+    fn write_lanes(vm: &mut BilVm, addr: usize, lanes: &[f32; 4]) {
+        for (index, lane) in lanes.iter().enumerate() {
+            let start = addr + index * 4;
+            vm.mem[start..start + 4].copy_from_slice(&lane.to_bits().to_le_bytes());
+        }
+    }
+
+    fn read_lanes(vm: &BilVm, addr: usize) -> [f32; 4] {
+        core::array::from_fn(|index| {
+            let start = addr + index * 4;
+            f32::from_bits(u32::from_le_bytes(
+                vm.mem[start..start + 4].try_into().expect("lane bytes"),
+            ))
+        })
     }
 }

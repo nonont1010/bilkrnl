@@ -30,7 +30,8 @@ run_unit() {
   cargo test -p bilkrnl-tests --test test_cap_poset --test test_budget \
     --test test_outbuf --test test_linear_as --test test_isa_faults \
     --test test_single_enclave --test test_chamber --test test_digest_oracle \
-    --test test_lowered_goldens --test test_addi42_golden -q
+    --test test_lowered_goldens --test test_addi42_golden \
+    --test test_pack8_golden -q
   # 1C host MMIO soft-CPU seam (always; no QEMU fork required).
   cargo test -p softcpu -q
   # C SoftISA oracle used by the QEMU device (no forked QEMU required).
@@ -74,7 +75,7 @@ run_e2e_qemu() {
 run_serial_parity() {
   SERIAL_LOG="$ROOT/target/qemu-serial.log"
   # Policy auto-blast (`chamber: RATIFIED`) must match CLI blast; ignore other workloads
-  # (e.g. `chamber:rev4: RATIFIED`, `chamber:rot4: RATIFIED`, `chamber:sum4: RATIFIED`, `chamber:cmp4: RATIFIED`).
+  # (e.g. `chamber:rev4: RATIFIED`, `chamber:rot4: RATIFIED`, `chamber:sum4: RATIFIED`, `chamber:cmp4: RATIFIED`, `chamber:lenN: RATIFIED`, `chamber:pack2: RATIFIED`).
   mapfile -t chamber < <(grep -oE 'chamber: RATIFIED [0-9a-f]{64}' "$SERIAL_LOG" | awk '{print $3}')
   mapfile -t cli < <(grep -oE 'cli: RATIFIED [0-9a-f]{64}' "$SERIAL_LOG" | awk '{print $3}')
   [[ ${#chamber[@]} -ge 1 && ${#cli[@]} -ge 1 ]] || fail "need chamber: + cli: RATIFIED digests"
@@ -148,6 +149,8 @@ run_softcpu_qemu() {
   grep -q "blast: rot4 via softcpu" "$SERIAL_LOG" || fail "rot4 not via softcpu"
   grep -q "blast: sum4 via softcpu" "$SERIAL_LOG" || fail "sum4 not via softcpu"
   grep -q "blast: cmp4 via softcpu" "$SERIAL_LOG" || fail "cmp4 not via softcpu"
+  grep -q "blast: lenN via softcpu" "$SERIAL_LOG" || fail "lenN not via softcpu"
+  grep -q "blast: pack2 via softcpu" "$SERIAL_LOG" || fail "pack2 not via softcpu"
   grep -q "chamber: RATIFIED 14ad56f22141c89095b78d1eb28cd846b3ad2c331a5c693f24a9a68711b317ea" "$SERIAL_LOG" \
     || fail "policy digest mismatch under softcpu"
   grep -q "chamber:rev4: RATIFIED 33140a88274a2f81b7d3b245b7506a020f6180debd32cc89b575d2343a646f09" "$SERIAL_LOG" \
@@ -158,7 +161,11 @@ run_softcpu_qemu() {
     || fail "sum4 digest mismatch under softcpu"
   grep -q "chamber:cmp4: RATIFIED ad81704cadf0732df953644e0bf311454ddf19f5c0260c8d36f7a3c60c05c235" "$SERIAL_LOG" \
     || fail "cmp4 digest mismatch under softcpu"
-  pass "softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4)"
+  grep -q "chamber:lenN: RATIFIED 48aafe76f28f57f50746e0a8125c5ff8a0b4e5b5fb08c5d2dbc9bf5a10965414" "$SERIAL_LOG" \
+    || fail "lenN digest mismatch under softcpu"
+  grep -q "chamber:pack2: RATIFIED 9d349c2c71f1abaf81e0f186dfac55abcacb4bf0c301142d2409551fcae20801" "$SERIAL_LOG" \
+    || fail "pack2 digest mismatch under softcpu"
+  pass "softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4 + lenN + pack2)"
 }
 
 refresh_docs() {

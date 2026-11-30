@@ -1,11 +1,10 @@
-//! bilisa_addi42: load → run → dispose → ratify through bilvis Session.
+//! BilISA jobs: load → run → dispose → ratify through bilvis Session.
 
 use bilvis::session::{Phase, Session};
 
-#[test]
-fn bilisa_addi42_run_dispose_ratify() {
+fn run_dispose_ratify(job: &str) {
     let mut s = Session::new();
-    s.load("bilisa_addi42").expect("load");
+    s.load(job).expect("load");
     assert_eq!(s.snapshot().phase, Phase::Loaded);
 
     s.run(10_000).expect("run");
@@ -19,4 +18,14 @@ fn bilisa_addi42_run_dispose_ratify() {
     assert_eq!(snap.phase, Phase::Ratified);
     assert_eq!(snap.decision.as_deref(), Some("RATIFIED"));
     assert_eq!(snap.isa, "bilisa");
+}
+
+#[test]
+fn bilisa_addi42_run_dispose_ratify() {
+    run_dispose_ratify("bilisa_addi42");
+}
+
+#[test]
+fn bilisa_pack8_run_dispose_ratify() {
+    run_dispose_ratify("bilisa_pack8");
 }

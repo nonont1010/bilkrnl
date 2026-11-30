@@ -7,6 +7,8 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | `bilkrnl_core::bilisa::BilVm` | RV32I host interpreter |
 | `fixture_addi42_ebreak` | Sealed code bytes + entry `0` |
 | `demo_addi42_spec` | `chamber_ratify` spec for the fixture |
+| `fixture_pack8_ebreak` | Self-contained `gfx.pack_rgba8` image + entry `0` |
+| `demo_pack8_spec` | `chamber_ratify` spec for `pack8` |
 
 ## RV32I completeness
 
@@ -20,6 +22,8 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | R-type with unknown `funct7`/`funct3` (incl. M-ext) | `IllegalOpcode(0x33)` |
 | `fence.i`, `fence.tso`, `pause` | `IllegalOpcode(0x0f)` |
 | Compressed (16-bit), custom-1, custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
+| `gfx.dot4` (custom-0, `funct7=0b0000001`) | Live; reads four `f32` lanes from each source descriptor and writes scalar result bits to `x[rd]` |
+| `gfx.madd4` (custom-0, `funct7=0b0000010`) | Live; `x[rd]` supplies the destination descriptor address for four-lane read-modify-write |
 | `xl.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
 | `sys.cfg_tile` / `sys.pulse_mac` (custom-2) | Live; need `Compute`; `cfg_tile` resets scalar accumulator |
 | `sys.drain_acc` (custom-2) | Live; needs `IoOutBounded` (`MissingCap` otherwise), charges `out` budget before write |
@@ -58,5 +62,40 @@ cargo test -p bilkrnl-tests --test test_addi42_golden
 ```
 
 `scripts/verify.sh` and SoftISA sealed jobs (`policy` / `rev4` / `rot4` / `sum4`) are unchanged; BilISA does not replace SoftISA PARITY or ratify-gate goldens.
+
+## Fixture `pack8`
+
+Job `bilisa_pack8` (`PATH_TAG=bilisa`). Self-contained 96-byte LE image; entry `0`.
+
+| Offset | Content |
+|--------|---------|
+| `0x00` | `lui x1, 0` (`0x000000b7`) |
+| `0x04` | `addi x1, x1, 64` (`0x04008093`) — descriptor address |
+| `0x08` | `pack_rgba8 x5, x1` (`0x0a00828b`, custom-0 `funct7=0000101`) |
+| `0x0c` | `ebreak` (`0x00100073`) |
+| `0x40` | descriptor: `base=0x50`, `len_elems=4`, `stride_bytes=0`, `width_bytes=4` |
+| `0x50` | lanes `f32` `0.0, 0.5, 1.0, 0.25` |
+
+| Field | Value |
+|-------|-------|
+| Caps | `Compute` (`1`) |
+| Budget | `max_cycles = 64`, `max_out_bytes = 8`, `max_mem_pages = 1` |
+| Exit | `Halt`, `cycles = 4`, `out` empty (`ExactBytes("")`), `x5 = 0x40ff8000` |
+
+Packing uses the live `pack_rgba8` rounding (`clamp(0,1) * 255 + 0.5`, truncate): R=`0x00`, G=`0x80`, B=`0xff`, A=`0x40`.
+
+### Pinned digests (1A / `BilVm::run`)
+
+| Field | SHA-256 |
+|-------|---------|
+| `code_digest` | `11fa2693f3b4fb50eeca416997505d4add25ccf985a4f4ffa136282f33942ff8` |
+| `out_digest` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `artifact_digest` | `0171b044c726fe890edc0573babde26745e46f006676339a6972fb81c4d32904` |
+
+Golden files: `tests/bilisa/golden/pack8_pass.*`. Host check:
+
+```text
+cargo test -p bilkrnl-tests --test test_pack8_golden
+```
 
 See also: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7 (digests / path tag).

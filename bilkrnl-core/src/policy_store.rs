@@ -13,10 +13,10 @@
 //! Digests bind the registry identity used at ratify time; they do **not**
 //! replace `chamber_ratify` — callers still dispose then ratify with the spec.
 
-use crate::bilisa::demo_addi42_spec;
+use crate::bilisa::{demo_addi42_spec, demo_pack8_spec};
 use crate::chamber::{
-    demo_cmp4_pass_spec, demo_policy_pass_spec, demo_rev4_pass_spec, demo_rot4_pass_spec,
-    demo_sum4_pass_spec, RatifySpec,
+    demo_cmp4_pass_spec, demo_lenn_pass_spec, demo_pack2_pass_spec, demo_policy_pass_spec,
+    demo_rev4_pass_spec, demo_rot4_pass_spec, demo_sum4_pass_spec, RatifySpec,
 };
 use crate::digest::sha256;
 
@@ -28,10 +28,20 @@ pub struct PolicyEntry {
     pub digest: [u8; 32],
 }
 
-/// Compile-time registry of sealed-job pass policies (SoftISA + BilISA `bilisa_addi42`).
+/// Compile-time registry of sealed-job pass policies (SoftISA then BilISA).
 pub struct PolicyStore;
 
-const NAMES: &[&str] = &["policy", "rev4", "rot4", "sum4", "cmp4", "bilisa_addi42"];
+const NAMES: &[&str] = &[
+    "policy",
+    "rev4",
+    "rot4",
+    "sum4",
+    "cmp4",
+    "lenN",
+    "pack2",
+    "bilisa_addi42",
+    "bilisa_pack8",
+];
 
 fn spec_for(name: &str) -> Option<RatifySpec> {
     match name {
@@ -40,7 +50,10 @@ fn spec_for(name: &str) -> Option<RatifySpec> {
         "rot4" => Some(demo_rot4_pass_spec()),
         "sum4" => Some(demo_sum4_pass_spec()),
         "cmp4" => Some(demo_cmp4_pass_spec()),
+        "lenN" => Some(demo_lenn_pass_spec()),
+        "pack2" => Some(demo_pack2_pass_spec()),
         "bilisa_addi42" => Some(demo_addi42_spec()),
+        "bilisa_pack8" => Some(demo_pack8_spec()),
         _ => None,
     }
 }
@@ -88,7 +101,17 @@ mod tests {
 
     #[test]
     fn lookup_known_policies() {
-        for name in ["policy", "rev4", "rot4", "sum4", "cmp4", "bilisa_addi42"] {
+        for name in [
+            "policy",
+            "rev4",
+            "rot4",
+            "sum4",
+            "cmp4",
+            "lenN",
+            "pack2",
+            "bilisa_addi42",
+            "bilisa_pack8",
+        ] {
             let e = PolicyStore::lookup(name).expect(name);
             assert_eq!(e.name, name);
             assert_eq!(e.digest, policy_digest(name, &e.spec));
@@ -111,7 +134,17 @@ mod tests {
     fn names_cover_registry() {
         assert_eq!(
             PolicyStore::names(),
-            &["policy", "rev4", "rot4", "sum4", "cmp4", "bilisa_addi42"]
+            &[
+                "policy",
+                "rev4",
+                "rot4",
+                "sum4",
+                "cmp4",
+                "lenN",
+                "pack2",
+                "bilisa_addi42",
+                "bilisa_pack8"
+            ]
         );
     }
 }

@@ -1,0 +1,40 @@
+; lenN_fail.bil1.ir — negative twin: N=2 (code[0]=0x02) → Out "AB" (same instruction stream)
+; Sealed @0=N, @1..@4=payload; entry=5. Emits exactly N payload bytes (N<=4), counting @0 down in place.
+.caps   IoOutBounded
+.budget cycles=256 out=8 pages=1
+.entry  start
+
+.byte 0x02
+.byte 0x41
+.byte 0x42
+.byte 0x43
+.byte 0x00
+
+start:
+    ; N==0 -> nothing to emit
+    ld @0
+    jz done
+    ld @1
+    out
+    ; N -= 1 in place (st keeps ACC, so jz tests the decremented count)
+    ld @0
+    subi 1
+    st @0
+    jz done
+    ld @2
+    out
+    ld @0
+    subi 1
+    st @0
+    jz done
+    ld @3
+    out
+    ld @0
+    subi 1
+    st @0
+    jz done
+    ld @4
+    out
+done:
+    weaken Compute
+    halt

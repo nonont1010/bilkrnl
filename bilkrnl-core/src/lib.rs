@@ -24,7 +24,8 @@ pub use attestation::{
 pub use budget::ResourceBudget;
 pub use cap::{Cap, CapError, CapPoset};
 pub use chamber::{
-    chamber_ratify, demo_cmp4_fail_spec, demo_cmp4_pass_spec, demo_ok_spec,
+    chamber_ratify, demo_cmp4_fail_spec, demo_cmp4_pass_spec, demo_lenn_fail_spec,
+    demo_lenn_pass_spec, demo_ok_spec, demo_pack2_fail_spec, demo_pack2_pass_spec,
     demo_policy_fail_spec, demo_policy_pass_spec, demo_rev4_fail_spec, demo_rev4_pass_spec,
     demo_rot4_fail_spec, demo_rot4_pass_spec, demo_sum4_fail_spec, demo_sum4_pass_spec,
     ChamberDecision, ChamberReject, OutPred, RatifySpec,
@@ -34,7 +35,7 @@ pub use enclave::{
     LoadError, RunError,
 };
 pub use image::{BytecodeImage, ImageError, IMAGE_MAGIC};
-pub use bilisa::{fixture_addi42_ebreak, BilVm, PATH_TAG as BILISA_PATH_TAG};
+pub use bilisa::{fixture_addi42_ebreak, fixture_pack8_ebreak, BilVm, PATH_TAG as BILISA_PATH_TAG};
 pub use isa::{EnclaveResult, ExitReason, FaultKind, Vm, PAGE_SIZE};
 pub use job::{job_by_name, job_list, JobHandle};
 pub use policy_store::{policy_digest, PolicyEntry, PolicyStore};

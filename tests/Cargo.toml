@@ -70,3 +70,7 @@ path = "parity/test_lowered_goldens.rs"
 [[test]]
 name = "test_addi42_golden"
 path = "bilisa/test_addi42_golden.rs"
+
+[[test]]
+name = "test_pack8_golden"
+path = "bilisa/test_pack8_golden.rs"

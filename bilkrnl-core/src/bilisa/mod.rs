@@ -429,6 +429,51 @@ pub fn demo_addi42_spec() -> RatifySpec {
     }
 }
 
+/// Packed RGBA8 expected from [`fixture_pack8_ebreak`] lanes `0.0, 0.5, 1.0, 0.25`.
+pub const FIXTURE_PACK8_PACKED: u32 = 0x40ff_8000;
+
+/// Self-contained `gfx.pack_rgba8` image (little-endian, 96 bytes, entry `0`).
+///
+/// Layout: code `0x00..0x10`, zero pad to `0x40`, descriptor `0x40..0x50`
+/// (`base=0x50`, `len_elems=4`, `stride_bytes=0`, `width_bytes=4`), lanes `0x50..0x60`
+/// (`f32` `0.0, 0.5, 1.0, 0.25`).
+///
+/// ```text
+/// 0x00 lui  x1, 0              0x000000b7
+/// 0x04 addi x1, x1, 64         0x04008093   ; x1 = descriptor addr
+/// 0x08 pack_rgba8 x5, x1       0x0a00828b   ; custom-0 funct7=0000101
+/// 0x0c ebreak                  0x00100073
+/// ```
+///
+/// → Halt, `x5 == 0x40ff8000` (R=0x00, G=0x80, B=0xff, A=0x40), empty out.
+pub fn fixture_pack8_ebreak() -> (u32, Vec<u8>) {
+    const DESC: usize = 0x40;
+    const LANES: usize = 0x50;
+    let mut img = alloc::vec![0u8; LANES + 16];
+    let insns: [u32; 4] = [0x0000_00b7, 0x0400_8093, 0x0a00_828b, 0x0010_0073];
+    for (i, w) in insns.iter().enumerate() {
+        img[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    let desc = [LANES as u32, 4, 0, 4];
+    for (i, w) in desc.iter().enumerate() {
+        img[DESC + i * 4..DESC + i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    for (i, lane) in [0.0f32, 0.5, 1.0, 0.25].iter().enumerate() {
+        img[LANES + i * 4..LANES + i * 4 + 4].copy_from_slice(&lane.to_bits().to_le_bytes());
+    }
+    (0, img)
+}
+
+pub fn demo_pack8_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 64,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b""),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,6 +481,24 @@ mod tests {
 
     fn demo_budget() -> ResourceBudget {
         ResourceBudget::new(64, 8, 1)
+    }
+
+    #[test]
+    fn fixture_pack8_runs_halt_x5_packed() {
+        let (entry, code) = fixture_pack8_ebreak();
+        assert_eq!(entry, 0);
+        assert_eq!(code.len(), 96);
+        let mut vm = BilVm::new(&code, entry, demo_budget(), Cap::Compute).expect("new");
+        let res = vm.run();
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(res.cycles, 4);
+        assert_eq!(vm.x[1], 0x40);
+        assert_eq!(vm.x[5], FIXTURE_PACK8_PACKED);
+        assert!(res.out.is_empty());
+        assert!(matches!(
+            chamber_ratify(&res, &demo_pack8_spec()),
+            crate::chamber::ChamberDecision::Ratified { .. }
+        ));
     }
 
     #[test]
