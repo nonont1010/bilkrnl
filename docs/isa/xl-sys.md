@@ -14,7 +14,7 @@ Software (or chamber-loaded stubs) must **explicitly** issue ingest/drain ops; t
 
 ## Custom encoding
 
-Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct/imm layouts are **TBD** at encode time; this doc fixes **semantics** only.
+Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch); semantics below. **Illegal** in RV32I V1 BilVm until XL decode lands.
 
 ## Pulse model
 
@@ -68,7 +68,7 @@ State is **not** host-visible except via explicit drain/store and ratified `out`
 
 ## Candidate ops
 
-Names are stable **candidates**; encodings allocated in SYS custom sub-space only.
+Names are stable **candidates**; bit patterns in [Encoding (frozen sketch)](#encoding-frozen-sketch) (SYS **custom-2** only).
 
 | Op | Semantics |
 |----|-----------|
@@ -82,6 +82,25 @@ Names are stable **candidates**; encodings allocated in SYS custom sub-space onl
 | `sys.zero_tile` | Zero accumulators and pulse counter; retain cfg dims/bases |
 | `sys.halt_tile` | Mark tile halted; legal retire before chamber dispose |
 | `sys.atomic_add_c` | *(optional)* RMW add into C element; requires cap; conflicts with plain C write → fault |
+
+## Encoding (frozen sketch)
+
+**Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
+
+**V1 policy:** **custom-2** (`0x5B`) only. **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. SYS assigns `funct7 = 0b1000000 \| op_id` (high-bit pattern `0b1` at `funct7[6]`, `op_id` **1..10** in mnemonic table order in the low bits) so GFX/SYS funct spaces do not collide if mis-decoded. Unknown `funct7` at decode → **illegal instruction**. **custom-3** (`0x7B`) is untouched. Encodings remain **illegal** in RV32I V1 BilVm until XL decode is wired.
+
+| Mnemonic | opcode hex | funct3 | funct7 | notes |
+|----------|------------|--------|--------|-------|
+| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.pulse_mac` | `0x5B` | `0b000` | `0b1000100` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.drain_acc` | `0x5B` | `0b000` | `0b1000101` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.sync_tile` | `0x5B` | `0b000` | `0b1000111` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.zero_tile` | `0x5B` | `0b000` | `0b1001000` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.halt_tile` | `0x5B` | `0b000` | `0b1001001` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.atomic_add_c` | `0x5B` | `0b000` | `0b1001010` | rs1/rs2/rd = descriptor ptrs TBD |
 
 ## Faults
 

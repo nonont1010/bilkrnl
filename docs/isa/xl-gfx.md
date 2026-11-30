@@ -15,7 +15,7 @@ RISC-V–compatible **research BilISA** custom extension for vec/mat/pack math o
 | Strided buffer operands (host-visible linear RAM) | Systolic pulses (see XL_SYS) |
 | Cycle + byte budgets; crucible `out` digests | RV64GC, V extension, certified RISC-V claims |
 
-Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX overflow) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-2** is XL_SYS, **custom-3** unallocated. Funct3/funct7 encodings remain TBD in this doc. Compatible, not ratified.
+Primary-opcode allocation: **custom-0** (`0x0B`) and **custom-1** (`0x2B`, GFX overflow) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-2** is XL_SYS, **custom-3** unallocated. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch) below. Compatible, not ratified; **illegal** in RV32I V1 BilVm until XL decode lands.
 
 ---
 
@@ -56,7 +56,7 @@ Scalars may land in `f32` lanes (IEEE-754 binary32); packed rgba uses `u8`×4 in
 
 ## Candidate ops (V1 sketch)
 
-Mnemonics are stable **names**; encodings not assigned.
+Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#encoding-frozen-sketch).
 
 | Mnemonic | Semantics |
 |----------|-----------|
@@ -72,6 +72,31 @@ Mnemonics are stable **names**; encodings not assigned.
 | `gfx.transform_uv` | Apply 3×3 or 4×4 to `(u,v[,1])` homography-style; write transformed UVs. |
 | `gfx.fill_tile32` | Fill a `w×h` tile of `u32` or vec4 from a constant (32-bit tile granularity). |
 | `gfx.reducesum4` | Horizontal sum across vec4 lanes of each element → scalar buffer (prefix policy TBD). |
+
+---
+
+## Encoding (frozen sketch)
+
+**Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
+
+**V1 policy:** All rows below use **custom-0** (`0x0B`). **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. GFX assigns `funct7 = 0b0000000 \| op_id` with `op_id` in the low 7 bits (contiguous **1..12** in mnemonic table order). Unknown `funct7` at decode → **illegal instruction**. **custom-3** (`0x7B`) is untouched ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)). Encodings remain **illegal** in RV32I V1 BilVm until XL decode is wired.
+
+| Mnemonic | opcode hex | funct3 | funct7 | notes |
+|----------|------------|--------|--------|-------|
+| `gfx.dot4` | `0x0B` | `0b000` | `0b0000001` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.madd4` | `0x0B` | `0b000` | `0b0000010` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.lerp4` | `0x0B` | `0b000` | `0b0000011` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.clamp4` | `0x0B` | `0b000` | `0b0000100` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.pack_rgba8` | `0x0B` | `0b000` | `0b0000101` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.unpack_rgba8` | `0x0B` | `0b000` | `0b0000110` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.mat3_mul` | `0x0B` | `0b000` | `0b0000111` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.mat4_mul` | `0x0B` | `0b000` | `0b0001000` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.norm2_approx` | `0x0B` | `0b000` | `0b0001001` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.transform_uv` | `0x0B` | `0b000` | `0b0001010` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.fill_tile32` | `0x0B` | `0b000` | `0b0001011` | rs1/rs2/rd = descriptor ptrs TBD |
+| `gfx.reducesum4` | `0x0B` | `0b000` | `0b0001100` | rs1/rs2/rd = descriptor ptrs TBD |
+
+**custom-1 (`0x2B`) — V1:** Reserved for future GFX overflow. Every `funct7` / `funct3` combination on `0x2B` is **UNALLOCATED** and **illegal** in V1 (no funct table until a later phase).
 
 ---
 

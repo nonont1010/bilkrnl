@@ -129,7 +129,7 @@ Rules:
 
 1. No XL_GFX / XL_SYS opcode ships in the RV32I V1 interpreter without an update to this table.
 2. Do not repurpose standard RV32I encodings for customs.
-3. **funct3 / funct7 / immediate layouts** for XL ops are **not** fixed here — remain TBD in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md).
+3. **funct3 / funct7 / immediate layouts** for XL ops are **not** fixed here — see Encoding sections in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md).
 
 ---
 
