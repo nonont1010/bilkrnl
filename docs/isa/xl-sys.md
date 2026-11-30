@@ -74,8 +74,9 @@ State is **not** host-visible except via explicit drain/store and ratified `out`
 
 For the V1 scalar stub, `sys.pulse_mac` adds the little-endian `u32` at
 `a_base` to one wrapping 32-bit accumulator. `sys.cfg_tile` resets the pulse
-counter. `sys.drain_acc` appends that accumulator as a little-endian `u32` to
-bounded chamber output.
+counter and zeroes the accumulator, starting a fresh accumulation epoch.
+`sys.drain_acc` appends that accumulator as a little-endian `u32` to bounded
+chamber output.
 
 ## Capability gate (sketch)
 
@@ -106,7 +107,11 @@ Names are stable **candidates**; bit patterns in [Encoding (frozen sketch)](#enc
 
 **Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
 
-**V1 policy:** **custom-2** (`0x5B`) only. **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. SYS assigns `funct7 = 0b1000000 \| op_id` (high-bit pattern `0b1` at `funct7[6]`, `op_id` **1..10** in mnemonic table order in the low bits) so GFX/SYS funct spaces do not collide if mis-decoded. Unknown `funct7` at decode → **illegal instruction**. **custom-3** (`0x7B`) is untouched. Encodings remain **illegal** in RV32I V1 BilVm until XL decode is wired.
+**V1 policy:** **custom-2** (`0x5B`) only. **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. SYS assigns `funct7 = 0b1000000 \| op_id` (high-bit pattern `0b1` at `funct7[6]`, `op_id` **1..10** in mnemonic table order in the low bits) so GFX/SYS funct spaces do not collide if mis-decoded. Unknown `funct7` at decode → **illegal instruction**.
+
+**V1 decode status:** `sys.cfg_tile`, `sys.pulse_mac`, and `sys.drain_acc` are
+live in `BilVm`; every other custom-2 `funct7` remains illegal. **custom-3**
+(`0x7B`) is untouched and illegal.
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|

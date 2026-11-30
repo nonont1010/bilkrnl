@@ -42,7 +42,9 @@ pub(super) fn step(vm: &mut BilVm, funct3: u32, funct7: u32, rs1: usize) -> Resu
             vm.xl_sys.k = shape as u16;
             vm.xl_sys.accum_w_bits = accum_w_bits;
             vm.xl_sys.a_base = a_base;
+            // A new tile configuration starts a fresh scalar accumulation epoch.
             vm.xl_sys.pulse_ctr = 0;
+            vm.xl_sys.acc = 0;
             vm.xl_sys.configured = true;
             Ok(())
         }
@@ -128,6 +130,27 @@ mod tests {
         assert_eq!(vm.xl_sys.pulse_ctr, 1);
         assert_eq!(vm.out, 7u32.to_le_bytes());
         assert_eq!(vm.account.out_bytes, 4);
+    }
+
+    #[test]
+    fn cfg_clears_accumulator_and_pulse_counter() {
+        let mut code = Vec::new();
+        code.extend_from_slice(&sys_insn(CFG_TILE, 1));
+        code.extend_from_slice(&sys_insn(PULSE_MAC, 0));
+        code.extend_from_slice(&sys_insn(CFG_TILE, 1));
+        code.extend_from_slice(&sys_insn(DRAIN_ACC, 0));
+        let mut vm = vm_with_code(&code, 4);
+        vm.x[1] = 64;
+        put_cfg(&mut vm, 64, 32, 96);
+        vm.mem[96..100].copy_from_slice(&7u32.to_le_bytes());
+
+        vm.step().expect("first cfg");
+        vm.step().expect("pulse");
+        vm.step().expect("second cfg");
+        vm.step().expect("drain");
+
+        assert_eq!(vm.xl_sys.pulse_ctr, 0);
+        assert_eq!(vm.out, 0u32.to_le_bytes());
     }
 
     #[test]
