@@ -1,0 +1,37 @@
+; pack2_fail.bil1.ir — negative twin: lo=0x00 (code[1]=0x00) → Out 0xA0 (same instruction stream)
+.caps   IoOutBounded
+.budget cycles=256 out=8 pages=1
+.entry  start
+
+; SoftISA has no shift: (hi << 4) | lo is built with addi loops.
+; Scratch: @2 = running result (overwrites the already-executed first opcode byte).
+.byte 0x0A
+.byte 0x00
+
+start:
+    ldi 0
+    st @2
+hi_loop:
+    ld @0
+    jz hi_done
+    subi 1
+    st @0
+    ld @2
+    addi 16
+    st @2
+    jmp hi_loop
+hi_done:
+lo_loop:
+    ld @1
+    jz lo_done
+    subi 1
+    st @1
+    ld @2
+    addi 1
+    st @2
+    jmp lo_loop
+lo_done:
+    ld @2
+    out
+    weaken Compute
+    halt

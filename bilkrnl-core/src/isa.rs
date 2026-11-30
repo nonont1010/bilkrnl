@@ -469,3 +469,78 @@ pub fn fixture_cmp4_fail_program() -> (u32, Vec<u8>) {
     code[4] = 0x00;
     (entry, code)
 }
+
+/// Sealed length-prefixed emit (PASS): `@0` = `N` = 3, `@1..@4` = payload `41 42 43 00`,
+/// entry=5; program Outs exactly `N` payload bytes (`ABC`), counting `@0` down in place
+/// (`st` keeps ACC, so `jz` tests the decremented count), then weakens to Compute and Halts.
+///
+/// Valid for `N <= 4`. Bytes match `tools/bil1asm/examples/lenN_pass.bil1.ir`. Digests bind
+/// the sealed `N` + payload via `code_digest`; a consumer ratifies ExactBytes(`ABC`).
+pub fn fixture_lenn_pass_program() -> (u32, Vec<u8>) {
+    (
+        5,
+        alloc::vec![
+            0x03, 0x41, 0x42, 0x43, 0x00, // N @0, payload @1..@4
+            // start (@5): ld @0; jz done (@60)
+            0x03, 0x00, 0x00, 0x08, 0x3c, 0x00,
+            // ld @1; out
+            0x03, 0x01, 0x00, 0x09,
+            // ld @0; subi 1; st @0; jz done
+            0x03, 0x00, 0x00, 0x06, 0x01, 0x04, 0x00, 0x00, 0x08, 0x3c, 0x00,
+            // ld @2; out
+            0x03, 0x02, 0x00, 0x09,
+            // ld @0; subi 1; st @0; jz done
+            0x03, 0x00, 0x00, 0x06, 0x01, 0x04, 0x00, 0x00, 0x08, 0x3c, 0x00,
+            // ld @3; out
+            0x03, 0x03, 0x00, 0x09,
+            // ld @0; subi 1; st @0; jz done
+            0x03, 0x00, 0x00, 0x06, 0x01, 0x04, 0x00, 0x00, 0x08, 0x3c, 0x00,
+            // ld @4; out
+            0x03, 0x04, 0x00, 0x09,
+            // done (@60): weaken Compute; halt
+            0x0a, 0x01, 0x00,
+        ],
+    )
+}
+
+/// Negative twin: `N = 2` (`code[0] = 0x02`) → Out `AB` (same instruction stream).
+pub fn fixture_lenn_fail_program() -> (u32, Vec<u8>) {
+    let (entry, mut code) = fixture_lenn_pass_program();
+    code[0] = 0x02;
+    (entry, code)
+}
+
+/// Sealed nibble pack (PASS): `@0` = hi = `0x0A`, `@1` = lo = `0x0B`, entry=2; program
+/// computes `(hi << 4) | lo` = `0xAB` and Outs it, then weakens to Compute and Halts.
+///
+/// SoftISA has no shift opcode: `@2` accumulates the result (overwriting the
+/// already-executed first opcode byte), `hi` ticks of `addi 16` then `lo` ticks of `addi 1`,
+/// counting `@0` / `@1` down in place. Bytes match `tools/bil1asm/examples/pack2_pass.bil1.ir`.
+/// A consumer ratifies ExactBytes(`\xab`).
+pub fn fixture_pack2_pass_program() -> (u32, Vec<u8>) {
+    (
+        2,
+        alloc::vec![
+            0x0a, 0x0b, // hi @0, lo @1
+            // start (@2): ldi 0; st @2
+            0x02, 0x00, 0x04, 0x02, 0x00,
+            // hi_loop (@7): ld @0; jz hi_done (@29); subi 1; st @0
+            0x03, 0x00, 0x00, 0x08, 0x1d, 0x00, 0x06, 0x01, 0x04, 0x00, 0x00,
+            // ld @2; addi 16; st @2; jmp hi_loop
+            0x03, 0x02, 0x00, 0x05, 0x10, 0x04, 0x02, 0x00, 0x07, 0x07, 0x00,
+            // lo_loop (@29): ld @1; jz lo_done (@51); subi 1; st @1
+            0x03, 0x01, 0x00, 0x08, 0x33, 0x00, 0x06, 0x01, 0x04, 0x01, 0x00,
+            // ld @2; addi 1; st @2; jmp lo_loop
+            0x03, 0x02, 0x00, 0x05, 0x01, 0x04, 0x02, 0x00, 0x07, 0x1d, 0x00,
+            // lo_done (@51): ld @2; out; weaken Compute; halt
+            0x03, 0x02, 0x00, 0x09, 0x0a, 0x01, 0x00,
+        ],
+    )
+}
+
+/// Negative twin: `lo = 0x00` (`code[1] = 0x00`) → Out `0xA0` (same instruction stream).
+pub fn fixture_pack2_fail_program() -> (u32, Vec<u8>) {
+    let (entry, mut code) = fixture_pack2_pass_program();
+    code[1] = 0x00;
+    (entry, code)
+}
