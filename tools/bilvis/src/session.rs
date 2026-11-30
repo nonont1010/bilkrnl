@@ -210,6 +210,10 @@ impl Session {
                 let (e, c) = bilisa::fixture_addi42_ebreak();
                 Some((IsaKind::Bilisa, e, c, ResourceBudget::new(64, 8, 1)))
             }
+            "bilisa_pack8" => {
+                let (e, c) = bilisa::fixture_pack8_ebreak();
+                Some((IsaKind::Bilisa, e, c, ResourceBudget::new(64, 8, 1)))
+            }
             _ => None,
         }
     }
@@ -432,8 +436,9 @@ impl Session {
                 chamber_ratify(&result, &policy.spec)
             }
             IsaKind::Bilisa => {
-                self.push("os", "chamber_ratify vs demo_addi42_spec()");
-                chamber_ratify(&result, &bilisa::demo_addi42_spec())
+                let policy = PolicyStore::lookup(&name).ok_or("missing policy")?;
+                self.push("os", format!("chamber_ratify vs policy '{name}'"));
+                chamber_ratify(&result, &policy.spec)
             }
         };
 
