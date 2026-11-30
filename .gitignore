@@ -10,3 +10,4 @@
 softcpu/qemu/test_bil_isa
 softcpu/qemu/*.o
 softcpu/qemu/.ready-for-qemu-integrate
+.worktrees/
