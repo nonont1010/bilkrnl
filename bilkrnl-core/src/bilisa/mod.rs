@@ -1,7 +1,10 @@
 //! BilISA V1 host interpreter stub — RV32I subset for Crucible Phase 4.
 //!
 //! Chamber-defined traps for this stub: `ECALL` retires as [`ExitReason::Halt`]
-//! (not a host syscall). Production BilISA may map environment traps differently.
+//! (not a host syscall). `EBREAK` also retires as Halt. Production BilISA may map environment traps differently.
+//!
+//! V1 RV32I base is complete per `docs/isa/bilisa-rv32i.md` §4. Misaligned loads/stores are
+//! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
 use alloc::vec::Vec;
 
@@ -109,14 +112,34 @@ impl BilVm {
         Ok(u32::from_le_bytes(bytes))
     }
 
-    fn load_word(&mut self, addr: u32) -> Result<u32, FaultKind> {
+    /// Bounds + budget check for an `n`-byte access (misaligned allowed, LE).
+    fn mem_range(&mut self, addr: u32, n: usize) -> Result<usize, FaultKind> {
+        let last = addr.checked_add(n as u32 - 1).ok_or(FaultKind::MemOob)?;
         self.account
             .note_addr(addr, &self.budget)
             .map_err(|_| FaultKind::MemOob)?;
+        self.account
+            .note_addr(last, &self.budget)
+            .map_err(|_| FaultKind::MemOob)?;
         let a = addr as usize;
-        if a.saturating_add(4) > self.mem.len() {
+        if a.saturating_add(n) > self.mem.len() {
             return Err(FaultKind::MemOob);
         }
+        Ok(a)
+    }
+
+    fn load_u8(&mut self, addr: u32) -> Result<u32, FaultKind> {
+        let a = self.mem_range(addr, 1)?;
+        Ok(self.mem[a] as u32)
+    }
+
+    fn load_u16(&mut self, addr: u32) -> Result<u32, FaultKind> {
+        let a = self.mem_range(addr, 2)?;
+        Ok(u16::from_le_bytes([self.mem[a], self.mem[a + 1]]) as u32)
+    }
+
+    fn load_word(&mut self, addr: u32) -> Result<u32, FaultKind> {
+        let a = self.mem_range(addr, 4)?;
         Ok(u32::from_le_bytes([
             self.mem[a],
             self.mem[a + 1],
@@ -125,16 +148,9 @@ impl BilVm {
         ]))
     }
 
-    fn store_word(&mut self, addr: u32, val: u32) -> Result<(), FaultKind> {
-        self.account
-            .note_addr(addr, &self.budget)
-            .map_err(|_| FaultKind::MemOob)?;
-        let a = addr as usize;
-        if a.saturating_add(4) > self.mem.len() {
-            return Err(FaultKind::MemOob);
-        }
-        let bytes = val.to_le_bytes();
-        self.mem[a..a + 4].copy_from_slice(&bytes);
+    fn store_bytes(&mut self, addr: u32, bytes: &[u8]) -> Result<(), FaultKind> {
+        let a = self.mem_range(addr, bytes.len())?;
+        self.mem[a..a + bytes.len()].copy_from_slice(bytes);
         Ok(())
     }
 
@@ -193,86 +209,96 @@ impl BilVm {
                 self.reg_write(rd, next_pc);
                 set_pc!(target);
             }
-            OP_BRANCH => match funct3 {
-                0 => {
-                    // BEQ
-                    if self.reg_read(rs1) == self.reg_read(rs2) {
-                        set_pc!(pc.wrapping_add(imm_b(insn)));
-                    }
-                    self.pc = next_pc;
-                    Ok(None)
+            OP_BRANCH => {
+                let a = self.reg_read(rs1);
+                let b = self.reg_read(rs2);
+                let taken = match funct3 {
+                    0 => a == b,                   // BEQ
+                    1 => a != b,                   // BNE
+                    4 => (a as i32) < (b as i32),  // BLT
+                    5 => (a as i32) >= (b as i32), // BGE
+                    6 => a < b,                    // BLTU
+                    7 => a >= b,                   // BGEU
+                    _ => return illegal(),
+                };
+                if taken {
+                    set_pc!(pc.wrapping_add(imm_b(insn)));
                 }
-                1 => {
-                    // BNE
-                    if self.reg_read(rs1) != self.reg_read(rs2) {
-                        set_pc!(pc.wrapping_add(imm_b(insn)));
-                    }
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                _ => illegal(),
-            },
-            OP_LOAD if funct3 == 2 => {
-                let imm = imm_i(insn);
-                let addr = self.reg_read(rs1).wrapping_add(imm);
-                let val = self.load_word(addr)?;
+                self.pc = next_pc;
+                Ok(None)
+            }
+            OP_LOAD => {
+                let addr = self.reg_read(rs1).wrapping_add(imm_i(insn));
+                let val = match funct3 {
+                    0 => self.load_u8(addr)? as u8 as i8 as i32 as u32, // LB
+                    1 => self.load_u16(addr)? as u16 as i16 as i32 as u32, // LH
+                    2 => self.load_word(addr)?,                         // LW
+                    4 => self.load_u8(addr)?,                           // LBU
+                    5 => self.load_u16(addr)?,                          // LHU
+                    _ => return illegal(),
+                };
                 self.reg_write(rd, val);
                 self.pc = next_pc;
                 Ok(None)
             }
-            OP_LOAD => illegal(),
-            OP_STORE if funct3 == 2 => {
-                let imm = imm_s(insn);
-                let addr = self.reg_read(rs1).wrapping_add(imm);
+            OP_STORE => {
+                let addr = self.reg_read(rs1).wrapping_add(imm_s(insn));
                 let val = self.reg_read(rs2);
-                self.store_word(addr, val)?;
+                match funct3 {
+                    0 => self.store_bytes(addr, &[val as u8])?,            // SB
+                    1 => self.store_bytes(addr, &(val as u16).to_le_bytes())?, // SH
+                    2 => self.store_bytes(addr, &val.to_le_bytes())?,      // SW
+                    _ => return illegal(),
+                }
                 self.pc = next_pc;
                 Ok(None)
             }
-            OP_STORE => illegal(),
-            OP_OP_IMM if funct3 == 0 => {
+            OP_OP_IMM => {
+                let a = self.reg_read(rs1);
                 let imm = imm_i(insn);
-                self.reg_write(rd, self.reg_read(rs1).wrapping_add(imm));
+                let val = match funct3 {
+                    0 => a.wrapping_add(imm),                          // ADDI
+                    2 => ((a as i32) < (imm as i32)) as u32,           // SLTI
+                    3 => (a < imm) as u32,                             // SLTIU
+                    4 => a ^ imm,                                      // XORI
+                    6 => a | imm,                                      // ORI
+                    7 => a & imm,                                      // ANDI
+                    // Shift-immediates: imm[11:5] is funct7; shamt = imm[4:0] (shamt>31 ⇒ funct7 bit0 set ⇒ illegal).
+                    1 if funct7 == 0x00 => a << rs2,                   // SLLI
+                    5 if funct7 == 0x00 => a >> rs2,                   // SRLI
+                    5 if funct7 == 0x20 => ((a as i32) >> rs2) as u32, // SRAI
+                    _ => return illegal(),
+                };
+                self.reg_write(rd, val);
                 self.pc = next_pc;
                 Ok(None)
             }
-            OP_OP_IMM => illegal(),
-            OP_OP => match funct3 {
-                0 if funct7 == 0x00 => {
-                    self.reg_write(
-                        rd,
-                        self.reg_read(rs1).wrapping_add(self.reg_read(rs2)),
-                    );
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                0 if funct7 == 0x20 => {
-                    self.reg_write(
-                        rd,
-                        self.reg_read(rs1).wrapping_sub(self.reg_read(rs2)),
-                    );
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                4 => {
-                    self.reg_write(rd, self.reg_read(rs1) ^ self.reg_read(rs2));
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                6 => {
-                    self.reg_write(rd, self.reg_read(rs1) | self.reg_read(rs2));
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                7 => {
-                    self.reg_write(rd, self.reg_read(rs1) & self.reg_read(rs2));
-                    self.pc = next_pc;
-                    Ok(None)
-                }
-                _ => illegal(),
-            },
+            OP_OP => {
+                let a = self.reg_read(rs1);
+                let b = self.reg_read(rs2);
+                let sh = b & 0x1f;
+                let val = match (funct7, funct3) {
+                    (0x00, 0) => a.wrapping_add(b),                   // ADD
+                    (0x20, 0) => a.wrapping_sub(b),                   // SUB
+                    (0x00, 1) => a << sh,                             // SLL
+                    (0x00, 2) => ((a as i32) < (b as i32)) as u32,    // SLT
+                    (0x00, 3) => (a < b) as u32,                      // SLTU
+                    (0x00, 4) => a ^ b,                               // XOR
+                    (0x00, 5) => a >> sh,                             // SRL
+                    (0x20, 5) => ((a as i32) >> sh) as u32,           // SRA
+                    (0x00, 6) => a | b,                               // OR
+                    (0x00, 7) => a & b,                               // AND
+                    _ => return illegal(),
+                };
+                self.reg_write(rd, val);
+                self.pc = next_pc;
+                Ok(None)
+            }
             OP_MISC_MEM => {
-                // FENCE → NOP (V1 stub)
+                // FENCE → NOP (V1 stub). fence.i (funct3=1), fence.tso (fm=1000), pause are illegal.
+                if funct3 != 0 || (insn >> 28) != 0 || insn == 0x0100_000f {
+                    return illegal();
+                }
                 self.pc = next_pc;
                 Ok(None)
             }
@@ -418,6 +444,321 @@ mod tests {
         assert!(matches!(
             res.exit,
             ExitReason::Fault(FaultKind::IllegalOpcode(0))
+        ));
+    }
+
+    // --- tiny encoders (host-test only) ---
+    const EBREAK: u32 = 0x0010_0073;
+
+    fn enc_i(op: u32, f3: u32, rd: u32, rs1: u32, imm: i32) -> u32 {
+        ((imm as u32 & 0xfff) << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+    }
+    fn enc_s(f3: u32, rs1: u32, rs2: u32, imm: i32) -> u32 {
+        let i = imm as u32 & 0xfff;
+        ((i >> 5) << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | ((i & 0x1f) << 7) | OP_STORE
+    }
+    fn enc_b(f3: u32, rs1: u32, rs2: u32, imm: i32) -> u32 {
+        let i = imm as u32;
+        (((i >> 12) & 1) << 31)
+            | (((i >> 5) & 0x3f) << 25)
+            | (rs2 << 20)
+            | (rs1 << 15)
+            | (f3 << 12)
+            | (((i >> 1) & 0xf) << 8)
+            | (((i >> 11) & 1) << 7)
+            | OP_BRANCH
+    }
+    fn enc_r(f7: u32, f3: u32, rd: u32, rs1: u32, rs2: u32) -> u32 {
+        (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | OP_OP
+    }
+    fn addi(rd: u32, rs1: u32, imm: i32) -> u32 {
+        enc_i(OP_OP_IMM, 0, rd, rs1, imm)
+    }
+    fn lui(rd: u32, imm20: u32) -> u32 {
+        (imm20 << 12) | (rd << 7) | OP_LUI
+    }
+    fn words(w: &[u32]) -> Vec<u8> {
+        let mut v = Vec::new();
+        for x in w {
+            v.extend_from_slice(&x.to_le_bytes());
+        }
+        v
+    }
+    fn vm_for(prog: &[u32]) -> BilVm {
+        let code = words(prog);
+        BilVm::new(&code, 0, ResourceBudget::new(256, 8, 1), Cap::Compute).expect("new")
+    }
+    fn run_ok(prog: &[u32]) -> BilVm {
+        let mut vm = vm_for(prog);
+        let res = vm.run();
+        assert_eq!(res.exit, ExitReason::Halt, "prog {:x?}", prog);
+        vm
+    }
+    fn run_fault(prog: &[u32]) -> ExitReason {
+        vm_for(prog).run().exit
+    }
+
+    // --- branches ---
+    #[test]
+    fn blt_taken_signed_skips_next() {
+        // x1=-1, x2=1; blt x1,x2,+8 (skip addi x3,42); ebreak
+        let vm = run_ok(&[
+            addi(1, 0, -1),
+            addi(2, 0, 1),
+            enc_b(4, 1, 2, 8),
+            addi(3, 0, 42),
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 0);
+    }
+
+    #[test]
+    fn bltu_not_taken_when_signed_negative_is_large_unsigned() {
+        let vm = run_ok(&[
+            addi(1, 0, -1),
+            addi(2, 0, 1),
+            enc_b(6, 1, 2, 8), // bltu: 0xffffffff < 1 false
+            addi(3, 0, 42),
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 42);
+    }
+
+    #[test]
+    fn bge_and_bgeu_taken() {
+        let vm = run_ok(&[
+            addi(1, 0, -1),
+            addi(2, 0, -1),
+            enc_b(5, 1, 2, 8), // bge equal → taken
+            addi(3, 0, 1),
+            enc_b(7, 1, 0, 8), // bgeu 0xffffffff >= 0 → taken
+            addi(4, 0, 1),
+            EBREAK,
+        ]);
+        assert_eq!((vm.x[3], vm.x[4]), (0, 0));
+    }
+
+    #[test]
+    fn branch_funct3_2_illegal() {
+        assert!(matches!(
+            run_fault(&[enc_b(2, 0, 0, 8), EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x63))
+        ));
+    }
+
+    // --- loads / stores ---
+    #[test]
+    fn sh_then_lh_lhu_sign_and_zero_extend() {
+        let vm = run_ok(&[
+            lui(1, 0xffff8),         // x1 = 0xffff8000
+            addi(2, 0, 0x100),       // base
+            enc_s(1, 2, 1, 0),       // sh x1, 0(x2) → 0x8000
+            enc_i(OP_LOAD, 1, 3, 2, 0), // lh
+            enc_i(OP_LOAD, 5, 4, 2, 0), // lhu
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 0xffff_8000);
+        assert_eq!(vm.x[4], 0x0000_8000);
+        assert_eq!(&vm.mem[0x100..0x104], &[0x00, 0x80, 0, 0]);
+    }
+
+    #[test]
+    fn sb_then_lb_lbu_sign_and_zero_extend() {
+        let vm = run_ok(&[
+            addi(1, 0, -2),          // 0xfffffffe
+            addi(2, 0, 0x100),
+            enc_s(0, 2, 1, 3),       // sb x1, 3(x2) → 0xfe
+            enc_i(OP_LOAD, 0, 3, 2, 3), // lb
+            enc_i(OP_LOAD, 4, 4, 2, 3), // lbu
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 0xffff_fffe);
+        assert_eq!(vm.x[4], 0xfe);
+        assert_eq!(vm.mem[0x103], 0xfe);
+        assert_eq!(vm.mem[0x102], 0);
+    }
+
+    #[test]
+    fn misaligned_halfword_and_word_are_allowed_le() {
+        // Policy (bilisa-rv32i.md §3): misaligned access allowed, little-endian.
+        let vm = run_ok(&[
+            addi(1, 0, 0x7ab),
+            addi(2, 0, 0x101),
+            enc_s(1, 2, 1, 0),          // sh at odd addr
+            enc_i(OP_LOAD, 1, 3, 2, 0), // lh at odd addr
+            enc_s(2, 2, 1, 4),          // sw at 0x105
+            enc_i(OP_LOAD, 2, 4, 2, 4), // lw at 0x105
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 0x7ab);
+        assert_eq!(vm.x[4], 0x7ab);
+        assert_eq!(&vm.mem[0x101..0x103], &[0xab, 0x07]);
+    }
+
+    #[test]
+    fn lh_sh_oob_fault() {
+        let last = (PAGE_SIZE - 1) as i32; // halfword straddles end of 1-page mem
+        let lui_hi = lui(2, (PAGE_SIZE as u32) >> 12);
+        assert_eq!(
+            run_fault(&[lui_hi, enc_i(OP_LOAD, 1, 3, 2, -1), EBREAK]),
+            ExitReason::Fault(FaultKind::MemOob)
+        );
+        assert_eq!(
+            run_fault(&[addi(2, 0, 0), enc_s(1, 2, 0, last), EBREAK]),
+            ExitReason::Fault(FaultKind::MemOob)
+        );
+    }
+
+    #[test]
+    fn load_funct3_3_and_6_illegal_store_funct3_3_illegal() {
+        for f3 in [3u32, 6, 7] {
+            assert!(matches!(
+                run_fault(&[enc_i(OP_LOAD, f3, 1, 0, 0), EBREAK]),
+                ExitReason::Fault(FaultKind::IllegalOpcode(0x03))
+            ));
+        }
+        assert!(matches!(
+            run_fault(&[enc_s(3, 0, 0, 0), EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x23))
+        ));
+    }
+
+    // --- OP-IMM ---
+    #[test]
+    fn slti_sltiu_signed_vs_unsigned() {
+        let vm = run_ok(&[
+            addi(1, 0, -1),
+            enc_i(OP_OP_IMM, 2, 2, 1, 0),  // slti x2,x1,0 → 1
+            enc_i(OP_OP_IMM, 3, 3, 1, 0),  // sltiu x3,x1,0 → 0
+            enc_i(OP_OP_IMM, 3, 4, 0, -1), // sltiu x4,x0,-1 → 0 < 0xffffffff → 1
+            EBREAK,
+        ]);
+        assert_eq!((vm.x[2], vm.x[3], vm.x[4]), (1, 0, 1));
+    }
+
+    #[test]
+    fn xori_ori_andi() {
+        let vm = run_ok(&[
+            addi(1, 0, 0x0f0),
+            enc_i(OP_OP_IMM, 4, 2, 1, -1),    // xori -1 → ~x1
+            enc_i(OP_OP_IMM, 6, 3, 1, 0x00f), // ori
+            enc_i(OP_OP_IMM, 7, 4, 1, 0x0ff), // andi
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[2], !0x0f0u32);
+        assert_eq!(vm.x[3], 0x0ff);
+        assert_eq!(vm.x[4], 0x0f0);
+    }
+
+    #[test]
+    fn slli_srli_srai() {
+        let vm = run_ok(&[
+            addi(1, 0, 1),
+            enc_i(OP_OP_IMM, 1, 2, 1, 31),            // slli x2,x1,31 → 0x80000000
+            enc_i(OP_OP_IMM, 5, 3, 2, 31),            // srli → 1
+            enc_i(OP_OP_IMM, 5, 4, 2, 31 | 0x400),    // srai → 0xffffffff
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[2], 0x8000_0000);
+        assert_eq!(vm.x[3], 1);
+        assert_eq!(vm.x[4], 0xffff_ffff);
+    }
+
+    #[test]
+    fn shift_imm_shamt_over_31_or_bad_funct7_illegal() {
+        for insn in [
+            enc_i(OP_OP_IMM, 1, 1, 1, 32),         // slli shamt=32
+            enc_i(OP_OP_IMM, 5, 1, 1, 32),         // srli shamt=32
+            enc_i(OP_OP_IMM, 5, 1, 1, 32 | 0x400), // srai shamt=32
+            enc_i(OP_OP_IMM, 1, 1, 1, 0x400),      // slli with funct7=0x20
+            enc_i(OP_OP_IMM, 5, 1, 1, 0x200),      // srli with bad funct7
+        ] {
+            assert!(
+                matches!(
+                    run_fault(&[insn, EBREAK]),
+                    ExitReason::Fault(FaultKind::IllegalOpcode(0x13))
+                ),
+                "insn {insn:08x}"
+            );
+        }
+    }
+
+    // --- OP ---
+    #[test]
+    fn sll_srl_sra_use_low_5_bits_of_rs2() {
+        let vm = run_ok(&[
+            lui(1, 0x80000),                         // x1 = 0x80000000
+            addi(2, 0, 33),                          // shamt = 33 & 31 = 1
+            enc_r(0x00, 5, 3, 1, 2),                 // srl → 0x40000000
+            enc_r(0x20, 5, 4, 1, 2),                 // sra → 0xc0000000
+            addi(5, 0, 1),
+            enc_r(0x00, 1, 6, 5, 2),                 // sll 1<<1 = 2
+            EBREAK,
+        ]);
+        assert_eq!(vm.x[3], 0x4000_0000);
+        assert_eq!(vm.x[4], 0xc000_0000);
+        assert_eq!(vm.x[6], 2);
+    }
+
+    #[test]
+    fn slt_sltu_register() {
+        let vm = run_ok(&[
+            addi(1, 0, -1),
+            addi(2, 0, 1),
+            enc_r(0, 2, 3, 1, 2), // slt: -1 < 1 → 1
+            enc_r(0, 3, 4, 1, 2), // sltu: big < 1 → 0
+            EBREAK,
+        ]);
+        assert_eq!((vm.x[3], vm.x[4]), (1, 0));
+    }
+
+    #[test]
+    fn op_bad_funct7_illegal() {
+        for insn in [
+            enc_r(0x01, 0, 1, 1, 1), // would-be MUL (M excluded)
+            enc_r(0x20, 1, 1, 1, 1), // sll with funct7=0x20
+            enc_r(0x20, 4, 1, 1, 1), // xor with funct7=0x20
+            enc_r(0x20, 2, 1, 1, 1), // slt with funct7=0x20
+            enc_r(0x40, 0, 1, 1, 1),
+        ] {
+            assert!(
+                matches!(
+                    run_fault(&[insn, EBREAK]),
+                    ExitReason::Fault(FaultKind::IllegalOpcode(0x33))
+                ),
+                "insn {insn:08x}"
+            );
+        }
+    }
+
+    // --- system / fence ---
+    #[test]
+    fn fence_is_nop_ecall_ebreak_halt() {
+        let vm = run_ok(&[0x0ff0_000f, addi(1, 0, 7), EBREAK]); // fence iorw,iorw
+        assert_eq!(vm.x[1], 7);
+        let vm = run_ok(&[addi(1, 0, 9), 0x0000_0073]); // ecall → Halt (stub)
+        assert_eq!(vm.x[1], 9);
+    }
+
+    #[test]
+    fn fence_i_fence_tso_pause_illegal() {
+        for insn in [0x0000_100f, 0x8330_000f, 0x0100_000f] {
+            assert!(
+                matches!(
+                    run_fault(&[insn, EBREAK]),
+                    ExitReason::Fault(FaultKind::IllegalOpcode(0x0f))
+                ),
+                "insn {insn:08x}"
+            );
+        }
+    }
+
+    #[test]
+    fn compressed_16bit_encoding_illegal() {
+        // low 2 bits != 0b11 → RVC; V1 has no C.
+        assert!(matches!(
+            run_fault(&[0x0000_4501, EBREAK]), // c.li a0,0
+            ExitReason::Fault(FaultKind::IllegalOpcode(_))
         ));
     }
 }
