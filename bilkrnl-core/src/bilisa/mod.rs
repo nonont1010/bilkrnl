@@ -303,10 +303,10 @@ impl BilVm {
                 Ok(None)
             }
             OP_SYSTEM if funct3 == 0 => {
-                let imm = (insn >> 20) & 0xfff;
-                match imm {
-                    0 => Ok(Some(ExitReason::Halt)), // ECALL → Halt (stub)
-                    1 => Ok(Some(ExitReason::Halt)), // EBREAK
+                // Only exact ECALL (0x00000073) / EBREAK (0x00100073): rd==x0, rs1==x0.
+                match insn {
+                    0x0000_0073 => Ok(Some(ExitReason::Halt)), // ECALL → Halt (stub)
+                    0x0010_0073 => Ok(Some(ExitReason::Halt)), // EBREAK
                     _ => illegal(),
                 }
             }
@@ -597,14 +597,14 @@ mod tests {
 
     #[test]
     fn lh_sh_oob_fault() {
-        let last = (PAGE_SIZE - 1) as i32; // halfword straddles end of 1-page mem
-        let lui_hi = lui(2, (PAGE_SIZE as u32) >> 12);
+        // base = PAGE_SIZE (one past end of 1-page mem); -1 offset → halfword straddles end.
+        let base = lui(2, (PAGE_SIZE as u32) >> 12);
         assert_eq!(
-            run_fault(&[lui_hi, enc_i(OP_LOAD, 1, 3, 2, -1), EBREAK]),
+            run_fault(&[base, enc_i(OP_LOAD, 1, 3, 2, -1), EBREAK]),
             ExitReason::Fault(FaultKind::MemOob)
         );
         assert_eq!(
-            run_fault(&[addi(2, 0, 0), enc_s(1, 2, 0, last), EBREAK]),
+            run_fault(&[base, enc_s(1, 2, 0, -1), EBREAK]),
             ExitReason::Fault(FaultKind::MemOob)
         );
     }
@@ -738,6 +738,26 @@ mod tests {
         assert_eq!(vm.x[1], 7);
         let vm = run_ok(&[addi(1, 0, 9), 0x0000_0073]); // ecall → Halt (stub)
         assert_eq!(vm.x[1], 9);
+    }
+
+    #[test]
+    fn malformed_system_encodings_illegal() {
+        for insn in [
+            0x0000_00f3, // ecall with rd=x1
+            0x0010_00f3, // ebreak with rd=x1
+            0x0000_8073, // ecall with rs1=x1
+            0x0010_8073, // ebreak with rs1=x1
+            0x0020_0073, // imm=2 (uret-like)
+            0x3020_0073, // mret
+        ] {
+            assert!(
+                matches!(
+                    run_fault(&[insn, EBREAK]),
+                    ExitReason::Fault(FaultKind::IllegalOpcode(0x73))
+                ),
+                "insn {insn:08x}"
+            );
+        }
     }
 
     #[test]
