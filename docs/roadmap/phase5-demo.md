@@ -6,7 +6,7 @@
 
 ## Narrative
 
-Interactive chamber monitor can blast any registered job by name (`policy` / `rev4` / `rot4` / `sum4` / `bilisa_addi42`). SoftISA jobs use the existing enclave blast path; `bilisa_addi42` runs through `BilVm`. Each ratify appends an attestation-log entry. Trust gate unchanged: load → run → dispose → `chamber_ratify`.
+Interactive chamber monitor can blast any registered job by name (`policy` / `rev4` / `rot4` / `sum4` / `cmp4` / `bilisa_addi42`). SoftISA jobs use the existing enclave blast path; `bilisa_addi42` runs through `BilVm`. Each ratify appends an attestation-log entry. Trust gate unchanged: load → run → dispose → `chamber_ratify`.
 
 ## Manual script
 
@@ -29,7 +29,7 @@ quit
 | Step | Expect |
 |------|--------|
 | `help` | Documents `blast [job]` (default `policy`) |
-| `jobs` | Lists five JobHandles (`policy`, `rev4`, `rot4`, `sum4`, `bilisa_addi42`) |
+| `jobs` | Lists six JobHandles (`policy`, `rev4`, `rot4`, `sum4`, `cmp4`, `bilisa_addi42`) |
 | `blast sum4` | `cli: blast sum4` then `cli: RATIFIED` + digest |
 | `blast bilisa_addi42` | `cli: blast bilisa_addi42` then `cli: RATIFIED 434ecc78…` via `BilVm` |
 | `log` | Two attestation rows (RATIFIED + img/pol/art digests); BilISA uses its BKPOL1 policy digest |

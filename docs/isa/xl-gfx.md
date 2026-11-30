@@ -148,6 +148,6 @@ Host must not see `out` during execution; predicates compare only after dispose.
 
 ## Open items (Phase 2)
 
-- Custom opcode/funct allocation vs [`bilisa-rv32i.md`](bilisa-rv32i.md).
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)) and V1 **`funct3`/`funct7`** rows in the sketch table above. **Still TBD:** GFX descriptor layout, rs1/rs2/rd usage, and immediate packing for each mnemonic.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
 - Golden crucible fixture: minimal `dot4` + `pack_rgba8` → `Sha256Eq` (Phase 5).

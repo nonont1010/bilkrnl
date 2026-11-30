@@ -88,7 +88,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     let Some(policy) = PolicyStore::lookup(job) else {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
-serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4|bilisa_addi42)\r\n");
+        serial::write_str(" (try: policy|rev4|rot4|sum4|cmp4|bilisa_addi42)\r\n");
         return;
     };
     if job == "bilisa_addi42" {

@@ -133,7 +133,10 @@ Trust order unchanged: **load → run → dispose → crucible_ratify → digest
 - Implicit DMA, cache coherence, or OS driver model inside SYS ops
 - RV64, floating-point tile, sparsity accelerators, or autotuning schedulers
 - In-tree FPGA / silicon for XL_SYS day one
-- Normative encoding bitfields before Phase 4 interpreter stub
+
+## Open items (Phase 3)
+
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)) and V1 **`funct3`/`funct7`** rows in the sketch table above. **Still TBD:** tile cfg descriptor layout, port ingest immediates, and rs1/rs2/rd binding per op.
 
 ## See also
 
