@@ -30,7 +30,7 @@ SoftISA remains stock verify default; BilISA golden is path-tagged and also gate
 
 | Item | Status |
 |------|--------|
-| Freeze custom-0..3 primary opcodes in [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §6 | **Done** — GFX `0x0B`/`0x2B`, SYS `0x5B`, UNALLOC `0x7B` |
+| Freeze custom-0..3 primary opcodes in [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §7 | **Done** — GFX `0x0B`; custom-1 `0x2B` **reserved (AME)**; SYS `0x5B`; custom-3 `0x7B` UNALLOC |
 | Dual-path `PolicyStore` / `job_list` for `bilisa_addi42` | **Done** — BKPOL1 digest; bilvis uses registry |
 
 ## Non-goals
@@ -40,4 +40,4 @@ Full RV64GC, real GPU driver stack, Google TPU clone, in-tree FPGA for BilISA da
 ## Follow-on roadmap
 
 Staged evolution (RV32 stays sealed default; RV64/RVV deferred; Crucible contract first):  
-[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) · research [`../research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md).
+[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) · research [`../research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md). **3A M0** (ADR-0002 + doc freezes) **Done** 2026-12-01 — next milestone **M1**.

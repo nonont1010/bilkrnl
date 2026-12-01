@@ -1,8 +1,8 @@
 # 3A — BilISA / Crucible evolution (RV32+RV64, large math, µarch)
 
-**Status:** Planned (research complete 2026-11-30)  
+**Status:** **M0 Done** (2026-12-01, docs-only) · **Next:** M1  
 **Research:** [`research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md)  
-**ADR seed:** [`adr/0002-architectural-time-tariff.md`](../adr/0002-architectural-time-tariff.md) (Proposed)  
+**ADR seed:** [`adr/0002-architectural-time-tariff.md`](../adr/0002-architectural-time-tariff.md) (**Accepted** · M0 landing commit _TBD — controller_)  
 **Depends on:** SoftISA + BilISA V1 path green (`./scripts/verify.sh --quick`); ADR-0001 Accepted  
 **Supersedes (scope):** Non-goals in [`2a-bilisa-crucible.md`](2a-bilisa-crucible.md) that deferred “full RV64GC / matrix tomorrow” — this roadmap stages them honestly.
 
@@ -22,7 +22,7 @@
 
 | Phase | Scope | Exit gate |
 |-------|--------|-----------|
-| **M0 — Doc hygiene & freezes** | Resolve `ECALL` doc vs stub; `madd4` fused wording; `gfx.` naming; exact descriptor OOB; real or delete `bilisa+xl_*` tags; reserve custom-1 (AME); note custom-2/3 vs RV128 lore; name strict-decode profile; replace “RVM23” → RVM30 draft; “Future: RV64” paragraph; accept ADR-0002 architectural time | Existing goldens unchanged; ADR-0002 Accepted |
+| **M0 — Doc hygiene & freezes** | Resolve `ECALL` doc vs stub; `madd4` fused wording; `gfx.` naming; exact descriptor OOB; real or delete `bilisa+xl_*` tags; reserve custom-1 (AME); note custom-2/3 vs RV128 lore; name strict-decode profile; replace “RVM23” → RVM30 draft; “Future: RV64” paragraph; accept ADR-0002 architectural time | **Done** — goldens unchanged; ADR-0002 Accepted; [`CHECKPOINT.md`](../CHECKPOINT.md) |
 | **M1 — `bilisa/2` Crucible contract** | `bil.weaken` + `bil.out`/`out_buf` on custom-3; `ECALL`→fault; additive faults; `BKART2` framing (`isa_id`/`tariff_id`/fault); versioned tariff; new image magic; pinned f32 rules | Seven SoftISA workloads ratify on BilISA with same `ExactBytes` (+ fail twins); budget/host-escape/illegal-funct fixtures |
 | **M2 — Lifecycle + second body** | BilISA `EnclaveSlot` (dispose lifecycle); state manifest; C `bil_bilisa.c`; Spike/QEMU differential on RV32I subset; retire traces | C↔Rust digest agreement on `bilisa/2`; TC-14-style residue for BilISA |
 | **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies |
@@ -40,11 +40,11 @@
 
 ## Immediate next (pick one)
 
-1. **M0** — ADR-0002 + doc freezes (safest; no golden churn).  
-2. **M1 spike** — design `bil.weaken`/`bil.out` encodings on custom-3 (needs M0 freezes first ideally).  
+1. **M1** — `bilisa/2` Crucible contract + `ECALL` fault policy (M0 freezes landed).  
+2. **M1 spike** — design `bil.weaken`/`bil.out` encodings on custom-3.  
 3. SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).
 
-**Default:** start **M0**.
+**Default:** start **M1**.
 
 ## See also
 
