@@ -14,7 +14,14 @@ Software (or chamber-loaded stubs) must **explicitly** issue ingest/drain ops; t
 
 ## Custom encoding
 
-Primary-opcode allocation: **custom-2** (`0x5B`, **XL_SYS**) — frozen table in [`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation); **custom-0** / **custom-1** are XL_GFX, **custom-3** unallocated. Illegal or unallocated encodings → `IllegalInstruction`. Funct layouts: [Encoding (frozen sketch)](#encoding-frozen-sketch); semantics below. V1 `BilVm` decodes only the ops listed under [V1 decode status](#encoding-frozen-sketch); all other funct values are illegal.
+Primary-opcode allocation: **custom-2** (`0x5B`) is XL_SYS and **custom-0**
+is XL_GFX; **custom-1** (`0x2B`) is wholly unallocated and illegal in V1,
+kept empty because it collides with the draft AME opcode rather than held for
+near-term GFX overflow. **custom-3** is unallocated. See the frozen table in
+[`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation). Illegal or
+unallocated encodings produce `IllegalOpcode`. Funct layouts are in
+[Encoding (frozen sketch)](#encoding-frozen-sketch); V1 `BilVm` decodes only
+the operations listed there.
 
 ## Pulse model
 
@@ -43,7 +50,8 @@ Max **pulses per run** and **per-pulse cycle cost** are chamber-budgeted (cap ra
 
 - Single-writer discipline on **C** per pulse window unless `atomic_add_c` is explicitly enabled in caps.
 - **Conflict** (double ingest to same staging slot, A/B/C alias violation, concurrent C writers) → **fault**.
-- **OOB** relative to configured bases/lengths → fault (same class as SoftISA page high-water, chamber-defined detail).
+- An access outside guest RAM, including address/stride overflow, faults
+  `MemOob`.
 
 ## Tile state (architectural sketch)
 
@@ -53,7 +61,7 @@ Max **pulses per run** and **per-pulse cycle cost** are chamber-budgeted (cap ra
 | `accum_w` | Accumulator bit width (e.g. 32b fixed-point or i32; float deferred) |
 | `pulse_ctr` | MAC pulses executed since last `cfg_tile` / `zero_tile` |
 | `sync_gen` | Barrier generation; `sync_tile` waits until all participants match |
-| `a_base`, `b_base`, `c_base` | Port base addresses in LE RAM (set via `cfg_tile` or load imm) |
+| `a_base`, `b_base`, `c_base` | `u32` port base offsets in LE RAM (set via `cfg_tile` or load imm) |
 | `halted` | Set by `halt_tile`; further SYS ops fault unless reconfigured |
 
 State is **not** host-visible except via explicit drain/store and ratified `out`.
@@ -69,7 +77,7 @@ State is **not** host-visible except via explicit drain/store and ratified `out`
 | 2 | `u16` | `N` | |
 | 4 | `u16` | `K` | |
 | 6 | `u16` | `accum_w_bits` | must be `32` |
-| 8 | `u32` | `a_base` | guest memory address |
+| 8 | `u32` | `a_base` | guest RAM arena offset |
 | 12 | `u32` | `reserved0` | reserved |
 
 For the V1 scalar stub, `sys.pulse_mac` adds the little-endian `u32` at
@@ -77,6 +85,12 @@ For the V1 scalar stub, `sys.pulse_mac` adds the little-endian `u32` at
 counter and zeroes the accumulator, starting a fresh accumulation epoch.
 `sys.drain_acc` appends that accumulator as a little-endian `u32` to bounded
 chamber output.
+
+All XL_SYS configuration and descriptor pointers, including the `rs1`
+configuration pointer and `a_base`, are XLEN-neutral **`u32` offsets into the
+guest RAM arena**, never host pointers. Future descriptor-bearing SYS
+operations retain this `u32` offset model even on a separate RV64 execution
+path; only their register binding remains TBD.
 
 ## Capability gate (sketch)
 
@@ -117,16 +131,16 @@ live in `BilVm`; every other custom-2 `funct7` remains illegal. **custom-3**
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
-| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | `rs1` = V1 tile cfg pointer; `rs2`/`rd` unused |
-| `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | `rs1` = V1 tile cfg `u32` arena offset; `rs2`/`rd` unused |
+| `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | descriptor operands are `u32` arena offsets; register binding TBD |
 | `sys.pulse_mac` | `0x5B` | `0b000` | `0b1000100` | V1 scalar MAC; `rs1`/`rs2`/`rd` unused |
 | `sys.drain_acc` | `0x5B` | `0b000` | `0b1000101` | append LE `u32` accumulator to bounded `out` |
-| `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.sync_tile` | `0x5B` | `0b000` | `0b1000111` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.zero_tile` | `0x5B` | `0b000` | `0b1001000` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.halt_tile` | `0x5B` | `0b000` | `0b1001001` | rs1/rs2/rd = descriptor ptrs TBD |
-| `sys.atomic_add_c` | `0x5B` | `0b000` | `0b1001010` | rs1/rs2/rd = descriptor ptrs TBD |
+| `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.sync_tile` | `0x5B` | `0b000` | `0b1000111` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.zero_tile` | `0x5B` | `0b000` | `0b1001000` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.halt_tile` | `0x5B` | `0b000` | `0b1001001` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.atomic_add_c` | `0x5B` | `0b000` | `0b1001010` | descriptor operands are `u32` arena offsets; register binding TBD |
 
 ## Faults
 
@@ -134,10 +148,10 @@ live in `BilVm`; every other custom-2 `funct7` remains illegal. **custom-3**
 |-----------|--------|
 | Unconfigured tile (`cfg_tile` omitted) | fault |
 | Port conflict / illegal C sharing | fault |
-| A/B/C OOB or stride overflow | fault |
+| Tile-cfg/operand access outside guest RAM or address/stride overflow | `MemOob` |
 | Cap miss / pulse or cycle budget | fault |
 | Op after `halt_tile` | fault |
-| Illegal custom funct (wrong sub-space) | `IllegalInstruction` |
+| Illegal custom funct (wrong sub-space) | `IllegalOpcode` |
 
 ## Out predicates & path tag
 
@@ -149,7 +163,9 @@ Crucible ratify uses the same `OutPred` family as SoftISA (`bilkrnl-core`):
 | **LenLe** | Smoke tests (bounded output size without full golden) |
 | **ExactBytes** | Micro-demos (tiny fixed drain pattern) |
 
-**Path tag:** `bilisa+xl_sys` on artifact/job metadata (distinct from `softisa` and `bilisa+xl_gfx`) so dual-path digests do not collide.
+**Path identity:** V1 emits and accepts `PATH_TAG=bilisa` only.
+`bilisa+xl_sys` and `bilisa+xl_gfx` are aspirational documentation labels for
+possible future sealed paths, not live M0 path tags.
 
 Trust order unchanged: **load → run → dispose → crucible_ratify → digest** (no trust-on-halt).
 
@@ -162,7 +178,7 @@ Trust order unchanged: **load → run → dispose → crucible_ratify → digest
 
 ## Open items (Phase 3)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`, and the `u32` arena-offset pointer model. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
 
 ## See also
 
