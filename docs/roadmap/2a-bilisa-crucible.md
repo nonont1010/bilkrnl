@@ -36,3 +36,8 @@ SoftISA remains stock verify default; BilISA golden is path-tagged and also gate
 ## Non-goals
 
 Full RV64GC, real GPU driver stack, Google TPU clone, in-tree FPGA for BilISA day one.
+
+## Follow-on roadmap
+
+Staged evolution (RV32 stays sealed default; RV64/RVV deferred; Crucible contract first):  
+[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) · research [`../research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md).

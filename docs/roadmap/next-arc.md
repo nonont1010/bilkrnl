@@ -170,15 +170,24 @@ Critical path for “interact with blast chambers”: **Phase 2**. Critical path
 | Cost | One onboard pass (map → ingest PURPOSE/ARCHITECTURE/this doc → PROJECT/REQUIREMENTS/ROADMAP/STATE). |
 | Alternative | Stay CHECKPOINT + this roadmap (worked for SoftISA/rot4 arc). |
 
-**Recommendation:** Onboard GSD **before** Phase 2/3 execution so monitor + primitives get real phase plans; Phase 1 (`sum4`) can ship under CHECKPOINT alone if you want a quick win first.
+**Recommendation:** Onboard GSD **before** Phase 2/3 execution so monitor + primitives get real phase plans; Phase 1 workloads largely shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
+
+---
+
+## BilISA / Crucible evolution (Track E)
+
+Parallel to SoftISA monitor/primitives: staged ISA + µarch plan in  
+[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) (research 2026-11-30).  
+Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilisa/2` weaken/out).
 
 ---
 
 ## Immediate next actions (pick)
 
-1. **Ship `sum4`** — Phase 1 only; fastest sealed workload.
+1. **3A M0 / M1** — Crucible contract hardening ([`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md)).
 2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
-3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 start.
+3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 / 3A M4 start.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
+5. **SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.
 
-Default recommendation if doing one thing next: **(1) sum4** while **(2) GSD onboard** runs as a short session, then **(4) monitor**.
+Default recommendation if doing one thing next: **(1) 3A M0** or **(4) monitor**, depending on ISA vs UX priority.

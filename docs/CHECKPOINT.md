@@ -1,12 +1,12 @@
 ---
-status: COMPLETE — BilISA 2A sealed + opcode freeze + PolicyStore dual-path
-next: lenN/pack2 sealed workloads, remaining XL ops, SoftCPU live cmp4
+status: COMPLETE — 2A + SoftISA/BilISA goldens; research 3A planned
+next: 3A M0 (ADR-0002 + doc freezes); then bilisa/2 contract; SoftCPU live optional
 depends: []
 ---
 
-# Checkpoint — bilkrnl — 2026-11-28
+# Checkpoint — bilkrnl — 2026-11-30
 
-**Status:** COMPLETE (2A + follow-ons) · **Branch:** `main`
+**Status:** COMPLETE (2A + follow-ons) · **Next arc planned:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) · **Branch:** `main`
 
 ## Goal (this arc)
 
@@ -40,9 +40,9 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. SoftISA `lenN` / `pack2` sealed workloads landed (`job_list` ids 5–6, goldens `tests/system/golden/{lenN,pack2}_pass.artifact_digest`); more sealed workloads — see [`next-arc.md`](roadmap/next-arc.md).
-2. Extend XL decode beyond the V1 stubs: `pack_rgba8`, `dot4`, `madd4`, `sys.cfg_tile`/`pulse_mac`/`drain_acc` are live; remaining XL_GFX ops and XL_SYS ops (`load_row_a`, `load_col_b`, `store_slice_c`, `sync_tile`, `zero_tile`, `halt_tile`, `atomic_add_c`) are still illegal and need descriptor layouts.
-3. SoftCPU live path for `cmp4`, `lenN`, `pack2` (RTL sibling / parity — optional `SOFTCPU=1`).
+1. **3A M0** — Accept [`ADR-0002`](adr/0002-architectural-time-tariff.md) (architectural tariff time) + doc freezes; research: [`research/2026-11-30-bilisa-crucible-isa-microarch.md`](research/2026-11-30-bilisa-crucible-isa-microarch.md); plan: [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md).
+2. **3A M1** — `bilisa/2` Crucible contract (`bil.weaken` / `bil.out` on custom-3, versioned tariff, `BKART2`) so SoftISA-style sealed jobs become expressible on BilISA.
+3. Remaining XL stubs / SoftCPU live `SOFTCPU=1` for SoftISA jobs — orthogonal; see [`next-arc.md`](roadmap/next-arc.md) Track A/D.
 
 ## Resume
 
@@ -50,5 +50,5 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick
 cargo test -p bilkrnl-tests --test test_addi42_golden
 cargo test -p bilkrnl-core --lib job::
-# docs: docs/isa/bilisa-rv32i.md §6 · docs/isa/PARITY.md
+# docs: docs/roadmap/3a-bilisa-crucible-evolution.md · docs/isa/bilisa-rv32i.md §6
 ```
