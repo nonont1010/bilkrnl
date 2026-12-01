@@ -40,4 +40,4 @@ Full RV64GC, real GPU driver stack, Google TPU clone, in-tree FPGA for BilISA da
 ## Follow-on roadmap
 
 Staged evolution (RV32 stays sealed default; RV64/RVV deferred; Crucible contract first):  
-[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) · research [`../research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md).
+[`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) · research [`../research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md). **3A M0** (ADR-0002 + doc freezes) **Done** 2026-12-01 — next milestone **M1**.

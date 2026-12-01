@@ -18,20 +18,22 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 
 | Behavior | V1 stub policy |
 |----------|----------------|
-| `ECALL` / `EBREAK` | Both retire as `Halt` (no host syscall) |
+| `ECALL` / `EBREAK` | Both retire as `Halt` (no host syscall); M1/`bilisa/2` will make `ECALL` a typed fault — V1 stub only |
 | Misaligned load/store | Allowed, little-endian; out-of-range → `MemOob` |
 | Shift-imm `shamt > 31` / bad `funct7` | `IllegalOpcode(0x13)` |
 | R-type with unknown `funct7`/`funct3` (incl. M-ext) | `IllegalOpcode(0x33)` |
 | `fence.i`, `fence.tso`, `pause` | `IllegalOpcode(0x0f)` |
-| Compressed (16-bit), custom-1, custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
+| Compressed (16-bit), **custom-1** (AME reserve, `0x2B`), custom-3, unknown custom-0/2 funct | `IllegalOpcode(opcode)` |
 | `gfx.dot4` (custom-0, `funct7=0b0000001`) | Live; reads four `f32` lanes from each source descriptor and writes scalar result bits to `x[rd]` |
 | `gfx.madd4` (custom-0, `funct7=0b0000010`) | Live; `x[rd]` supplies the destination descriptor address for four-lane read-modify-write |
-| `xl.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
+| `gfx.pack_rgba8` (custom-0, `funct7=0b0000101`) | Live; descriptor loads use the RV32I `LW` path (same bounds + `mem_high_water` accounting) |
 | `sys.cfg_tile` / `sys.pulse_mac` (custom-2) | Live; need `Compute`; `cfg_tile` resets scalar accumulator |
 | `sys.drain_acc` (custom-2) | Live; needs `IoOutBounded` (`MissingCap` otherwise), charges `out` budget before write |
 | `BilVm::zeroize` | Clears mem/out/regs/pc/caps/account **and** XL_SYS tile state |
 
 Unit tests: `cargo test -p bilkrnl-core --lib bilisa::`.
+
+**M0 anchors:** Architectural tariff time — [`ADR-0002`](../adr/0002-architectural-time-tariff.md) (Accepted). V1 **strict-decode** profile (undefined SYSTEM incl. `pause`, noncanonical encodings) → `IllegalOpcode`; charge order and tariff wording in [`bilisa-rv32i.md`](bilisa-rv32i.md). **custom-1** stays **illegal and unallocated** (draft AME opcode collision on `0x2B`; GFX growth on custom-0 `funct7` or future custom-3, not custom-1).
 
 ## Fixture `addi42`
 
