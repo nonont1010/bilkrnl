@@ -29,3 +29,8 @@ fn bilisa_addi42_run_dispose_ratify() {
 fn bilisa_pack8_run_dispose_ratify() {
     run_dispose_ratify("bilisa_pack8");
 }
+
+#[test]
+fn bilisa_dotpack_run_dispose_ratify() {
+    run_dispose_ratify("bilisa_dotpack");
+}

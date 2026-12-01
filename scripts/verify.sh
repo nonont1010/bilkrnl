@@ -31,7 +31,7 @@ run_unit() {
     --test test_outbuf --test test_linear_as --test test_isa_faults \
     --test test_single_enclave --test test_chamber --test test_digest_oracle \
     --test test_lowered_goldens --test test_addi42_golden \
-    --test test_pack8_golden -q
+    --test test_pack8_golden --test test_dotpack_golden -q
   # 1C host MMIO soft-CPU seam (always; no QEMU fork required).
   cargo test -p softcpu -q
   # C SoftISA oracle used by the QEMU device (no forked QEMU required).

@@ -13,7 +13,7 @@
 //! Digests bind the registry identity used at ratify time; they do **not**
 //! replace `chamber_ratify` — callers still dispose then ratify with the spec.
 
-use crate::bilisa::{demo_addi42_spec, demo_pack8_spec};
+use crate::bilisa::{demo_addi42_spec, demo_dotpack_spec, demo_pack8_spec};
 use crate::chamber::{
     demo_cmp4_pass_spec, demo_lenn_pass_spec, demo_pack2_pass_spec, demo_policy_pass_spec,
     demo_rev4_pass_spec, demo_rot4_pass_spec, demo_sum4_pass_spec, RatifySpec,
@@ -41,6 +41,7 @@ const NAMES: &[&str] = &[
     "pack2",
     "bilisa_addi42",
     "bilisa_pack8",
+    "bilisa_dotpack",
 ];
 
 fn spec_for(name: &str) -> Option<RatifySpec> {
@@ -54,6 +55,7 @@ fn spec_for(name: &str) -> Option<RatifySpec> {
         "pack2" => Some(demo_pack2_pass_spec()),
         "bilisa_addi42" => Some(demo_addi42_spec()),
         "bilisa_pack8" => Some(demo_pack8_spec()),
+        "bilisa_dotpack" => Some(demo_dotpack_spec()),
         _ => None,
     }
 }
@@ -111,6 +113,7 @@ mod tests {
             "pack2",
             "bilisa_addi42",
             "bilisa_pack8",
+            "bilisa_dotpack",
         ] {
             let e = PolicyStore::lookup(name).expect(name);
             assert_eq!(e.name, name);
@@ -143,7 +146,8 @@ mod tests {
                 "lenN",
                 "pack2",
                 "bilisa_addi42",
-                "bilisa_pack8"
+                "bilisa_pack8",
+                "bilisa_dotpack"
             ]
         );
     }
