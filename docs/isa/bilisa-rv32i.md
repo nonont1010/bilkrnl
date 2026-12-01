@@ -9,7 +9,7 @@
 
 ## 1. Purpose and status
 
-**BilISA** is the staged strategic ISA for Crucible sealed workloads: an **RV32I-compatible** 32-bit integer base, with **XL_GFX** and **XL_SYS** customs confined to the RISC-V **custom** opcode quadrants (see [§6](#6-custom-opcode-reservation)). This document defines **V1 = RV32I subset only**; extension op sketches live in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md) (Phase 2–3).
+**BilISA** is the staged strategic ISA for Crucible sealed workloads: an **RV32I-compatible** 32-bit integer base, with **XL_GFX** and **XL_SYS** customs confined to the RISC-V **custom** opcode quadrants (see [§7](#7-custom-opcode-reservation)). This document defines **V1 = RV32I subset only**; extension op sketches live in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md) (Phase 2–3).
 
 | Claim | Posture |
 |-------|---------|
@@ -51,7 +51,7 @@ Direct, sequential execution: one architectural commit per instruction retire (n
 | **GPRs** | `x0`–`x31`, `x0` hard-wired **zero** | RV32I calling convention applies to demos; ABI doc deferred |
 | **PC** | `u32` | Current instruction address; 4-byte aligned fetches for 32-bit instructions |
 | **RAM** | Little-endian linear byte array | Load/store width LE; misaligned access policy = **RV32I** (allowed at byte/halfword/word granularity per spec) |
-| **Cycles** | `u64` budget | Charge per retired instruction (exact tariff table = implementation detail; must be deterministic) |
+| **Cycles** | `u64` architectural tariff budget | V1 charges a deterministic flat tariff of `1` before cap/fetch; see [§6](#6-architectural-time) |
 | **`out`** | Bounded byte FIFO | `max_out_bytes`; overflow → architectural fault |
 | **Caps** | `Cap` poset (Crucible) | Same weaken-only ratchet as SoftISA: `None < Compute < IoOutBounded`; see [SOFTISA.md — Capability ratchet](../SOFTISA.md#capability-ratchet) |
 
@@ -76,7 +76,7 @@ V1 implements the **RV32I** base integer ISA only. Mnemonics and encodings follo
 | **B-type** | `BEQ`, `BNE`, `BLT`, `BGE`, `BLTU`, `BGEU` |
 | **R-type** | `ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND` |
 | **Synchronization** | `FENCE` (I/O `fence` subset as RV32I; `fence.tso` / `pause` = **illegal** unless added explicitly) |
-| **System (minimal)** | `ECALL`, `EBREAK` — retire as **environment traps** with chamber-defined `FaultKind` (no host syscall); not a ratify bypass |
+| **System (minimal)** | `ECALL` and `EBREAK` both retire as **Halt** in the V1 stub (no host syscall); M1 / `bilisa/2` will make `ECALL` a typed fault |
 
 ### Explicitly excluded (V1)
 
@@ -98,8 +98,12 @@ Any encoding reserved for the above or for unallocated **custom** quadrants deco
 
 ## 5. Encoding and illegal-instruction
 
+### Strict-decode profile (V1)
+
+BilISA V1 names its decoding policy the **Strict-decode profile (V1)**. Any encoding not explicitly defined by the V1 table decodes to `IllegalOpcode`, including `pause`, noncanonical `SYSTEM` encodings, unknown custom function fields, and encodings from excluded extensions. This is an intentional stricter-than-loose-compatible policy: reserved or undefined encodings are never accepted as NOPs or aliases.
+
 - **Instruction length:** 32 bits, little-endian in memory (`inst[7:0]` at `PC`).
-- **Illegal instruction:** any 32-bit word that is not a listed V1 RV32I encoding, any **16-bit** fetch pattern (compressed not supported), any opcode routed to **UNALLOCATED** custom space (§6), and any excluded extension opcode.
+- **Illegal instruction:** any 32-bit word that is not a listed V1 RV32I encoding, any **16-bit** fetch pattern (compressed not supported), any opcode routed to unallocated custom space (§7), and any excluded extension opcode.
 - **Undefined `funct3`/`funct7`/`opcode` combinations:** illegal (do not treat as NOP).
 - **Writes to `x0`:** no architectural register write (RV32I rule).
 - **`JALR` LSB of target:** cleared to 0 per RISC-V.
@@ -110,30 +114,39 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 ---
 
-## 6. Custom-opcode reservation
+## 6. Architectural time
+
+Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault.
+
+---
+
+## 7. Custom-opcode reservation
 
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-In the V1 `BilVm`, custom space is **not** all-illegal: `xl.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**.
+In the V1 `BilVm`, custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**.
 
 ### Allocation table (frozen)
 
 | Quadrant | `opcode[6:0]` (binary) | Hex (`inst[6:0]`) | Owner | V1 behavior |
 |----------|------------------------|-------------------|-------|-------------|
 | **custom-0** | `0001011` | `0x0B` | **XL_GFX** | `pack_rgba8` live (`funct3=0`, `funct7=0b0000101`); all else illegal; see [`xl-gfx.md`](xl-gfx.md) |
-| **custom-1** | `0101011` | `0x2B` | **XL_GFX** (overflow / reserved to GFX) | Illegal (unallocated in V1 `BilVm`); see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-1** | `0101011` | `0x2B` | **AME collision reserve** | Illegal and intentionally empty because draft AME also uses opcode `0x2B`; never XL_GFX overflow |
 | **custom-2** | `1011011` | `0x5B` | **XL_SYS** | `cfg_tile` / `pulse_mac` / `drain_acc` live (`funct3=0`); all else illegal; `drain_acc` needs `IoOutBounded`; see [`xl-sys.md`](xl-sys.md) |
-| **custom-3** | `1111011` | `0x7B` | **UNALLOCATED** (research reserve) | Illegal |
+| **custom-3** | `1111011` | `0x7B` | **Future Crucible control reserve** | Illegal |
 
 Rules:
 
 1. No XL_GFX / XL_SYS opcode ships in the RV32I V1 interpreter without an update to this table.
 2. Do not repurpose standard RV32I encodings for customs.
 3. **funct3 / funct7 / immediate layouts** for XL ops are **not** fixed here — see Encoding sections in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md).
+4. XL_GFX growth remains on custom-0 under new `funct7` assignments, or may use a future custom-3 allocation; it must not use custom-1.
+
+Older RISC-V manuals associated custom-2/custom-3 with RV128 encoding lore. Current guidance reserves all four custom major opcodes for non-standard extensions. BilISA therefore uses custom-2 for XL_SYS and reserves custom-3 for future Crucible control.
 
 ---
 
-## 7. Digests / OutPred (V1)
+## 8. Digests / OutPred (V1)
 
 Crucible artifacts remain comparable to SoftISA framing (`code_digest`, `out_digest`, `artifact_digest`) but **verification paths must be tagged** so SoftISA goldens and BilISA goldens never silently alias.
 
@@ -150,7 +163,7 @@ Until BilISA PARITY exists, production sealed jobs and verify gates remain on th
 
 ---
 
-## 8. SoftISA comparison (V1)
+## 9. SoftISA comparison (V1)
 
 | Dimension | SoftISA (sealed default) | BilISA V1 (Crucible research) |
 |-----------|--------------------------|----------------------------------|
@@ -165,7 +178,13 @@ Until BilISA PARITY exists, production sealed jobs and verify gates remain on th
 
 ---
 
-## 9. Non-goals
+## 10. Future RV64 path
+
+The sealed V1 base remains RV32I. Any RV64 evolution is a separate `bilisa64/` path with separate fixtures and digests, not an in-place widening of `bilisa/`. XL descriptors are frozen as **`u32` arena offsets**, so their memory representation remains stable across RV32 and any future RV64 host-register model.
+
+---
+
+## 11. Non-goals
 
 - Full **RV64GC**, **V**, privileged multi-hart, or hypervisor profiles.
 - In-tree FPGA / RTL mandatory for BilISA day one.
