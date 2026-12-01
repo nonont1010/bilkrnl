@@ -9,6 +9,8 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 | `demo_addi42_spec` | `chamber_ratify` spec for the fixture |
 | `fixture_pack8_ebreak` | Self-contained `gfx.pack_rgba8` image + entry `0` |
 | `demo_pack8_spec` | `chamber_ratify` spec for `pack8` |
+| `fixture_dotpack_ebreak` | Self-contained `gfx.dot4` + `gfx.pack_rgba8` image + entry `0` |
+| `demo_dotpack_spec` | `chamber_ratify` spec for `dotpack` |
 
 ## RV32I completeness
 
@@ -97,5 +99,39 @@ Golden files: `tests/bilisa/golden/pack8_pass.*`. Host check:
 ```text
 cargo test -p bilkrnl-tests --test test_pack8_golden
 ```
+
+## Fixture `dotpack`
+
+Job `bilisa_dotpack` (`PATH_TAG=bilisa`). Self-contained 160-byte (`0xA0`) LE image; entry `0`. Chain: `dot4` → four `SW` of the scalar result → `pack_rgba8` → `ebreak`.
+
+| Offset | Content |
+|--------|---------|
+| `0x00..0x3C` | 15 insns: `dot4 x6, x1, x2` (`0x0220830b`), 4× `sw x6, n(x3)`, `pack_rgba8 x5, x1` (`0x0a00828b`), `ebreak` |
+| `0x40` / `0x50` / `0x60` | descriptors A / B / P: `base=0x70/0x80/0x90`, `len_elems=4`, `stride_bytes=0`, `width_bytes=4` |
+| `0x70` | lanes A `f32` `1.0, 0.0, 0.0, 0.0` |
+| `0x80` | lanes B `f32` `0.5, 0.0, 0.0, 0.0` |
+| `0x90` | lanes P: zero initially; SW writes `0.5` bits ×4 |
+
+| Field | Value |
+|-------|-------|
+| Caps | `Compute` (`1`) |
+| Budget | `max_cycles = 64`, `max_out_bytes = 8`, `max_mem_pages = 1` |
+| Exit | `Halt`, `cycles = 15`, `out` empty (`ExactBytes("")`), `x6 = 0x3f000000` (`0.5f32`), `x5 = 0x80808080` |
+
+### Pinned digests (1A / `BilVm::run`)
+
+| Field | SHA-256 |
+|-------|---------|
+| `code_digest` | `846e06663e6e75522d129e4ac081db97e226c0e1cd00363129f2dbbb5673243c` |
+| `out_digest` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `artifact_digest` | `a024e9b6c9e93ff945c6efeb3c79127e2c12b1cd979be9f4350a29a85b0cce65` |
+
+Golden files: `tests/bilisa/golden/dotpack_pass.*`. Host check:
+
+```text
+cargo test -p bilkrnl-tests --test test_dotpack_golden
+```
+
+`Sha256Eq` over crucible `out` is deferred (no GFX→`out` path without XL_SYS `drain_acc`).
 
 See also: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7 (digests / path tag).

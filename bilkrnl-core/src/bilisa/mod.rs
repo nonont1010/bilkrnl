@@ -474,6 +474,86 @@ pub fn demo_pack8_spec() -> RatifySpec {
     }
 }
 
+/// Packed RGBA8 expected from [`fixture_dotpack_ebreak`]: four lanes of `0.5` → `0x80` each.
+pub const FIXTURE_DOTPACK_PACKED: u32 = 0x8080_8080;
+
+/// Self-contained `dot4` → `sw` ×4 → `pack_rgba8` image (little-endian, 160 bytes, entry `0`).
+///
+/// Layout: code `0x00..0x3C` (15 insns, zero pad to `0x40`); descriptors A/B/P at
+/// `0x40/0x50/0x60` (`len_elems=4`, `stride_bytes=0`, `width_bytes=4`) with bases
+/// `0x70/0x80/0x90`; lanes A `1,0,0,0`, B `0.5,0,0,0`, P zero (filled by SW at runtime).
+///
+/// ```text
+/// 0x00 lui  x1, 0              0x000000b7
+/// 0x04 addi x1, x1, 0x40       0x04008093   ; x1 = desc A
+/// 0x08 lui  x2, 0              0x00000137
+/// 0x0c addi x2, x2, 0x50       0x05010113   ; x2 = desc B
+/// 0x10 dot4 x6, x1, x2         0x0220830b   ; custom-0 funct7=0000001
+/// 0x14 lui  x3, 0              0x000001b7
+/// 0x18 addi x3, x3, 0x90       0x09018193   ; x3 = pack lane base
+/// 0x1c sw   x6, 0(x3)          0x0061a023
+/// 0x20 sw   x6, 4(x3)          0x0061a223
+/// 0x24 sw   x6, 8(x3)          0x0061a423
+/// 0x28 sw   x6, 12(x3)         0x0061a623
+/// 0x2c lui  x1, 0              0x000000b7
+/// 0x30 addi x1, x1, 0x60       0x06008093   ; x1 = desc P
+/// 0x34 pack_rgba8 x5, x1       0x0a00828b   ; custom-0 funct7=0000101
+/// 0x38 ebreak                  0x00100073
+/// ```
+///
+/// → Halt, `x6 == 0.5f32.to_bits()`, `x5 == 0x80808080`, empty out, 15 cycles.
+pub fn fixture_dotpack_ebreak() -> (u32, Vec<u8>) {
+    const DESC_A: usize = 0x40;
+    const LANES_A: usize = 0x70;
+    const LANES_B: usize = 0x80;
+    const LANES_P: usize = 0x90;
+    let mut img = alloc::vec![0u8; 0xA0];
+    let insns: [u32; 15] = [
+        0x0000_00b7,
+        0x0400_8093,
+        0x0000_0137,
+        0x0501_0113,
+        0x0220_830b,
+        0x0000_01b7,
+        0x0901_8193,
+        0x0061_a023,
+        0x0061_a223,
+        0x0061_a423,
+        0x0061_a623,
+        0x0000_00b7,
+        0x0600_8093,
+        0x0a00_828b,
+        0x0010_0073,
+    ];
+    for (i, w) in insns.iter().enumerate() {
+        img[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    for (n, base) in [LANES_A, LANES_B, LANES_P].iter().enumerate() {
+        let desc = [*base as u32, 4, 0, 4];
+        for (i, w) in desc.iter().enumerate() {
+            let o = DESC_A + n * 0x10 + i * 4;
+            img[o..o + 4].copy_from_slice(&w.to_le_bytes());
+        }
+    }
+    for (i, lane) in [1.0f32, 0.0, 0.0, 0.0].iter().enumerate() {
+        img[LANES_A + i * 4..LANES_A + i * 4 + 4].copy_from_slice(&lane.to_bits().to_le_bytes());
+    }
+    for (i, lane) in [0.5f32, 0.0, 0.0, 0.0].iter().enumerate() {
+        img[LANES_B + i * 4..LANES_B + i * 4 + 4].copy_from_slice(&lane.to_bits().to_le_bytes());
+    }
+    (0, img)
+}
+
+pub fn demo_dotpack_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 64,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::Compute,
+        out_predicate: OutPred::ExactBytes(b""),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,6 +577,24 @@ mod tests {
         assert!(res.out.is_empty());
         assert!(matches!(
             chamber_ratify(&res, &demo_pack8_spec()),
+            crate::chamber::ChamberDecision::Ratified { .. }
+        ));
+    }
+
+    #[test]
+    fn fixture_dotpack_runs_halt_x5_packed_x6_dot() {
+        let (entry, code) = fixture_dotpack_ebreak();
+        assert_eq!(entry, 0);
+        assert_eq!(code.len(), 0xA0);
+        let mut vm = BilVm::new(&code, entry, demo_budget(), Cap::Compute).expect("new");
+        let res = vm.run();
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(res.cycles, 15);
+        assert_eq!(vm.x[6], 0.5f32.to_bits());
+        assert_eq!(vm.x[5], FIXTURE_DOTPACK_PACKED);
+        assert!(res.out.is_empty());
+        assert!(matches!(
+            chamber_ratify(&res, &demo_dotpack_spec()),
             crate::chamber::ChamberDecision::Ratified { .. }
         ));
     }

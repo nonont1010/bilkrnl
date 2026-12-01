@@ -214,6 +214,10 @@ impl Session {
                 let (e, c) = bilisa::fixture_pack8_ebreak();
                 Some((IsaKind::Bilisa, e, c, ResourceBudget::new(64, 8, 1)))
             }
+            "bilisa_dotpack" => {
+                let (e, c) = bilisa::fixture_dotpack_ebreak();
+                Some((IsaKind::Bilisa, e, c, ResourceBudget::new(64, 8, 1)))
+            }
             _ => None,
         }
     }

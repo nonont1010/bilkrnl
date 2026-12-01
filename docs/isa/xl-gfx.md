@@ -149,4 +149,4 @@ Host must not see `out` during execution; predicates compare only after dispose.
 
 - **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, and the 16-byte descriptor layout above. Operand usage is frozen for `gfx.pack_rgba8`; other operations remain TBD.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
-- Golden crucible fixture: minimal `dot4` + `pack_rgba8` → `Sha256Eq` (Phase 5).
+- Golden crucible fixture: minimal `dot4` + `pack_rgba8` landed as `bilisa_dotpack` (`ExactBytes("")`, pinned `artifact_digest`; see [`PARITY.md`](PARITY.md#fixture-dotpack)). `Sha256Eq` over crucible `out` deferred until a GFX→`out` path exists without XL_SYS `drain_acc`.

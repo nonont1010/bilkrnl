@@ -11,7 +11,10 @@ use bilkrnl_core::isa::{
     fixture_policy_pass_program, fixture_rev4_pass_program, fixture_rot4_pass_program,
     fixture_sum4_pass_program,
 };
-use bilkrnl_core::{fixture_addi42_ebreak, fixture_pack8_ebreak, BilVm, PolicyEntry, PolicyStore};
+use bilkrnl_core::{
+    fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilVm, PolicyEntry,
+    PolicyStore,
+};
 
 use crate::serial;
 
@@ -67,6 +70,11 @@ fn do_bilisa_pack8(policy: PolicyEntry, log: Option<&mut bilkrnl_core::Attestati
     do_bilisa(entry, code, policy, log);
 }
 
+fn do_bilisa_dotpack(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
+    let (entry, code) = fixture_dotpack_ebreak();
+    do_bilisa(entry, code, policy, log);
+}
+
 fn do_bilisa(
     entry: u32,
     code: alloc::vec::Vec<u8>,
@@ -112,7 +120,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
         serial::write_str(
-            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8)\r\n",
+            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack)\r\n",
         );
         return;
     };
@@ -122,6 +130,10 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     }
     if job == "bilisa_pack8" {
         do_bilisa_pack8(policy, log);
+        return;
+    }
+    if job == "bilisa_dotpack" {
+        do_bilisa_dotpack(policy, log);
         return;
     }
     let Some((entry, code, budget)) = job_image(job) else {
@@ -218,7 +230,7 @@ pub fn run_monitor() {
                     "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
                 );
                 serial::write_str(
-                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8\r\n",
+                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack\r\n",
                 );
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");
