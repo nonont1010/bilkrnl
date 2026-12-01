@@ -22,7 +22,7 @@
 |----------|------|
 | [`docs/research/2026-11-30-bilisa-crucible-isa-microarch.md`](../../research/2026-11-30-bilisa-crucible-isa-microarch.md) | Full research synthesis |
 | [`docs/roadmap/3a-bilisa-crucible-evolution.md`](../../roadmap/3a-bilisa-crucible-evolution.md) | M0–M7 milestone plan |
-| [`docs/adr/0002-architectural-time-tariff.md`](../../adr/0002-architectural-time-tariff.md) | Proposed ADR (M0) |
+| [`docs/adr/0002-architectural-time-tariff.md`](../../adr/0002-architectural-time-tariff.md) | **Accepted** ADR (M0, 2026-12-01) |
 
 ## Recommended execution order
 
@@ -33,8 +33,8 @@
 
 ## Task stubs (do not implement until a dedicated SDD plan extracts them)
 
-- [ ] **M0.1** Accept ADR-0002; update `bilisa-rv32i.md` charge-order + architectural-time wording  
-- [ ] **M0.2** Doc freezes list in 3A M0 (ECALL, madd4, custom-1 reserve, RVM30 naming)  
+- [x] **M0.1** Accept ADR-0002; update `bilisa-rv32i.md` charge-order + architectural-time wording  
+- [x] **M0.2** Doc freezes list in 3A M0 (ECALL, madd4, custom-1 reserve, RVM30 naming)  
 - [ ] **M1.1** Spec custom-3 `bil.weaken` / `bil.out` encodings  
 - [ ] **M1.2** `BKART2` + tariff_id + SoftISA workload ports as BilISA acceptance suite  
 
