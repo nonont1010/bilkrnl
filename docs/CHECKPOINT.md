@@ -22,11 +22,11 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | Custom opcode table | `docs/isa/bilisa-rv32i.md` §7 — custom-0 GFX, custom-1 **reserved (AME)**, custom-2 SYS, custom-3 UNALLOC |
 | Dual-path registry | `PolicyStore` + `job_list` (ten handles incl. `cmp4`, `bilisa_addi42`, `bilisa_pack8`, `bilisa_dotpack`); bilvis uses BKPOL1 digest |
 | `cmp4` sealed job | `job_list` id 4; bil1asm/core fixture + e2e golden |
-| XL funct encode | [`xl-gfx.md`](isa/xl-gfx.md) / [`xl-sys.md`](isa/xl-sys.md) frozen sketches + §6 primary-opcode table |
+| XL funct encode | [`xl-gfx.md`](isa/xl-gfx.md) / [`xl-sys.md`](isa/xl-sys.md) frozen sketches + §7 primary-opcode table |
 | BilVm monitor blast | opt-in UEFI monitor `blast bilisa_addi42` → `BilVm` → RATIFIED + BKPOL1 policy digest |
 | BilISA `pack8` golden | `bilisa_pack8` (`gfx.pack_rgba8`, `x5 = 0x40ff8000`); artifact `0171b044…`; `tests/bilisa/golden/pack8_*`; `test_pack8_golden`; monitor `blast bilisa_pack8` |
 | BilISA `dotpack` golden | `bilisa_dotpack` (`gfx.dot4` → 4× `sw` → `gfx.pack_rgba8`; `x6 = 0.5f32`, `x5 = 0x80808080`; 15 cycles); artifact `a024e9b6…`; `tests/bilisa/golden/dotpack_*`; `test_dotpack_golden`; monitor `blast bilisa_dotpack`; `Sha256Eq` deferred |
-| **3A M0 doc freezes** | ADR-0002 **Accepted** (2026-12-01); PARITY confirms V1 `ECALL`/`EBREAK` → **Halt**; strict-decode + architectural-time pointers; custom-1 AME reserve; XL doc freezes — **no** `tests/bilisa/golden` / SoftISA churn; merge commit SHA _TBD (controller)_ |
+| **3A M0 doc freezes** | ADR-0002 **Accepted** (2026-12-01); PARITY confirms V1 `ECALL`/`EBREAK` → **Halt**; strict-decode + architectural-time pointers; custom-1 AME reserve; XL doc freezes — **no** `tests/bilisa/golden` / SoftISA churn; merge tip `2994335` (pre-PR) |
 
 ## Durable decisions
 
