@@ -18,7 +18,7 @@ Primary-opcode allocation: **custom-2** (`0x5B`) is XL_SYS and **custom-0**
 is XL_GFX; **custom-1** (`0x2B`) is wholly unallocated and illegal in V1,
 kept empty because it collides with the draft AME opcode rather than held for
 near-term GFX overflow. **custom-3** is unallocated. See the frozen table in
-[`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation). Illegal or
+[`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation). Illegal or
 unallocated encodings produce `IllegalOpcode`. Funct layouts are in
 [Encoding (frozen sketch)](#encoding-frozen-sketch); V1 `BilVm` decodes only
 the operations listed there.
@@ -178,7 +178,7 @@ Trust order unchanged: **load → run → dispose → crucible_ratify → digest
 
 ## Open items (Phase 3)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`, and the `u32` arena-offset pointer model. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`, and the `u32` arena-offset pointer model. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
 
 ## See also
 

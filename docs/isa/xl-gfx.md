@@ -18,7 +18,7 @@ RISC-V–compatible **research BilISA** custom extension for vec/mat/pack math o
 Primary-opcode allocation: **custom-0** (`0x0B`) is XL_GFX; **custom-1**
 (`0x2B`) is empty and reserved because it collides with the draft AME opcode;
 **custom-2** is XL_SYS and **custom-3** is unallocated. See the frozen table in
-[`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation). Funct
+[`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation). Funct
 layouts are in [Encoding (frozen sketch)](#encoding-frozen-sketch) below.
 Compatible, not ratified; RV32I V1 BilVm decodes `gfx.pack_rgba8`, `gfx.dot4`,
 and `gfx.madd4` on custom-0, while other GFX funct encodings and every custom-1
@@ -102,7 +102,7 @@ Mnemonics are stable **names**; bit patterns in [Encoding (frozen sketch)](#enco
 
 **Format (R-type custom):** `funct7 | rs2 | rs1 | funct3 | rd | opcode` (same field packing as RV32I R-type; `opcode` = primary custom quadrant).
 
-**V1 policy:** All rows below use **custom-0** (`0x0B`). **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. GFX assigns `funct7 = 0b0000000 \| op_id` with `op_id` in the low 7 bits (contiguous **1..12** in mnemonic table order). RV32I V1 BilVm decodes `gfx.dot4` (`funct7 = 0b0000001`), `gfx.madd4` (`funct7 = 0b0000010`), and `gfx.pack_rgba8` (`funct7 = 0b0000101`); every other GFX `funct7` is an **illegal instruction**. **custom-3** (`0x7B`) is untouched ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)); custom-1 remains unallocated and illegal as specified below.
+**V1 policy:** All rows below use **custom-0** (`0x0B`). **`funct3 = 0b000`** for every candidate; ops differ only by **`funct7`**. GFX assigns `funct7 = 0b0000000 \| op_id` with `op_id` in the low 7 bits (contiguous **1..12** in mnemonic table order). RV32I V1 BilVm decodes `gfx.dot4` (`funct7 = 0b0000001`), `gfx.madd4` (`funct7 = 0b0000010`), and `gfx.pack_rgba8` (`funct7 = 0b0000101`); every other GFX `funct7` is an **illegal instruction**. **custom-3** (`0x7B`) is untouched ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)); custom-1 remains unallocated and illegal as specified below.
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
@@ -189,6 +189,6 @@ sealed path, not a live M0 path tag.
 
 ## Open items (Phase 2)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §6](bilisa-rv32i.md#6-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte descriptor layout and `u32` arena-offset pointer model above. Register binding is frozen for the three live `gfx.*` operations; candidate-only operations remain TBD.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte descriptor layout and `u32` arena-offset pointer model above. Register binding is frozen for the three live `gfx.*` operations; candidate-only operations remain TBD.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
 - Golden crucible fixture: minimal `dot4` + `pack_rgba8` landed as `bilisa_dotpack` (`ExactBytes("")`, pinned `artifact_digest`; see [`PARITY.md`](PARITY.md#fixture-dotpack)). `Sha256Eq` over crucible `out` deferred until a GFX→`out` path exists without XL_SYS `drain_acc`.

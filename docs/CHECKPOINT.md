@@ -19,7 +19,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | SoftISA baseline | `./scripts/verify.sh --quick` → OK |
 | Phases 0–4 | commit `2da2339` |
 | Phase 5 golden | commit `7094141` — artifact `434ecc78…` |
-| Custom opcode table | `docs/isa/bilisa-rv32i.md` §6 — custom-0 GFX, custom-1 **reserved (AME)**, custom-2 SYS, custom-3 UNALLOC |
+| Custom opcode table | `docs/isa/bilisa-rv32i.md` §7 — custom-0 GFX, custom-1 **reserved (AME)**, custom-2 SYS, custom-3 UNALLOC |
 | Dual-path registry | `PolicyStore` + `job_list` (ten handles incl. `cmp4`, `bilisa_addi42`, `bilisa_pack8`, `bilisa_dotpack`); bilvis uses BKPOL1 digest |
 | `cmp4` sealed job | `job_list` id 4; bil1asm/core fixture + e2e golden |
 | XL funct encode | [`xl-gfx.md`](isa/xl-gfx.md) / [`xl-sys.md`](isa/xl-sys.md) frozen sketches + §6 primary-opcode table |
