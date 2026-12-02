@@ -1,12 +1,12 @@
 ---
-status: 3A M2 Done (partial) — BilISA `EnclaveSlot` + TC-14 + C second body lockstep; Spike/QEMU differential deferred
-next: 3A M3 (large math v2) — or land deferred M2 Spike differential
+status: 3A M3 Done (partial) — XL descriptors frozen; `tariff_id = 2` int8 tile; `Sha256Eq` tensor goldens on Rust + C; Spike/QEMU differential still deferred
+next: 3A M4 (RTL sim, out of tree) — or land deferred Spike differential / BilISA image magic
 depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-12-01
 
-**Status:** 3A **M0 + M1 complete**, **M2 Done (partial — Spike/QEMU differential deferred)** (M1: `bilisa/2`, commits `173d6a9..97ac219` on `sdd/bilisa-m1`; M2: `2be802c..` on `sdd/bilisa-m2`; V1/SoftISA goldens unchanged) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M3** (or the deferred M2 Spike differential) · **Branch:** `main`
+**Status:** 3A **M0 + M1 complete**, **M2 Done (partial — Spike/QEMU differential deferred)**, **M3 Done (partial — C covers XL_SYS tile only; XL_GFX stays Rust-only; Spike deferred)** (M1: `bilisa/2`, commits `173d6a9..97ac219` on `sdd/bilisa-m1`; M2: `2be802c..` on `sdd/bilisa-m2`; M3: `4c61142..` on `sdd/bilisa-m3` — `tariff_id = 2`, `v2t2_*` goldens; V1/SoftISA/`tariff_id = 1` goldens unchanged) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M4** (out-of-tree RTL sim) — or the deferred Spike differential · **Branch:** `main`
 
 ## Goal (this arc)
 
@@ -39,7 +39,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 - **[`ADR-0002`](adr/0002-architectural-time-tariff.md) Accepted:** `cycles` are **architectural tariff** time (V1 flat `1` per retired insn); charge order charge → cap → fetch → decode → execute; physical speed must not change digests.
 - custom-0=`0x0B` → XL_GFX; **custom-1=`0x2B` → reserved empty** (draft AME collision; illegal in V1); custom-2=`0x5B` → XL_SYS; custom-3=`0x7B` → **Crucible control under `bilisa/2` only** (V1: illegal).
 - V1 **strict-decode:** undefined encodings (incl. `pause`, noncanonical SYSTEM) → `IllegalOpcode` — intentional stricter-than-loose policy.
-- **`bilisa/2` (M1):** new path tag; V1 `ECALL`→Halt stub and legacy digest framing stay frozen under `bilisa`. `BKART2` digests only for `bilisa2_*`; tariff stays flat (`tariff_id=1`) — a non-flat XL tariff needs a new `tariff_id`.
+- **`bilisa/2` (M1):** new path tag; V1 `ECALL`→Halt stub and legacy digest framing stay frozen under `bilisa`. `BKART2` digests only for `bilisa2_*`; `tariff_id=1` is flat and frozen. **M3:** the non-flat XL tariff is `tariff_id=2` (`BilTariff::XlPulse`, `BilVm::new_v2_tariff2`): int8×int8→i32 tile on custom-2, closed-form pulse surcharges `⌈K/4⌉` ingest / `⌈M·N/16⌉` pulse / `⌈M·N/4⌉` store, ratified by `Sha256Eq` over the honest `bil.out_buf` tile (`bilisa2_xl_tile_{small,large}`, goldens `v2t2_*`). SoftISA stays the default.
 - **BilISA lifecycle (M2):** separate `BilIsaEnclaveSlot` (SoftISA `EnclaveSlot` untouched); caller ratifies only after dispose. A second body must clear exactly the §8.2 zeroize manifest. The C body is the ground-truth cross-check for `bilisa/2` digests; the Rust oracle remains the source of fixtures.
 - `bilisa_addi42` policy digest is BKPOL1 (not ad-hoc `sha256(b"bilisa/addi42")`).
 
@@ -49,7 +49,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M3** — large math v2 (XL descriptors/XL_SYS ingest, tensor goldens on **both** bodies; needs XL ops ported to `bil_bilisa.c`): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Open leftovers: BilISA image magic; non-flat XL tariff (new `tariff_id`); NaN canon already landed in XL_GFX oracle.
+1. **3A M4** — out-of-tree RTL sim vs the C body / Rust oracle ([`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md)). Open leftovers: BilISA image magic; XL_GFX in C (not needed by M3 fixtures); `tariff_id = 2` tile lacks a Spike path (custom ops).
    - **Deferred from M2:** Spike/QEMU differential ([`scripts/bilisa-spike-diff.sh`](../scripts/bilisa-spike-diff.sh) + [`isa/PARITY.md`](isa/PARITY.md)), retire-trace hook (doc only), multi-page-budget C coverage.
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY sim **green** in [bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1); next synth/board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
@@ -57,7 +57,8 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ```bash
 cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick
-cargo test -p bilkrnl-tests --test test_addi42_golden --test test_bilisa2_workloads --test test_bilisa_dispose --test test_bilisa_c_fixtures
+cargo test -p bilkrnl-tests --test test_addi42_golden --test test_bilisa2_workloads --test test_bilisa_dispose --test test_bilisa_c_fixtures --test test_bilisa_xl_tensor
+make -C softcpu/qemu test-bilisa
 make -C softcpu/qemu test-bilisa
 cargo test -p bilkrnl-core --lib job::
 # docs: docs/roadmap/3a-bilisa-crucible-evolution.md · docs/isa/PARITY.md · docs/adr/0002-architectural-time-tariff.md

@@ -132,6 +132,19 @@ Path tag stays **`bilisa/2`**; the BKART2 `tariff_id` field is **`2`** for these
 | Tensor → `out` | n/a | guest `store_slice_c` + `bil.out_buf`; ratify `OutPred::Sha256Eq` |
 | C body (`bil_bilisa.c`) | custom-0/2 ⇒ `IllegalInsn` | custom-2 tile ops executed (`bil_bilisa_init_tariff`); custom-0 still `IllegalInsn` |
 
+### Pinned tensor goldens (`tariff_id = 2`)
+
+Jobs `bilisa2_xl_tile_small` (2×3×4, 52 cycles) and `bilisa2_xl_tile_large` (8×8×16, 254 cycles); `max_out_bytes` = `4·M·N`, `max_mem_pages = 1`, caps `IoOutBounded`. `out` = the LE i32 tile emitted by `bil.out_buf`; expectation is an independent host matmul → `Sha256Eq` (small's `C[0][0]` is hand-derived: −16357). Fail twins differ in one sealed operand byte. Files: `tests/bilisa/golden/v2t2_tile_{small,large}_{pass,fail}.{code,out,artifact}_digest`; the C twin reads `tests/bilisa/fixtures/manifest_xl.txt` + `v2t2_*.bin` (+ `corpus_xl.txt`).
+
+| Case | `out_digest` | `artifact_digest` (BKART2, `tariff_id = 2`) |
+|------|--------------|----------------------------------------------|
+| `tile_small_pass` | `55a3240666a8cb08beadf866999125588fdc4e4763db9b962435e9232bd152cd` | `2fac26c167dd58cb6725aace1b06883a1e2021264be4cd833dcfb09c12df7352` |
+| `tile_small_fail` | `d8356125da2deefdd9599d357d96a3e4e117847c1ec2e41bab25cb9c6cf4de8d` | `479dec2acad506c3a4bea6b06997dec9e0e29dc06f98e112f5254a48b82560dd` |
+| `tile_large_pass` | `62a1b82e69caff40d4f620244499862bab434e848b1a0ad6dc3fe06f61df13c4` | `0ab74b296b404e78dbc96d767515302c36972731589c780721ea9684f5e61029` |
+| `tile_large_fail` | `e93df7adeb852ab396eee3e4b2818bbec810220bcfe8fc0b0111c0ab3a68b290` | `2517ded2e5226894353a97c63682a04fb24df15f501d8ef35d81999c8b3c8d52` |
+
+C↔Rust lockstep: 4 named cases + 552-case `corpus_xl.txt` (cycle-ceiling sweep through every surcharge boundary, cfg/descriptor/op-substitution sweeps, random mutations) agree on exit/fault/cycles/BKART2 digest/end-state; `make -C softcpu/qemu test-bilisa`.
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).

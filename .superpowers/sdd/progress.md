@@ -9,15 +9,17 @@ by the controller; per-task review = self-review + mutation testing + `verify.sh
 
 | Task | Status | Commit | Notes |
 |------|--------|--------|-------|
-| 1 Spec freeze | pending | | |
-| 2 Rust tariff + tile | pending | | |
-| 3 Sha256Eq tensor fixtures | pending | | |
-| 4 C XL port + lockstep | pending | | |
-| 5 Hub closeout | pending | | |
+| 1 Spec freeze | done | `4c61142` | `xl-sys.md` M3 (tile v2, pulse tariff), `xl-gfx.md` descriptor freeze, `bilisa-rv32i.md` §8.3, `PARITY.md` |
+| 2 Rust tariff + tile | done | `173f504` | `BilTariff::{Flat1,XlPulse}`, `BilVm::new_v2_tariff2`, `charge_cycles`, `xl_sys/tile.rs`, `bilisa_*_tariff`, slot `load_with_tariff`; Rust mutants killed (1 equivalent accepted); tariff-1/V1/SoftISA goldens byte-identical |
+| 3 Sha256Eq tensor fixtures | done | `37ae705` | `bilisa/tensor.rs`, jobs `bilisa2_xl_tile_{small,large}` (PolicyStore, `job_list` 19, kernel CLI), `test_bilisa_xl_tensor.rs`, goldens `v2t2_*`; pinned cycles 52 / 254 |
+| 4 C XL port + lockstep | done | `034f384` | `bil_bilisa.c` tile + `bil_bilisa_init_tariff`, `manifest_xl.txt` + 552-case `corpus_xl.txt`; ASAN/UBSAN clean; 35 C mutants: all killed except 4 equivalent (redundant overflow check, redundant `t_cfg` precondition, `is_row` in 2-case switch, my no-op mutant) |
+| 5 Hub closeout | done | see `git log` (`docs: mark 3A M3 large-math status`) | CHECKPOINT, 3a roadmap, milestones index, PARITY pinned digests |
 
 ## Decisions
 
 - `tariff_id=2` = "XL pulse" profile: new `BilTariff::XlPulse`, selected only via `BilVm::new_v2_tariff2` (path V2). Tariff 1 / V1 / SoftISA untouched.
+- C ports only the tariff-2 XL_SYS tile; XL_GFX and tariff-1 custom-2 stay `IllegalInsn` in C (documented in `bil_bilisa.h`).
+- Honest partials: no reviewer subagent; Spike/QEMU differential untouched (other agent's scope); XL_GFX not in C.
 
 ---
 
