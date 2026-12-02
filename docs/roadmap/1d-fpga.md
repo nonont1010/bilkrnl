@@ -1,7 +1,7 @@
 # Milestone 1D — SoftISA FPGA / RTL (out-of-tree)
 
-**Status:** Planning. No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
-**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — first sim skeleton (MMIO smoke only; PARITY vectors not green yet). Not part of stock `verify.sh`.
+**Status:** Phase A sim vectors **green** out-of-tree (2026-12-01). No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
+**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — Verilator `make -C sim parity` matches chamber seven + unit rows to [`PARITY.md`](../../softcpu/PARITY.md) (PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)); smoke still available. Not part of stock `verify.sh`. Next: synth (Phase B) / bus wrap / `VERSION` freeze.
 **Depends on:** 1C SoftISA contracts — [`1c-softcpu.md`](1c-softcpu.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`docs/SOFTISA.md`](../SOFTISA.md).
 **Also:** [`next-arc.md`](next-arc.md) Phase 4 · **BilISA RTL later** — [`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) **M4** (in-order RV32I BilISA + retire accounting) and **M5** (FPGA board) are a separate out-of-tree arc; **this milestone (1D) ports SoftISA + MMIO first** from `bil_isa.c`, not BilISA/`bil_bilisa.c`.
 
@@ -52,18 +52,18 @@ Provide a hardware SoftISA + MMIO body that publishes the same digests as `bil_i
 | SHA-256 | Soft RTL / hard crypto / offload (must still publish digests) | Soft first |
 | Early `max_pages` | Full 256 vs BRAM-limited | Allow reduce if documented |
 | License | Align with GPL-3.0-or-later vs dual | Prefer GPL-3.0-or-later |
-| `VERSION` freeze | Still `0x0001_0000` draft | Until PARITY suite green on RTL |
+| `VERSION` freeze | Still `0x0001_0000` draft | PARITY suite green on RTL — freeze when bilkrnl agrees this is the gate |
 
-## Sibling repo status (verified 2026-12-01 via `gh`)
+## Sibling repo status (2026-12-01)
 
-Per [bil-softcpu-rtl README](https://github.com/nonont1010/bil-softcpu-rtl):
+Per [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1) / `docs/parity-status.md`:
 
 | Area | State |
 |------|--------|
 | Layout | `rtl/`, `tb/`, `sim/`, `synth/`, `docs/`, `CONTRACTS.md` |
-| Smoke | `make -C sim smoke` — Verilator MMIO probe (`MAGIC`/`VERSION`/`HW_CAPS`, `STATUS==Idle`); needs Verilator on PATH |
-| Not claimed | PARITY digest match; full SoftISA step FSM |
-| Stated next | Step FSM from `bil_isa.c`, then vectors for `halt` / `host_escape_e0`, then chamber rows |
+| Smoke | `make -C sim smoke` — Verilator MMIO probe (`MAGIC`/`VERSION`/`HW_CAPS`, `STATUS==Idle`) |
+| PARITY | `make -C sim parity` — chamber seven + unit rows; digests vs `PARITY.md`; ZERO_VERIFIED after dispose |
+| Open | Bus wait-state contract; synth-ready memories; DPI co-sim; `VERSION` freeze; fail twins |
 
 ## Layout (sibling repo)
 
@@ -83,7 +83,7 @@ bil-softcpu-rtl/
 1. [x] `1d-fpga.md` (this file) + link from 1C item 6
 2. [x] Sibling repo scaffold exists with README + CONTRACTS
 3. [x] Sim plan written; smoke TB path documented in sibling README
-4. [ ] PARITY chamber vectors green out-of-tree (seven jobs + agreed unit rows)
+4. [x] PARITY chamber vectors green out-of-tree (seven jobs + agreed unit rows) — sibling PR #1 (2026-12-01)
 5. [x] No bilkrnl stock-verify dependency on RTL
 
 ## Explicit non-goals
