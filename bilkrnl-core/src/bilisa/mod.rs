@@ -14,6 +14,7 @@
 
 pub mod digest;
 pub mod slot;
+pub mod tensor;
 mod xl_ctrl;
 mod xl_gfx;
 pub mod xl_sys;

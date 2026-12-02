@@ -1,9 +1,10 @@
 //! Serial CLI surface — demo banner + opt-in interactive monitor.
 
-use bilkrnl_core::bilisa::digest::{bilisa_artifact_digest, bilisa_ratify};
-use bilkrnl_core::bilisa::slot::{bil_blast, BilIsaEnclaveSlot};
+use bilkrnl_core::bilisa::digest::{bilisa_artifact_digest_tariff, bilisa_ratify_tariff};
+use bilkrnl_core::bilisa::slot::{bil_blast_with_tariff, BilIsaEnclaveSlot};
+use bilkrnl_core::bilisa::tensor::{xl_tile_workload, Twin};
 use bilkrnl_core::bilisa::workloads::{v2_budget, v2_workload};
-use bilkrnl_core::bilisa::BilPath;
+use bilkrnl_core::bilisa::{BilPath, BilTariff};
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
@@ -66,17 +67,17 @@ fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
 
 fn do_bilisa_addi42(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_addi42_ebreak();
-    do_bilisa(entry, code, policy, log, false);
+    do_bilisa(entry, code, policy, log, false, BilTariff::Flat1, None);
 }
 
 fn do_bilisa_pack8(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_pack8_ebreak();
-    do_bilisa(entry, code, policy, log, false);
+    do_bilisa(entry, code, policy, log, false, BilTariff::Flat1, None);
 }
 
 fn do_bilisa_dotpack(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_dotpack_ebreak();
-    do_bilisa(entry, code, policy, log, false);
+    do_bilisa(entry, code, policy, log, false, BilTariff::Flat1, None);
 }
 
 /// `v2 = false`: V1 `bilisa` (legacy digest). `v2 = true`: `bilisa/2` (`BKART2` digest,
@@ -87,21 +88,27 @@ fn do_bilisa(
     policy: PolicyEntry,
     mut log: Option<&mut bilkrnl_core::AttestationLog>,
     v2: bool,
+    tariff: BilTariff,
+    budget_override: Option<ResourceBudget>,
 ) {
     // Typed dispose lifecycle (load → run → dispose); ratify only after dispose.
     let (path, budget, caps) = if v2 {
-        (BilPath::V2, v2_budget(), Cap::IoOutBounded)
+        (
+            BilPath::V2,
+            budget_override.unwrap_or_else(v2_budget),
+            Cap::IoOutBounded,
+        )
     } else {
         (BilPath::V1, ResourceBudget::new(64, 8, 1), Cap::Compute)
     };
     let mut slot = BilIsaEnclaveSlot::new();
-    let Ok(result) = bil_blast(&mut slot, path, &code, entry, budget, caps) else {
+    let Ok(result) = bil_blast_with_tariff(&mut slot, path, tariff, &code, entry, budget, caps) else {
         serial::write_str("cli: ERROR\r\n");
         return;
     };
 
     let decision = if v2 {
-        bilisa_ratify(&result, &policy.spec)
+        bilisa_ratify_tariff(&result, &policy.spec, tariff)
     } else {
         chamber_ratify(&result, &policy.spec)
     };
@@ -112,7 +119,7 @@ fn do_bilisa(
         };
         let artifact = match &decision {
             ChamberDecision::Ratified { artifact_digest } => *artifact_digest,
-            ChamberDecision::Reject { .. } if v2 => bilisa_artifact_digest(&result),
+            ChamberDecision::Reject { .. } if v2 => bilisa_artifact_digest_tariff(&result, tariff),
             ChamberDecision::Reject { .. } => artifact_digest(&result),
         };
         let _ = log.append(bilkrnl_core::AttestationRecord {
@@ -137,7 +144,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
         serial::write_str(
-            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2)\r\n",
+            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2|bilisa2_xl_tile_small|bilisa2_xl_tile_large)\r\n",
         );
         return;
     };
@@ -155,7 +162,21 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     }
     if let Some(w) = v2_workload(job) {
         let (entry, code) = (w.pass)();
-        do_bilisa(entry, code, policy, log, true);
+        do_bilisa(entry, code, policy, log, true, BilTariff::Flat1, None);
+        return;
+    }
+    if let Some(w) = xl_tile_workload(job) {
+        // `bilisa/2` `tariff_id = 2` (XL pulse): int8 tile, ratified by `Sha256Eq`.
+        let (entry, code) = w.image(Twin::Pass);
+        do_bilisa(
+            entry,
+            code,
+            policy,
+            log,
+            true,
+            BilTariff::XlPulse,
+            Some(w.budget()),
+        );
         return;
     }
     let Some((entry, code, budget)) = job_image(job) else {
@@ -252,7 +273,7 @@ pub fn run_monitor() {
                     "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
                 );
                 serial::write_str(
-                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2\r\n",
+                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2|bilisa2_xl_tile_small|bilisa2_xl_tile_large\r\n",
                 );
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");
