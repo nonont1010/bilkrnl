@@ -7,11 +7,12 @@
 //!   `IllegalOpcode(opcode)`.
 //! * **`bilisa/2`** (`PATH_TAG_V2 = "bilisa/2"`, [`BilVm::new_v2`]): `EBREAK` halts, `ECALL` faults
 //!   `EnvCall`, custom-3 decodes `bil.weaken` / `bil.out` / `bil.out_buf`, illegal encodings report
-//!   `IllegalInsn(word)`; digests use `BKART2` framing (Task 3: `digest`).
+//!   `IllegalInsn(word)`; digests use `BKART2` framing (`digest::bilisa_artifact_digest`).
 //!
 //! V1 RV32I base is complete per `docs/isa/bilisa-rv32i.md` §4. Misaligned loads/stores are
 //! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
+pub mod digest;
 mod xl_ctrl;
 mod xl_gfx;
 mod xl_sys;
