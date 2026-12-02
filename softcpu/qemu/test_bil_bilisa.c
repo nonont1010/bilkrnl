@@ -533,6 +533,14 @@ static void run_lockstep(const char *dir)
     CHECK(pass_workloads >= 7, "need the seven bilisa2_* pass workloads, got %d", pass_workloads);
     CHECK(named >= 20, "need all 20 v2_* golden cases, got %d", named);
     CHECK(corpus >= 200, "corpus too small: %d", corpus);
+
+    /* Multi-page budget (M2 gap): separate manifest + same golden layout as named cases. */
+    {
+        int mp_pass = 0, mp_named = 0;
+        lockstep_named(dir, "manifest_multipage.txt", BILISA_TARIFF_FLAT1, &mp_pass, &mp_named);
+        printf("lockstep multipage: %d cases\n", mp_named);
+        CHECK(mp_named >= 2, "need multipage ok/oob fixtures, got %d", mp_named);
+    }
 }
 
 /* M3: tariff_id = 2 (XL pulse) tensor jobs + edge/mutation corpus. */

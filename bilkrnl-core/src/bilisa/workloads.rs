@@ -51,6 +51,16 @@ fn enc_r(op: u32, f7: u32, f3: u32, rd: u32, rs1: u32, rs2: u32) -> u32 {
     (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
 }
 
+fn enc_s(f3: u32, rs2: u32, rs1: u32, imm: i32) -> u32 {
+    let u = imm as u32;
+    ((u >> 5) & 0x7f) << 25
+        | (rs2 << 20)
+        | (rs1 << 15)
+        | (f3 << 12)
+        | ((u & 0x1f) << 7)
+        | 0x23
+}
+
 fn patch_b(word: u32, off: i32) -> u32 {
     let i = off as u32;
     word | (((i >> 12) & 1) << 31)
@@ -89,12 +99,28 @@ impl Asm {
         self.raw(enc_i(0x13, 0, rd, rs1, imm));
     }
 
+    pub fn lui(&mut self, rd: u32, imm20: u32) {
+        self.raw(((imm20 & 0xfffff) << 12) | (rd << 7) | 0x37);
+    }
+
     pub fn slli(&mut self, rd: u32, rs1: u32, shamt: u32) {
         self.raw(enc_i(0x13, 1, rd, rs1, shamt as i32));
     }
 
     pub fn lbu(&mut self, rd: u32, rs1: u32, imm: i32) {
         self.raw(enc_i(0x03, 4, rd, rs1, imm));
+    }
+
+    pub fn sb(&mut self, rs2: u32, rs1: u32, imm: i32) {
+        self.raw(enc_s(0, rs2, rs1, imm));
+    }
+
+    pub fn sh(&mut self, rs2: u32, rs1: u32, imm: i32) {
+        self.raw(enc_s(1, rs2, rs1, imm));
+    }
+
+    pub fn sw(&mut self, rs2: u32, rs1: u32, imm: i32) {
+        self.raw(enc_s(2, rs2, rs1, imm));
     }
 
     pub fn add(&mut self, rd: u32, rs1: u32, rs2: u32) {

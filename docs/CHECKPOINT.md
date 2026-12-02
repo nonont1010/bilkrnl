@@ -53,7 +53,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 ## Next steps
 
 1. **3A M4** — out-of-tree RTL sim vs the C body / Rust oracle ([`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md)). Open leftovers: XL_GFX in C (not needed by M3 fixtures); `tariff_id = 2` tile lacks a Spike path (custom ops). ~~BilISA image magic~~ → **`BI32`** landed.
-   - **Deferred from M2 (partial):** Spike/QEMU — opt-in RV32I prologue diff landed ([`scripts/bilisa-spike-diff.sh`](../scripts/bilisa-spike-diff.sh)); full workload / QEMU still open. Retire-trace hook (doc only); multi-page-budget C coverage.
+   - **Deferred from M2 (partial):** Spike/QEMU — expanded opt-in prologue diff (`BILISA_SPIKE_ALL`, `cases.txt`, probe mode); full workload / QEMU still open. Retire-trace hook (doc only). Multi-page C lockstep (`manifest_multipage.txt`) landed.
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY ([bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)) + Phase B synth ([bil-softcpu-rtl#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)) **green**; next board bring-up — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
 ## Resume
