@@ -191,12 +191,248 @@ static void test_bkart2_layout(void)
     }
 }
 
-/*LOCKSTEP_BEGIN*/
+/* ---- Part 2: lockstep vs the Rust oracle ---------------------------------------------- */
+
+static int hexval(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* Decode exactly `n` bytes of hex; returns 0 on success. */
+static int hex_decode(const char *hex, uint8_t *out, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++) {
+        int hi = hexval(hex[i * 2]);
+        int lo = hi < 0 ? -1 : hexval(hex[i * 2 + 1]);
+        if (hi < 0 || lo < 0) {
+            return -1;
+        }
+        out[i] = (uint8_t)(hi << 4 | lo);
+    }
+    return 0;
+}
+
+static void to_hex(const uint8_t *b, size_t n, char *out)
+{
+    size_t i;
+    for (i = 0; i < n; i++) {
+        sprintf(out + i * 2, "%02x", b[i]);
+    }
+    out[n * 2] = 0;
+}
+
+static uint8_t *read_file(const char *path, size_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf;
+    long n;
+    if (f == NULL) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = (uint8_t *)malloc(n > 0 ? (size_t)n : 1u);
+    if (buf == NULL || fread(buf, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        free(buf);
+        return NULL;
+    }
+    fclose(f);
+    *len = (size_t)n;
+    return buf;
+}
+
+/* Read a golden file's 64 hex chars into `dst` (65 bytes). */
+static int read_golden(const char *dir, const char *name, const char *field, char *dst)
+{
+    char path[512];
+    FILE *f;
+    snprintf(path, sizeof(path), "%s/golden/%s.%s", dir, name, field);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return -1;
+    }
+    if (fscanf(f, "%64s", dst) != 1 || strlen(dst) != 64) {
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+    return 0;
+}
+
+/*
+ * Run `code` under (caps, budget) and compare against the oracle's expectations. Digest
+ * strings may be NULL (skipped). Also asserts TC-14: dispose clears every manifest row.
+ */
+static void lockstep_case(const char *name, const uint8_t *code, uint32_t code_len, uint8_t caps,
+                          BilBudget budget, unsigned want_exit, unsigned want_fault,
+                          uint64_t want_cycles, const char *want_code, const char *want_out,
+                          const char *want_artifact, const char *want_state)
+{
+    BilIsaVm vm;
+    BilIsaResult res;
+    uint8_t art[32];
+    char got[65];
+    int rc = bil_bilisa_init(&vm, code, code_len, 0, budget, caps);
+
+    if (rc != 0) {
+        CHECK(0, "%s: init rc=%d", name, rc);
+        return;
+    }
+    bil_bilisa_run(&vm, &res);
+    CHECK(res.exit_kind == want_exit, "%s: exit %u want %u", name, res.exit_kind, want_exit);
+    CHECK((res.exit_kind == BIL_EXIT_FAULT ? res.fault_kind : 0u) == want_fault,
+          "%s: fault %u want %u", name, res.fault_kind, want_fault);
+    CHECK(res.cycles == want_cycles, "%s: cycles %llu want %llu", name,
+          (unsigned long long)res.cycles, (unsigned long long)want_cycles);
+    if (want_code != NULL) {
+        to_hex(res.code_digest, 32, got);
+        CHECK(strcmp(got, want_code) == 0, "%s: code_digest\n  got  %s\n  want %s", name, got,
+              want_code);
+    }
+    if (want_out != NULL) {
+        to_hex(res.out_digest, 32, got);
+        CHECK(strcmp(got, want_out) == 0, "%s: out_digest\n  got  %s\n  want %s", name, got,
+              want_out);
+    }
+    bil_bilisa_artifact_digest(&res, art);
+    to_hex(art, 32, got);
+    CHECK(strcmp(got, want_artifact) == 0, "%s: artifact_digest\n  got  %s\n  want %s", name, got,
+          want_artifact);
+
+    /* Full architectural end state (x0..x31, pc, memory) before dispose. */
+    bil_bilisa_state_digest(&vm, art);
+    to_hex(art, 32, got);
+    CHECK(strcmp(got, want_state) == 0, "%s: state_digest\n  got  %s\n  want %s", name, got,
+          want_state);
+
+    bil_bilisa_zeroize(&vm);
+    CHECK(bil_bilisa_residue_clear(&vm), "%s: residue after dispose", name);
+    bil_bilisa_result_free(&res);
+    bil_bilisa_free(&vm);
+}
+
+/* Named cases: tests/bilisa/fixtures/manifest.txt + <name>.bin + golden/<name>.*_digest. */
+static void lockstep_named(const char *dir, int *pass_workloads, int *total)
+{
+    char path[512], line[256], name[128];
+    FILE *f;
+
+    snprintf(path, sizeof(path), "%s/fixtures/manifest.txt", dir);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        CHECK(0, "cannot open %s", path);
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        unsigned caps, max_out, pages, exit_tag, fault;
+        unsigned long long max_cycles, cycles;
+        char g_code[65], g_out[65], g_art[65], state[65];
+        size_t code_len = 0;
+        uint8_t *code;
+        BilBudget b;
+        size_t nlen;
+
+        if (line[0] == '#' || line[0] == '\n') {
+            continue;
+        }
+        if (sscanf(line, "%127s %u %llu %u %u %u %u %llu %64s", name, &caps, &max_cycles,
+                   &max_out, &pages, &exit_tag, &fault, &cycles, state) != 9) {
+            CHECK(0, "bad manifest line: %s", line);
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/fixtures/%s.bin", dir, name);
+        code = read_file(path, &code_len);
+        if (code == NULL || read_golden(dir, name, "code_digest", g_code) != 0 ||
+            read_golden(dir, name, "out_digest", g_out) != 0 ||
+            read_golden(dir, name, "artifact_digest", g_art) != 0) {
+            CHECK(0, "%s: missing image or golden", name);
+            free(code);
+            continue;
+        }
+        b.max_cycles = max_cycles;
+        b.max_out_bytes = max_out;
+        b.max_mem_pages = (uint16_t)pages;
+        printf("lockstep %s\n", name);
+        lockstep_case(name, code, (uint32_t)code_len, (uint8_t)caps, b, exit_tag, fault, cycles,
+                      g_code, g_out, g_art, state);
+        free(code);
+        (*total)++;
+        nlen = strlen(name);
+        if (nlen > 5 && strcmp(name + nlen - 5, "_pass") == 0) {
+            (*pass_workloads)++;
+        }
+    }
+    fclose(f);
+}
+
+/* Random corpus: caps max_cycles max_out pages exit fault cycles artifact state code_hex */
+static void lockstep_corpus(const char *dir, int *total)
+{
+    char path[512];
+    static char line[8192];
+    FILE *f;
+    int idx = 0;
+
+    snprintf(path, sizeof(path), "%s/fixtures/corpus.txt", dir);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        CHECK(0, "cannot open %s", path);
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        unsigned caps, max_out, pages, exit_tag, fault;
+        unsigned long long max_cycles, cycles;
+        char art[65], state[65];
+        char hexbuf[4096];
+        char name[32];
+        uint8_t code[2048];
+        BilBudget b;
+        size_t n;
+
+        if (line[0] == '#' || line[0] == '\n') {
+            continue;
+        }
+        if (sscanf(line, "%u %llu %u %u %u %u %llu %64s %64s %4095s", &caps, &max_cycles,
+                   &max_out, &pages, &exit_tag, &fault, &cycles, art, state, hexbuf) != 10) {
+            CHECK(0, "bad corpus line %d", idx);
+            continue;
+        }
+        n = strlen(hexbuf) / 2;
+        snprintf(name, sizeof(name), "corpus_%03d", idx);
+        if (n > sizeof(code) || hex_decode(hexbuf, code, n) != 0) {
+            CHECK(0, "%s: bad code hex", name);
+            idx++;
+            continue;
+        }
+        b.max_cycles = max_cycles;
+        b.max_out_bytes = max_out;
+        b.max_mem_pages = (uint16_t)pages;
+        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, b, exit_tag, fault, cycles, NULL,
+                      NULL, art, state);
+        idx++;
+        (*total)++;
+    }
+    fclose(f);
+}
+
 static void run_lockstep(const char *dir)
 {
-    (void)dir;
+    int pass_workloads = 0, named = 0, corpus = 0;
+
+    lockstep_named(dir, &pass_workloads, &named);
+    lockstep_corpus(dir, &corpus);
+    printf("lockstep: %d named cases (%d pass workloads), %d corpus cases\n", named,
+           pass_workloads, corpus);
+    CHECK(pass_workloads >= 7, "need the seven bilisa2_* pass workloads, got %d", pass_workloads);
+    CHECK(named >= 20, "need all 20 v2_* golden cases, got %d", named);
+    CHECK(corpus >= 200, "corpus too small: %d", corpus);
 }
-/*LOCKSTEP_END*/
 
 int main(int argc, char **argv)
 {

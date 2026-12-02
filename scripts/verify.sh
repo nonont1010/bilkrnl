@@ -32,7 +32,7 @@ run_unit() {
     --test test_single_enclave --test test_chamber --test test_digest_oracle \
     --test test_lowered_goldens --test test_addi42_golden \
     --test test_pack8_golden --test test_dotpack_golden \
-    --test test_bilisa2_workloads -q
+    --test test_bilisa2_workloads --test test_bilisa_c_fixtures -q
   # 1C host MMIO soft-CPU seam (always; no QEMU fork required).
   cargo test -p softcpu -q
   # C SoftISA oracle used by the QEMU device (no forked QEMU required).
@@ -133,6 +133,9 @@ check_1c_roadmap() {
 run_softcpu_isa() {
   make -C "$ROOT/softcpu/qemu" test-isa >/dev/null
   pass "softcpu C SoftISA parity (test-isa)"
+  # 3A M2: C bilisa/2 second body vs the Rust oracle (fixtures + goldens + random corpus).
+  make -C "$ROOT/softcpu/qemu" test-bilisa >/dev/null
+  pass "bilisa/2 C second body lockstep (test-bilisa)"
 }
 
 run_softcpu_qemu() {

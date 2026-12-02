@@ -79,6 +79,13 @@ void bil_bilisa_zeroize(BilIsaVm *vm);
 /* 1 iff every manifest row is in its post-dispose state (TC-14 probe). */
 int bil_bilisa_residue_clear(const BilIsaVm *vm);
 
+/*
+ * Architectural end-state digest for differential testing (not part of BKART2):
+ *   SHA-256( x[0..32] as u32 LE x32 || pc u32 LE || SHA-256(mem) )
+ * Compare BEFORE dispose. Rust twin: tests/bilisa/test_bilisa_c_fixtures.rs `state_digest`.
+ */
+void bil_bilisa_state_digest(const BilIsaVm *vm, uint8_t out[32]);
+
 /* BKART2 bytes length for `result` (BILISA_BKART2_HEADER_LEN + 64 + out_len). */
 uint32_t bil_bilisa_artifact_len(const BilIsaResult *result);
 /* SHA-256 over the BKART2 framing (digest::bilisa_artifact_digest). */

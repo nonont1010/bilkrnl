@@ -590,6 +590,24 @@ static void put_le(uint8_t *dst, uint64_t v, unsigned n)
     }
 }
 
+void bil_bilisa_state_digest(const BilIsaVm *vm, uint8_t out[32])
+{
+    uint8_t regs[32 * 4 + 4];
+    uint8_t mem_digest[32];
+    BilSha256 ctx;
+    unsigned i;
+
+    for (i = 0; i < 32; i++) {
+        put_le(regs + i * 4, vm->x[i], 4);
+    }
+    put_le(regs + 32 * 4, vm->pc, 4);
+    bil_sha256(vm->mem, vm->mem_bytes, mem_digest);
+    bil_sha256_init(&ctx);
+    bil_sha256_update(&ctx, regs, sizeof(regs));
+    bil_sha256_update(&ctx, mem_digest, 32);
+    bil_sha256_final(&ctx, out);
+}
+
 uint32_t bil_bilisa_artifact_len(const BilIsaResult *result)
 {
     return BILISA_BKART2_HEADER_LEN + 64u + result->out_len;
