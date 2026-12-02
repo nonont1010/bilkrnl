@@ -139,7 +139,7 @@ def diagram() -> Diagram:
             font_size=11,
         )
         sv.anchor("right", 0.5) >> diag.edge(routing="direct", width=1.4, color=MAGENTA) >> es.anchor("left", 0.5)
-        note(diag, "BilISA kernel path today: BilVm -> zeroize -> ratify (no EnclaveSlot until 3A M2)", 60, 405, size=11)
+        note(diag, "BilISA kernel path today: BilVm -> zeroize -> ratify · M2 adds BilISA EnclaveSlot lifecycle", 60, 405, size=11)
 
         diag.caption(
             "Dispose before ratify on both paths · no trust-on-halt · SoftISA remains the sealed default",
