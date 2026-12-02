@@ -1,56 +1,61 @@
-# Requirements: bilkrnl (next arc)
+# Requirements: bilkrnl
 
-**Defined:** 2026-11-28
+**Updated:** 2026-12-01
 **Core Value:** Dispose then ratify — consumable chamber digests.
 
-## v1 Requirements (current milestone)
+## Done (arc 1: chambers → monitor → primitives → RTL plan)
 
-### Workloads
+- [x] **WL-01..WL-07**: Sealed SoftISA jobs policy / rev4 / rot4 / sum4 / cmp4 / lenN / pack2 with goldens (`tests/system/golden/`)
+- [x] **SCP-01**: SoftCPU live opt-in — all seven jobs ratify under forked QEMU (`SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu`); stock verify unchanged
+- [x] **MON-01..03**: `serial::read_line`; opt-in `MONITOR=1` loop; default CI path unchanged
+- [x] **PRI-01..03**: `PolicyStore`, `AttestationLog`, `JobHandle`
+- [x] **RTL-01..03**: `1d-fpga.md`, sibling stub, sim plan targeting PARITY (out-of-tree)
+- [x] **BIL-01**: BilISA V1 host `BilVm` + goldens `addi42` / `pack8` / `dotpack`
+- [x] **BIL-02**: Custom opcode freeze + dual-path `PolicyStore`/`job_list` (ten handles)
+- [x] **BIL-03**: 3A M0 — ADR-0002 Accepted; ECALL/EBREAK, strict-decode, custom-1 reserve, XL freezes (docs-only)
 
-- [x] **WL-01**: Sealed policy gate with pinned golden
-- [x] **WL-02**: Sealed `rev4` attested reverse
-- [x] **WL-03**: Sealed `rot4` attested rotate
-- [x] **WL-04**: Sealed `sum4` wrapping checksum (ALU+RAM)
-- [ ] **WL-05**: Optional next sealed job (`cmp4` / `lenN` / `pack2`)
+## v1 — Active milestone: 3A M1 (`bilisa/2` Crucible contract)
 
-### Monitor
+Exit gate (from `docs/roadmap/3a-bilisa-crucible-evolution.md`): seven SoftISA workloads ratify on BilISA with the same `ExactBytes` (+ fail twins); budget / host-escape / illegal-funct fixtures.
 
-- [x] **MON-01**: UEFI serial line input (`read_line`)
-- [x] **MON-02**: Opt-in interactive loop (`MONITOR=1`) with `help` / `blast` / `quit`
-- [x] **MON-03**: Default CI path unchanged (auto-demo + halt)
+- [ ] **M1-01**: `bil.weaken` (custom-3, funct7 `0000001`) — weaken-only; strengthen/unknown → `MissingCap`
+- [ ] **M1-02**: `bil.out` / `bil.out_buf` — gated on `IoOutBounded`; all-or-nothing; charge-before-effect
+- [ ] **M1-03**: `ECALL` → typed fault `EnvCall`; `EBREAK` → `Halt`
+- [ ] **M1-04**: `BKART2` framing under `PATH_TAG=bilisa/2`; `tariff_id=1` flat
+- [ ] **M1-05**: Seven SoftISA workloads ported with identical `ExactBytes` + fail twins
+- [ ] **M1-06**: No churn to SoftISA goldens, Cap discriminants, V1 `PATH_TAG=bilisa` goldens; custom-1 stays illegal
 
-### Primitives (L1)
+## v1.x — Monitor polish (unscheduled; candidate first GSD phase)
 
-- [x] **PRI-01**: Named PolicyStore (compile-time registry OK)
-- [x] **PRI-02**: Append-only AttestationLog of ratify decisions
-- [x] **PRI-03**: JobHandle naming for monitor commands
+Deferred in `next-arc.md` Phase 2: hex/`BIL1` paste load, softcpu backend in CLI, stepwise enclave-load/run/dispose, custom `RatifySpec` knobs. Default boot must stay auto-demo + halt.
 
-### RTL / FPGA
+- [ ] **MON-04**: Scope + pick a first slice (needs `/gsd-plan-phase`)
 
-- [x] **RTL-01**: `docs/roadmap/1d-fpga.md` with open decisions recorded
-- [x] **RTL-02**: Sibling repo stub (`bil-softcpu-rtl`) matching DEVICE/PARITY
-- [x] **RTL-03**: Sim harness plan targeting PARITY digests (no stock verify dependency)
+## v2 — Deferred (3A M2+ and beyond)
 
-## v2 Requirements (deferred)
-
-- Multi-slot multiplex / scheduler
-- Loadable RatifySpec blobs + bil host audit
-- bilOS userspace
-- Board bring-up / bitstream CI
+- M2: BilISA `EnclaveSlot`, C `bil_bilisa.c`, differential vs Spike/QEMU
+- M3: large-math v2 (descriptors, int8 tile tariff, `Sha256Eq`)
+- M4/M5: RTL sim / FPGA (out-of-tree)
+- M6/M7: 2027 gate review (`bilisa+rvv`, `bilisa64/`, AME), ASIC-class
+- Multi-slot multiplex / scheduler; loadable `RatifySpec` blobs; bilOS userspace
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| In-tree vendor FPGA trees | PURPOSE / 1C non-goal |
-| Enclave EFI grants | Threat model |
-| SoftISA xor/shift without C port | Needs ISA extend + test-isa |
+| In-tree vendor FPGA trees / bitstream in stock verify | PURPOSE / 1C non-goal |
+| Enclave EFI/host pointer grants | Threat model |
+| Claiming RISC-V certification / RVA23 | 3A non-goal |
+| Replacing SoftISA as default before M2 exit | 3A non-goal |
 
 ## Traceability
 
-| Req | Phase |
-|-----|-------|
-| WL-04 | Phase 1 (done this session) |
-| MON-* | Phase 2 |
-| PRI-* | Phase 3 |
-| RTL-* | Phase 4 |
+| Req | Phase / Milestone | Status |
+|-----|-------------------|--------|
+| WL-*, SCP-01 | Phase 1 | Done |
+| MON-01..03 | Phase 2 | Done |
+| PRI-* | Phase 3 | Done |
+| RTL-* | Phase 4 | Done (plan + stub) |
+| BIL-01..03 | 2A + 3A M0 | Done |
+| M1-* | 3A M1 | Next / in progress elsewhere |
+| MON-04 | unassigned | Pending |

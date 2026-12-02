@@ -27,6 +27,8 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | BilISA `pack8` golden | `bilisa_pack8` (`gfx.pack_rgba8`, `x5 = 0x40ff8000`); artifact `0171b044…`; `tests/bilisa/golden/pack8_*`; `test_pack8_golden`; monitor `blast bilisa_pack8` |
 | BilISA `dotpack` golden | `bilisa_dotpack` (`gfx.dot4` → 4× `sw` → `gfx.pack_rgba8`; `x6 = 0.5f32`, `x5 = 0x80808080`; 15 cycles); artifact `a024e9b6…`; `tests/bilisa/golden/dotpack_*`; `test_dotpack_golden`; monitor `blast bilisa_dotpack`; `Sha256Eq` deferred |
 | **3A M0 doc freezes** | ADR-0002 **Accepted** (2026-12-01); PARITY confirms V1 `ECALL`/`EBREAK` → **Halt**; strict-decode + architectural-time pointers; custom-1 AME reserve; XL doc freezes — **no** `tests/bilisa/golden` / SoftISA churn; merge tip `2994335` (pre-PR) |
+| **SoftCPU live (Track D / 1C opt-in)** | Forked QEMU e2e ratifies all **seven** SoftISA chamber jobs (`policy`, `rev4`, `rot4`, `sum4`, `cmp4`, `lenN`, `pack2`); evidence: `PASS: softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4 + lenN + pack2)` from `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` (controller pre-check; still opt-in — stock `verify.sh` unchanged) |
+| **GSD onboarded** | `.planning/` refreshed 2026-12-01 (docs-only; `codebase/`, PROJECT/REQUIREMENTS/ROADMAP/STATE, `onboarding/SUMMARY.md`) |
 | **3A M1 `bilisa/2` contract** | `PATH_TAG_V2 = "bilisa/2"` (`BilVm::new_v2`): custom-3 `bil.weaken`/`bil.out`/`bil.out_buf`; `ECALL`→`FaultKind::EnvCall` (`EBREAK` halts); `IllegalInsn(word)`; **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) in `bilisa/digest.rs`; seven SoftISA workloads ported (`bilisa2_policy/rev4/rot4/sum4/cmp4/lenN/pack2`, same `ExactBytes` + fail twins) + exit-path fixtures; goldens `tests/bilisa/golden/v2_*`; `test_bilisa2_workloads` in `verify.sh --quick`; PolicyStore/`job_list` (17 handles) + monitor `blast bilisa2_*`; V1 `bilisa` + SoftISA goldens unchanged |
 
 ## Durable decisions
@@ -46,7 +48,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 ## Next steps
 
 1. **3A M2** — BilISA `EnclaveSlot` (dispose lifecycle), state manifest, C `bil_bilisa.c`, Spike/QEMU differential on `bilisa/2`: [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Also open from M1: NaN canonicalisation in the Rust XL oracle, BilISA image magic, non-flat XL tariff (new `tariff_id`).
-2. Remaining XL stubs / SoftCPU live `SOFTCPU=1` for SoftISA jobs — orthogonal; see [`next-arc.md`](roadmap/next-arc.md) Track A/D.
+2. Out-of-tree SoftISA RTL / FPGA (Track D) — orthogonal; PARITY sim vectors in sibling still open — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
 ## Resume
 

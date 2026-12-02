@@ -51,7 +51,8 @@
 ## Immediate next (pick one)
 
 1. **M2** — BilISA `EnclaveSlot` lifecycle + state manifest + C second body (M0/M1 landed).  
-2. SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).
+2. ~~SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).~~ **Done** (2026-12-01) — all seven SoftISA chamber workloads green under opt-in `softcpu-qemu`; see [`CHECKPOINT.md`](../CHECKPOINT.md).
+3. Out-of-tree SoftISA RTL PARITY sim — [`1d-fpga.md`](1d-fpga.md) / [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) (orthogonal; BilISA RTL = M4).
 
 **Default:** start **M2**.
 

@@ -1,37 +1,43 @@
 ---
-last_mapped_commit: 6c58a15dd42ca021a26d614734222b09333ac03b
-last_mapped_at: 2026-11-28
+last_mapped_commit: a4ca9aa24e2170dc99a1ebabdf0e3fb29d9a79d2
+last_mapped_at: 2026-12-01
 ---
 # Architecture
 
-**Mapped:** 2026-11-28 (fast onboard)
+**Mapped:** 2026-12-01. Evidence: `docs/ARCHITECTURE.md`, `kernel/src/cli.rs`, `bilkrnl-core/src/{job,policy_store}.rs`.
 
 ## Trust model
 
-Untrusted SoftISA bytecode → disposable workspace → **dispose → `chamber_ratify` → `artifact_digest`**. Never trust “looked fine.”
+Untrusted bytecode → disposable workspace → **dispose → `chamber_ratify` → `artifact_digest`**. Never trust "looked fine."
 
 ## Layers
 
 ```text
-BIL1 image
-  ├─ bilkrnl-core::isa::Vm          (1A oracle)
-  ├─ softcpu/qemu/bil_isa.c         (sole 1C SoftISA body)
-  └─ softcpu Rust crate             (MMIO protocol wrap of Vm — not a body)
-        │
-        ▼
-EnclaveSlot / softcpu_mmio::try_blast → EnclaveResult
-        │
-        ▼
-chamber_ratify(RatifySpec) → RATIFIED|REJECT + digest
+BIL1 image (SoftISA)                         BilISA code (RV32I + XL_*)
+  ├─ bilkrnl-core::isa::Vm   (1A oracle)       └─ bilkrnl-core::bilisa::BilVm (host Rust; V1 stub)
+  ├─ softcpu/qemu/bil_isa.c  (sole 1C body)
+  └─ softcpu crate           (MMIO wrap of Vm — not a body)
+        │                                            │
+        ▼                                            ▼
+EnclaveSlot / softcpu_mmio::try_blast        (no EnclaveSlot yet — M2)
+        └──────────────► chamber_ratify(RatifySpec) → RATIFIED|REJECT + digest ◄──┘
 ```
 
-## Boot path (today)
+## Boot path (default / CI)
 
-UEFI entry → softcpu MAGIC probe → sequential sealed blasts (policy, rev4, rot4, sum4) → CLI demo banner → halt.
+UEFI entry → softcpu MAGIC probe → sequential SoftISA blasts (policy, rev4, rot4, sum4, cmp4, lenN, pack2) → CLI banner → halt. Monitor is **off** unless built with `--features monitor`.
+
+## Monitor (opt-in; shipped)
+
+`kernel/src/cli.rs::run_monitor`: `help | blast [job] | jobs | log | quit`. `blast` accepts all ten `job_list()` handles; SoftISA jobs → enclave path, `bilisa_*` → `BilVm`. Each ratify appends to `AttestationLog`.
+
+## L1 primitives (shipped)
+
+`PolicyStore` (compile-time registry, dual-path), `AttestationLog`, `JobHandle`/`job_list` (ten handles).
 
 ## Key contracts
 
-- Caps: weaken-only poset (`None < Compute < IoOutBounded`)
-- Single-flight `EnclaveSlot`
-- Digests pinned in `softcpu/PARITY.md` + `tests/system/golden/`
-- Dual-marker greps: `chamber: RATIFIED` (space) ≠ `chamber:<name>:`
+- Caps: weaken-only poset (`None=0 < Compute=1 < IoOutBounded=2`); single-flight `EnclaveSlot`
+- ADR-0002: `cycles` = architectural tariff (V1 flat 1/insn); order charge → cap → fetch → decode → execute
+- Dual-marker greps: `chamber: RATIFIED` (space; policy) ≠ `chamber:<name>:`
+- Digests: SoftISA `softcpu/PARITY.md` + `tests/system/golden/`; BilISA `docs/isa/PARITY.md` + `tests/bilisa/golden/`

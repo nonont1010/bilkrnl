@@ -1,28 +1,29 @@
 ---
-last_mapped_commit: 6c58a15dd42ca021a26d614734222b09333ac03b
-last_mapped_at: 2026-11-28
+last_mapped_commit: a4ca9aa24e2170dc99a1ebabdf0e3fb29d9a79d2
+last_mapped_at: 2026-12-01
 ---
 # Stack
 
-**Mapped:** 2026-11-28 (fast onboard)
+**Mapped:** 2026-12-01 (docs-only GSD onboard refresh; evidence = `Cargo.toml`, `scripts/verify.sh`, `kernel/Cargo.toml`)
 
 ## Languages & targets
 
 | Layer | Tech |
 |-------|------|
 | Core contracts | Rust `no_std` + `alloc` (`bilkrnl-core`) |
-| UEFI guest | Rust aarch64 UEFI app (`kernel`) |
-| Host tests / tools | Rust std (`tests/`, `tools/bil1asm`, `softcpu` crate) |
-| SoftISA 1C body | C (`softcpu/qemu/bil_isa.c`) |
-| Formal sketches | bil / OntoLogic under `specs/bil/` (host-only, not TCB) |
-| Docs site | Static HTML + diagrams-as-code under `docs/` |
+| UEFI guest | Rust aarch64 UEFI app (`kernel`, crate `bilkrnl`); opt-in `--features monitor` |
+| Host tests / tools | Rust std (`tests`, `tools/bil1asm`, `tools/bilvis`, `softcpu`) |
+| SoftISA 1C body | C (`softcpu/qemu/bil_isa.c`, built by `make -C softcpu/qemu test-isa`) |
+| Formal sketches | bil specs under `specs/bil/` (host-only, not TCB; SKIP if `bil` CLI absent) |
+| Docs | Markdown + static HTML + diagrams-as-code (`scripts/render-graphics.py`) |
 
-## Build & verify
+## Workspace (`Cargo.toml`)
 
-- Workspace Cargo; kernel via `./scripts/build-kernel.sh` / `verify.sh`
-- Opt-in forked QEMU: `scripts/build-qemu-bil-softcpu.sh`, run with `SOFTCPU=1`
-- Gate: `./scripts/verify.sh` / `--quick` / `--only <tier>`
+- members: `bilkrnl-core`, `kernel`, `tests`, `tools/bil1asm`, `tools/bilvis`, `softcpu`
+- default-members: `bilkrnl-core`, `tests`, `tools/bil1asm`, `softcpu` (kernel builds via `verify.sh`/`build-kernel.sh` for `aarch64-unknown-uefi`)
+- `panic = "abort"` in dev + release; GPL-3.0-or-later
 
-## License
+## Opt-ins (never in stock verify)
 
-GPL-3.0-or-later
+- `SOFTCPU=1` + forked QEMU (`scripts/build-qemu-bil-softcpu.sh`)
+- `MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh` (rebuilds EFI with `monitor`)

@@ -1,7 +1,7 @@
 # Next arc — chambers → monitor → primitives → RTL
 
 **Status:** Plan (research 2026-11-28). Prior arc sealed in [`CHECKPOINT.md`](../CHECKPOINT.md) (`e9dabf2`).
-**GSD:** Not onboarded yet (no `.planning/`). This doc is the seed if/when we run `/gsd-onboard`.
+**GSD:** Onboarded 2026-12-01 — `.planning/` refreshed; see [`onboarding/SUMMARY.md`](../../.planning/onboarding/SUMMARY.md). This doc remains a durable roadmap seed alongside GSD.
 
 ## Intent
 
@@ -61,11 +61,13 @@ Tracks **A** and **D** can proceed in parallel. **B** unlocks **C**. Formal GSD 
 4. Golden + `test_e2e_harness` pin + `PARITY.md` row
 5. `verify.sh` softcpu-qemu greps; docs table in SOFTISA-GUIDE
 
+**SoftCPU live (1C opt-in, not FPGA Track D):** **Done** — `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` greps ratify for all **seven** SoftISA chamber jobs (`policy` … `pack2`). Stock `./scripts/verify.sh` does not require the fork.
+
 **Verify:**
 ```bash
 ./scripts/verify.sh --only chamber
 ./scripts/verify.sh --quick
-# optional: SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu
+# opt-in (fork): SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu
 ```
 
 ---
@@ -117,8 +119,10 @@ MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh
 
 **Outcome:** Sibling repo (e.g. `bil-softcpu-rtl/`) with a SoftISA+MMIO plan that targets existing contracts; first sim vectors green optional.
 
+**Prerequisite (1C):** **SoftCPU live closed** — all seven SoftISA chamber workloads ratify under opt-in `SOFTCPU=1` (Phase 1). **Still open in sibling:** Verilator TB that matches pinned `PARITY.md` digests (today: MMIO presence smoke only).
+
 **In bilkrnl (docs only):**
-- New `docs/roadmap/1d-fpga.md` — board TBD, bus TBD, reduced `HW_CAPS.max_pages` allowed early
+- [`docs/roadmap/1d-fpga.md`](1d-fpga.md) — board TBD, bus TBD, seven chamber fixtures as sim exit bar; reduced `HW_CAPS.max_pages` allowed early; **SoftISA before** 3A M4 BilISA RTL
 - Cross-link from `1c-softcpu.md` item 6
 
 **Out-of-tree layout:**
@@ -165,12 +169,12 @@ Critical path for “interact with blast chambers”: **Phase 2**. Critical path
 
 | Question | Answer |
 |----------|--------|
-| Onboarded? | **No** — no `.planning/`; GSD core is installed globally (`~/.claude/gsd-core`) but this repo was never mapped/ingested. |
+| Onboarded? | **Yes** (2026-12-01) — `.planning/` refreshed (codebase map, PROJECT/REQUIREMENTS/ROADMAP/STATE, `onboarding/SUMMARY.md`); docs here remain source of truth. M1 not claimed done. |
 | Would it help? | **Yes** for this multi-track arc — STATE/ROADMAP/phase plans, parallel workstreams, resume without CHECKPOINT archaeology. |
 | Cost | One onboard pass (map → ingest PURPOSE/ARCHITECTURE/this doc → PROJECT/REQUIREMENTS/ROADMAP/STATE). |
 | Alternative | Stay CHECKPOINT + this roadmap (worked for SoftISA/rot4 arc). |
 
-**Recommendation:** Onboard GSD **before** Phase 2/3 execution so monitor + primitives get real phase plans; Phase 1 workloads largely shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
+**Recommendation:** GSD Phase 0 done. Prefer `/gsd-plan-phase` for residual monitor polish (MON-04) only if needed; critical path remains **3A M1**. Phase 1 workloads shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
 
 ---
 
@@ -185,9 +189,9 @@ Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilis
 ## Immediate next actions (pick)
 
 1. **3A M0 / M1** — Crucible contract hardening ([`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md)).
-2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
-3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 / 3A M4 start.
+2. ~~**Onboard GSD** — Phase 0; then plan-phase monitor + primitives.~~ **Done** (2026-12-01) — see `.planning/onboarding/SUMMARY.md`; monitor + primitives already landed.
+3. **PARITY sim vectors in sibling** — Phase 4; docs + scaffold landed ([`1d-fpga.md`](1d-fpga.md), [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl)); BilISA RTL remains 3A **M4** later.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
-5. **SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.
+5. ~~**SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.~~ **Done** (seven chamber jobs; see Phase 1 note).
 
-Default recommendation if doing one thing next: **(1) 3A M0** or **(4) monitor**, depending on ISA vs UX priority.
+Default recommendation if doing one thing next: **(1) 3A M1** or **(4) monitor**, depending on ISA vs UX priority.
