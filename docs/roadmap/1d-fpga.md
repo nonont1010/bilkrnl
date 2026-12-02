@@ -1,8 +1,9 @@
 # Milestone 1D — SoftISA FPGA / RTL (out-of-tree)
 
-**Status:** Planning. No HDL in bilkrnl. Sibling scaffold: [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) (not part of stock `verify.sh`).
+**Status:** Planning. No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
+**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — first sim skeleton (MMIO smoke only; PARITY vectors not green yet). Not part of stock `verify.sh`.
 **Depends on:** 1C SoftISA contracts — [`1c-softcpu.md`](1c-softcpu.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`docs/SOFTISA.md`](../SOFTISA.md).
-**Also:** [`next-arc.md`](next-arc.md) Phase 4.
+**Also:** [`next-arc.md`](next-arc.md) Phase 4 · **BilISA RTL later** — [`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) **M4** (in-order RV32I BilISA + retire accounting) and **M5** (FPGA board) are a separate out-of-tree arc; **this milestone (1D) ports SoftISA + MMIO first** from `bil_isa.c`, not BilISA/`bil_bilisa.c`.
 
 ## Goal
 
@@ -21,10 +22,10 @@ Provide a hardware SoftISA + MMIO body that publishes the same digests as `bil_i
 
 1. SystemVerilog SoftISA core + MMIO register file.
 2. SHA-256 path for `CODE_DIGEST` / `OUT_DIGEST` (soft core OK initially).
-3. Verilator or cocotb TB driven by PARITY fixtures (classic six + policy/rev4/rot4/sum4 as capacity allows).
+3. Verilator or cocotb TB driven by **seven sealed chamber fixtures** in [`PARITY.md`](../../softcpu/PARITY.md) (`policy_pass`, `rev4_pass`, `rot4_pass`, `sum4_pass`, `cmp4_pass`, `lenN_pass`, `pack2_pass`) — the same images `SOFTCPU=1` ratifies in-tree. Add classic **unit** vectors (`halt`, `budget_exceed`, `host_escape_e0`, `out_fill_*`, `mem_oob`, `policy_fail`) as TB capacity grows; do **not** treat “classic six unit only” as the RTL exit bar.
 4. Optional DPI co-sim against `bil_isa.c` for differential `STEP` checks.
 
-**Exit:** pinned digests match for the fixture set claimed in the sibling README.
+**Exit:** pinned digests match for the fixture set claimed in the sibling README (chamber seven + agreed unit rows).
 
 ### B — Synthesis (open tools)
 
@@ -53,28 +54,41 @@ Provide a hardware SoftISA + MMIO body that publishes the same digests as `bil_i
 | License | Align with GPL-3.0-or-later vs dual | Prefer GPL-3.0-or-later |
 | `VERSION` freeze | Still `0x0001_0000` draft | Until PARITY suite green on RTL |
 
+## Sibling repo status (verified 2026-12-01 via `gh`)
+
+Per [bil-softcpu-rtl README](https://github.com/nonont1010/bil-softcpu-rtl):
+
+| Area | State |
+|------|--------|
+| Layout | `rtl/`, `tb/`, `sim/`, `synth/`, `docs/`, `CONTRACTS.md` |
+| Smoke | `make -C sim smoke` — Verilator MMIO probe (`MAGIC`/`VERSION`/`HW_CAPS`, `STATUS==Idle`); needs Verilator on PATH |
+| Not claimed | PARITY digest match; full SoftISA step FSM |
+| Stated next | Step FSM from `bil_isa.c`, then vectors for `halt` / `host_escape_e0`, then chamber rows |
+
 ## Layout (sibling repo)
 
 ```text
 bil-softcpu-rtl/
   README.md          # points at bilkrnl DEVICE/PARITY/SOFTISA
+  CONTRACTS.md       # pin bilkrnl commit / PARITY revision
   docs/              # bus map, HW_CAPS limits, board notes
   rtl/               # SoftISA + mmio + sha256 (stubs → real SV)
   tb/                # Verilator/cocotb + fixture JSON/hex
-  sim/               # build scripts
+  sim/               # build scripts + run-smoke.sh
   synth/             # later
-  CONTRACTS.md       # pin bilkrnl commit / PARITY revision
 ```
 
 ## Acceptance (milestone)
 
-1. [ ] `1d-fpga.md` (this file) + link from 1C item 6
-2. [ ] Sibling repo scaffold exists with README + CONTRACTS
-3. [ ] Sim plan written; at least one smoke TB path documented
-4. [ ] No bilkrnl stock-verify dependency on RTL
+1. [x] `1d-fpga.md` (this file) + link from 1C item 6
+2. [x] Sibling repo scaffold exists with README + CONTRACTS
+3. [x] Sim plan written; smoke TB path documented in sibling README
+4. [ ] PARITY chamber vectors green out-of-tree (seven jobs + agreed unit rows)
+5. [x] No bilkrnl stock-verify dependency on RTL
 
 ## Explicit non-goals
 
 - Shipping bitstreams inside bilkrnl
 - Inventing ratify MMIO
 - Replacing QEMU softcpu before digests match
+- BilISA / RV32I Crucible RTL (3A M4/M5) — parallel track, not a substitute for 1D

@@ -1,6 +1,6 @@
 # Milestone 1C — Custom soft-CPU
 
-**Status:** Host MMIO **protocol** seam landed (`softcpu` crate, wraps `Vm`). **QEMU SoftISA C body + device** landed (`softcpu/qemu/bil_isa.c`, `make -C softcpu/qemu test-isa`). Forked `qemu-system-aarch64` is **optional** via `scripts/build-qemu-bil-softcpu.sh` / `SOFTCPU=1`. Guest MAGIC probe `@ 0x0c000000` selects the C device. RTL deferred. Stock path keeps the 1A interpreter.
+**Status:** Host MMIO **protocol** seam landed (`softcpu` crate, wraps `Vm`). **QEMU SoftISA C body + device** landed (`softcpu/qemu/bil_isa.c`, `make -C softcpu/qemu test-isa`). **SoftCPU live Done** — opt-in `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` greps all **seven** sealed chamber jobs (`policy` … `pack2`). Forked `qemu-system-aarch64` remains optional via `scripts/build-qemu-bil-softcpu.sh` / `SOFTCPU=1`; guest MAGIC probe `@ 0x0c000000` selects the C device. **FPGA / RTL deferred** (out of tree) — plan [`1d-fpga.md`](1d-fpga.md), sibling [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl). Stock path keeps the 1A interpreter.
 
 **Notes:** [`softcpu/README.md`](../../softcpu/README.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`softcpu/qemu-device.md`](../../softcpu/qemu-device.md), [`docs/SOFTISA.md`](../SOFTISA.md), [`softcpu/include/bil_softcpu.h`](../../softcpu/include/bil_softcpu.h) (not compiled into kernel).
 
@@ -31,7 +31,7 @@ Replace the in-kernel SoftISA interpreter body with a QEMU device model (and lat
 3. [x] Host aarch64 speculative execution remains irrelevant to enclave semantics.
 4. [x] `cargo test -p softcpu` wired into `scripts/verify.sh`; SoftISA harness `make -C softcpu/qemu test-isa`.
 5. [x] Guest MAGIC probe selects C device over `Vm` when present (`softcpu: probed` / `blast: … via softcpu`).
-6. [ ] FPGA / RTL backend (out of tree OK) — plan: [`1d-fpga.md`](1d-fpga.md); sibling [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl).
+6. [ ] FPGA / RTL backend (out of tree) — refreshed plan [`1d-fpga.md`](1d-fpga.md) (SoftISA first; 3A M4 BilISA RTL is later); sibling [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) has MMIO smoke only until PARITY vectors land.
 
 ## Layout
 
