@@ -187,12 +187,12 @@ Produced by `bil1asm::lower_stack_bc` from stack-bytecode `.bc.txt` (no `bil` bi
 
 ## `tests/` layout
 
-**Now exists (1A-only oracle):** `tests/parity/test_digest_oracle.rs`, wired in `tests/Cargo.toml` as `test_digest_oracle` and run from `scripts/verify.sh` unit tier. It runs the six classic fixtures plus `policy_pass` / `policy_fail` through `Vm::run` and `blast` (after `BIL1` encode/decode) and asserts digests against the hex in this file. It needs no 1C device and no QEMU. Run: `cargo test -p bilkrnl-tests --test test_digest_oracle`.
+**Now exists (1A-only oracle):** `tests/parity/test_digest_oracle.rs`, wired in `tests/Cargo.toml` as `test_digest_oracle` and run from `scripts/verify.sh` unit tier. It runs the six classic **unit** fixtures (`halt`, `budget_exceed`, `host_escape_e0`, `out_fill_*`, `mem_oob`) plus `policy_pass` / `policy_fail` through `Vm::run` and `blast` (after `BIL1` encode/decode) and asserts digests against the hex in this file. It needs no 1C device and no QEMU. Run: `cargo test -p bilkrnl-tests --test test_digest_oracle`.
 
 **B3.4 lowered goldens:** `tests/parity/test_lowered_goldens.rs` (`test_lowered_goldens`), also unit-tier. Lowers the `.bc.txt` sources above via `bil1asm` and pins digests to this section. Run: `cargo test -p bilkrnl-tests --test test_lowered_goldens`.
 
-**Host MMIO protocol sim (landed):** `softcpu/tests/parity_via_mmio.rs` — `parity_via_mmio_*` for the six classic fixtures. Always run via `cargo test -p softcpu` / `scripts/verify.sh` unit tier (`--only softcpu`). These prove the **MMIO register protocol** rebuilds `EnclaveResult`; execution still calls `isa::Vm` (not an independent SoftISA body).
+**Host MMIO protocol sim (landed):** `softcpu/tests/parity_via_mmio.rs` — `parity_via_mmio_*` for the same six classic **unit** fixtures. Always run via `cargo test -p softcpu` / `scripts/verify.sh` unit tier (`--only softcpu`). These prove the **MMIO register protocol** rebuilds `EnclaveResult`; execution still calls `isa::Vm` (not an independent SoftISA body). Chamber workloads (`rev4` … `pack2`) are pinned in this file and exercised via kernel e2e / ratify-gate, not via `parity_via_mmio_*`.
 
-**1C SoftISA body (landed, optional QEMU binary):** `softcpu/qemu/bil_isa.c` + SysBus device; harness `make -C softcpu/qemu test-isa`; build with `scripts/build-qemu-bil-softcpu.sh`, run with `SOFTCPU=1`. Guest MAGIC probe `@ 0x0c000000` selects the C device. Still deferred: FPGA/RTL, optional on-disk `.bil1` blobs.
+**1C SoftISA body (landed, optional QEMU binary):** `softcpu/qemu/bil_isa.c` + SysBus device; harness `make -C softcpu/qemu test-isa`; build with `scripts/build-qemu-bil-softcpu.sh`, run with `SOFTCPU=1`. Guest MAGIC probe `@ 0x0c000000` selects the C device. Opt-in e2e `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` greps **seven** sealed chamber jobs (`policy`, `rev4`, `rot4`, `sum4`, `cmp4`, `lenN`, `pack2`) for `blast: … via softcpu` and matching `chamber:<name>:` digests. Still deferred: FPGA/RTL, optional on-disk `.bil1` blobs.
 
 Existing unit tests (TC-03, TC-04, TC-05, TC-08) stay where they are; this suite adds digest oracles, it does not replace them.

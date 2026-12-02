@@ -27,6 +27,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | BilISA `pack8` golden | `bilisa_pack8` (`gfx.pack_rgba8`, `x5 = 0x40ff8000`); artifact `0171b044…`; `tests/bilisa/golden/pack8_*`; `test_pack8_golden`; monitor `blast bilisa_pack8` |
 | BilISA `dotpack` golden | `bilisa_dotpack` (`gfx.dot4` → 4× `sw` → `gfx.pack_rgba8`; `x6 = 0.5f32`, `x5 = 0x80808080`; 15 cycles); artifact `a024e9b6…`; `tests/bilisa/golden/dotpack_*`; `test_dotpack_golden`; monitor `blast bilisa_dotpack`; `Sha256Eq` deferred |
 | **3A M0 doc freezes** | ADR-0002 **Accepted** (2026-12-01); PARITY confirms V1 `ECALL`/`EBREAK` → **Halt**; strict-decode + architectural-time pointers; custom-1 AME reserve; XL doc freezes — **no** `tests/bilisa/golden` / SoftISA churn; merge tip `2994335` (pre-PR) |
+| **SoftCPU live (Track D / 1C opt-in)** | Forked QEMU e2e ratifies all **seven** SoftISA chamber jobs (`policy`, `rev4`, `rot4`, `sum4`, `cmp4`, `lenN`, `pack2`); evidence: `PASS: softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4 + lenN + pack2)` from `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` (controller pre-check; still opt-in — stock `verify.sh` unchanged) |
 
 ## Durable decisions
 
@@ -44,7 +45,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 ## Next steps
 
 1. **3A M1** — `bilisa/2` Crucible contract (`bil.weaken` / `bil.out` on custom-3, versioned tariff, `BKART2`; `ECALL`→typed fault): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md).
-2. Remaining XL stubs / SoftCPU live `SOFTCPU=1` for SoftISA jobs — orthogonal; see [`next-arc.md`](roadmap/next-arc.md) Track A/D.
+2. Remaining XL stubs / out-of-tree RTL (Track D FPGA) — orthogonal to M1; SoftCPU live closed — see [`roadmap/1c-softcpu.md`](roadmap/1c-softcpu.md).
 
 ## Resume
 

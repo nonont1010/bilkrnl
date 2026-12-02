@@ -61,11 +61,13 @@ Tracks **A** and **D** can proceed in parallel. **B** unlocks **C**. Formal GSD 
 4. Golden + `test_e2e_harness` pin + `PARITY.md` row
 5. `verify.sh` softcpu-qemu greps; docs table in SOFTISA-GUIDE
 
+**SoftCPU live (1C opt-in, not FPGA Track D):** **Done** — `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` greps ratify for all **seven** SoftISA chamber jobs (`policy` … `pack2`). Stock `./scripts/verify.sh` does not require the fork.
+
 **Verify:**
 ```bash
 ./scripts/verify.sh --only chamber
 ./scripts/verify.sh --quick
-# optional: SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu
+# opt-in (fork): SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu
 ```
 
 ---
@@ -188,6 +190,6 @@ Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilis
 2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
 3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 / 3A M4 start.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
-5. **SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.
+5. ~~**SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.~~ **Done** (seven chamber jobs; see Phase 1 note).
 
-Default recommendation if doing one thing next: **(1) 3A M0** or **(4) monitor**, depending on ISA vs UX priority.
+Default recommendation if doing one thing next: **(1) 3A M1** or **(4) monitor**, depending on ISA vs UX priority.
