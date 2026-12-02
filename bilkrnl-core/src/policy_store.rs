@@ -1,5 +1,7 @@
 //! Compile-time named registry of [`RatifySpec`] fixtures (PRI-01).
 //!
+//! Names: SoftISA (`policy`, ...), BilISA V1 (`bilisa_*`), `bilisa/2` ports (`bilisa2_*`).
+//!
 //! # Policy digest
 //!
 //! `policy_digest(name)` is SHA-256 over a stable binary encoding of the named
@@ -13,6 +15,7 @@
 //! Digests bind the registry identity used at ratify time; they do **not**
 //! replace `chamber_ratify` — callers still dispose then ratify with the spec.
 
+use crate::bilisa::workloads::v2_workload;
 use crate::bilisa::{demo_addi42_spec, demo_dotpack_spec, demo_pack8_spec};
 use crate::chamber::{
     demo_cmp4_pass_spec, demo_lenn_pass_spec, demo_pack2_pass_spec, demo_policy_pass_spec,
@@ -42,6 +45,13 @@ const NAMES: &[&str] = &[
     "bilisa_addi42",
     "bilisa_pack8",
     "bilisa_dotpack",
+    "bilisa2_policy",
+    "bilisa2_rev4",
+    "bilisa2_rot4",
+    "bilisa2_sum4",
+    "bilisa2_cmp4",
+    "bilisa2_lenN",
+    "bilisa2_pack2",
 ];
 
 fn spec_for(name: &str) -> Option<RatifySpec> {
@@ -56,6 +66,8 @@ fn spec_for(name: &str) -> Option<RatifySpec> {
         "bilisa_addi42" => Some(demo_addi42_spec()),
         "bilisa_pack8" => Some(demo_pack8_spec()),
         "bilisa_dotpack" => Some(demo_dotpack_spec()),
+        // `bilisa/2` ports: SoftISA-identical ExactBytes, own cycle ceiling.
+        n if n.starts_with("bilisa2_") => v2_workload(n).map(|w| w.spec_pass()),
         _ => None,
     }
 }
@@ -114,6 +126,13 @@ mod tests {
             "bilisa_addi42",
             "bilisa_pack8",
             "bilisa_dotpack",
+            "bilisa2_policy",
+            "bilisa2_rev4",
+            "bilisa2_rot4",
+            "bilisa2_sum4",
+            "bilisa2_cmp4",
+            "bilisa2_lenN",
+            "bilisa2_pack2",
         ] {
             let e = PolicyStore::lookup(name).expect(name);
             assert_eq!(e.name, name);
@@ -147,7 +166,14 @@ mod tests {
                 "pack2",
                 "bilisa_addi42",
                 "bilisa_pack8",
-                "bilisa_dotpack"
+                "bilisa_dotpack",
+                "bilisa2_policy",
+                "bilisa2_rev4",
+                "bilisa2_rot4",
+                "bilisa2_sum4",
+                "bilisa2_cmp4",
+                "bilisa2_lenN",
+                "bilisa2_pack2",
             ]
         );
     }

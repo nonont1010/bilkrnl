@@ -16,6 +16,7 @@ pub mod digest;
 mod xl_ctrl;
 mod xl_gfx;
 mod xl_sys;
+pub mod workloads;
 
 use alloc::vec::Vec;
 
