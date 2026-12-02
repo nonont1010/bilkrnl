@@ -167,7 +167,7 @@ Critical path for “interact with blast chambers”: **Phase 2**. Critical path
 
 | Question | Answer |
 |----------|--------|
-| Onboarded? | **No** — no `.planning/`; GSD core is installed globally (`~/.claude/gsd-core`) but this repo was never mapped/ingested. |
+| Onboarded? | **Yes** (2026-12-01) — `.planning/` refreshed (codebase map, PROJECT/REQUIREMENTS/ROADMAP/STATE, `onboarding/SUMMARY.md`); docs here remain source of truth. M1 not claimed done. |
 | Would it help? | **Yes** for this multi-track arc — STATE/ROADMAP/phase plans, parallel workstreams, resume without CHECKPOINT archaeology. |
 | Cost | One onboard pass (map → ingest PURPOSE/ARCHITECTURE/this doc → PROJECT/REQUIREMENTS/ROADMAP/STATE). |
 | Alternative | Stay CHECKPOINT + this roadmap (worked for SoftISA/rot4 arc). |
@@ -187,7 +187,7 @@ Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilis
 ## Immediate next actions (pick)
 
 1. **3A M0 / M1** — Crucible contract hardening ([`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md)).
-2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
+2. ~~**Onboard GSD** — Phase 0; then plan-phase monitor + primitives.~~ **Done** (2026-12-01) — see `.planning/onboarding/SUMMARY.md`; monitor + primitives already landed.
 3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 / 3A M4 start.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
 5. ~~**SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.~~ **Done** (seven chamber jobs; see Phase 1 note).
