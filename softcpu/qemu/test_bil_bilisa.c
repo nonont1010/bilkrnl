@@ -191,6 +191,106 @@ static void test_bkart2_layout(void)
     }
 }
 
+/* ---- M3: XL_SYS int8 tile (tariff_id = 2), C-only checks ---------------------------------- */
+
+#define XL_OP(f7, rs1) ((((uint32_t)(f7)) << 25) | ((uint32_t)(rs1) << 15) | 0x5bu)
+#define LUI(rd, imm20) ((((uint32_t)(imm20)) << 12) | ((rd) << 7) | 0x37u)
+#define SB(rs2, rs1, imm)                                                      \
+    (((((uint32_t)(imm) >> 5) & 0x7fu) << 25) | ((rs2) << 20) | ((rs1) << 15) | (0u << 12) | \
+     (((uint32_t)(imm)&0x1fu) << 7) | 0x23u)
+
+/* 1x1x1 tile: cfg@0x80, row desc@0x90, col desc@0xa0, C desc@0xb0, A@0xc0, B@0xc1, C@0xc4. */
+static void xl_tile_image(uint8_t *mem, int8_t a, int8_t b)
+{
+    uint32_t cfg[4] = { 1u | (1u << 16), 1u | (32u << 16), 1u, 0u };
+    uint32_t row[4] = { 0xc0u, 1u, 0u, 1u };
+    uint32_t col[4] = { 0xc1u, 1u, 0u, 1u };
+    uint32_t cd[4] = { 0xc4u, 1u, 0u, 4u };
+    put_words(mem + 0x80, cfg, 4);
+    put_words(mem + 0x90, row, 4);
+    put_words(mem + 0xa0, col, 4);
+    put_words(mem + 0xb0, cd, 4);
+    mem[0xc0] = (uint8_t)a;
+    mem[0xc1] = (uint8_t)b;
+}
+
+static int xl_run(const uint32_t *w, unsigned n, int8_t a, int8_t b, uint8_t tariff, BilBudget bud,
+                  BilIsaVm *vm, BilIsaResult *res)
+{
+    uint8_t code[0x100];
+    int rc;
+    memset(code, 0, sizeof(code));
+    put_words(code, w, n);
+    xl_tile_image(code, a, b);
+    rc = bil_bilisa_init_tariff(vm, code, sizeof(code), 0, bud, BIL_CAP_IO_OUT_BOUNDED, tariff);
+    if (rc != 0) {
+        return rc;
+    }
+    bil_bilisa_run(vm, res);
+    return 0;
+}
+
+static void test_xl_tile_c_only(void)
+{
+    BilIsaVm vm;
+    BilIsaResult res;
+    BilBudget b = { 64, 8, 1 };
+    const uint32_t prog[] = {
+        ADDI(1, 0, 0x80), XL_OP(0x41, 1), ADDI(2, 0, 0x90), XL_OP(0x42, 2), ADDI(2, 0, 0xa0),
+        XL_OP(0x43, 2), XL_OP(0x44, 0), ADDI(2, 0, 0xb0), XL_OP(0x46, 2), EBREAK
+    };
+    const uint32_t drain[] = { XL_OP(0x45, 0), EBREAK };
+    int32_t c;
+    uint8_t d1[32], d2[32];
+
+    /* (-128) * (-128) = 16384. */
+    CHECK(xl_run(prog, 10, -128, -128, BILISA_TARIFF_XL_PULSE, b, &vm, &res) == 0, "init");
+    CHECK(res.exit_kind == BIL_EXIT_HALT, "xl exit %u fault %u", res.exit_kind, res.fault_kind);
+    c = (int32_t)((uint32_t)vm.mem[0xc4] | ((uint32_t)vm.mem[0xc5] << 8) |
+                  ((uint32_t)vm.mem[0xc6] << 16) | ((uint32_t)vm.mem[0xc7] << 24));
+    CHECK(c == 16384, "C[0][0] = %d", c);
+    /* 10 retires + ceil(1/4) per ingest (x2) + ceil(1/16) pulse + ceil(1/4) store = 14. */
+    CHECK(res.cycles == 14, "cycles %llu", (unsigned long long)res.cycles);
+    CHECK(res.tariff_id == BILISA_TARIFF_XL_PULSE, "tariff_id");
+    CHECK(!bil_bilisa_residue_clear(&vm), "tile state is residue before dispose");
+    bil_bilisa_artifact_digest(&res, d1);
+    bil_bilisa_zeroize(&vm);
+    CHECK(bil_bilisa_residue_clear(&vm), "tile residue clear after dispose");
+    CHECK(vm.t_cfg == 0 && vm.t_kctr == 0 && vm.t_acc != NULL && vm.t_acc[0] == 0,
+          "tile rows zeroed in place");
+    /* Same result bound to tariff 1 is a different artifact (tariff_id is in BKART2). */
+    res.tariff_id = BILISA_TARIFF_FLAT1;
+    bil_bilisa_artifact_digest(&res, d2);
+    CHECK(memcmp(d1, d2, 32) != 0, "tariff_id changes the BKART2 digest");
+    bil_bilisa_result_free(&res);
+    bil_bilisa_free(&vm);
+
+    /* Surcharge overrun: 13 cycles retires the whole tile but the store surcharge overruns. */
+    CHECK(xl_run(prog, 10, 1, 1, BILISA_TARIFF_XL_PULSE, (BilBudget){ 13, 8, 1 }, &vm, &res) == 0,
+          "init");
+    CHECK(res.exit_kind == BIL_EXIT_BUDGET_EXCEEDED && res.cycles == 14,
+          "budget exit %u cycles %llu", res.exit_kind, (unsigned long long)res.cycles);
+    bil_bilisa_result_free(&res);
+    bil_bilisa_free(&vm);
+
+    /* drain_acc and the whole custom-2 space under tariff 1 are IllegalInsn(word). */
+    CHECK(xl_run(drain, 2, 0, 0, BILISA_TARIFF_XL_PULSE, b, &vm, &res) == 0, "init");
+    CHECK(res.exit_kind == BIL_EXIT_FAULT && res.fault_kind == BILISA_FAULT_ILLEGAL_INSN &&
+              res.fault_payload == drain[0],
+          "drain_acc illegal under tariff 2");
+    bil_bilisa_result_free(&res);
+    bil_bilisa_free(&vm);
+    CHECK(xl_run(prog, 10, 0, 0, BILISA_TARIFF_FLAT1, b, &vm, &res) == 0, "init");
+    CHECK(res.exit_kind == BIL_EXIT_FAULT && res.fault_kind == BILISA_FAULT_ILLEGAL_INSN,
+          "custom-2 illegal under tariff 1 (not ported)");
+    bil_bilisa_result_free(&res);
+    bil_bilisa_free(&vm);
+
+    CHECK(bil_bilisa_init_tariff(&vm, (const uint8_t *)"\0\0\0\0", 4, 0, b, BIL_CAP_COMPUTE, 3) ==
+              -1,
+          "unknown tariff rejected");
+}
+
 /* ---- Part 2: lockstep vs the Rust oracle ---------------------------------------------- */
 
 static int hexval(int c)
@@ -270,7 +370,7 @@ static int read_golden(const char *dir, const char *name, const char *field, cha
  * strings may be NULL (skipped). Also asserts TC-14: dispose clears every manifest row.
  */
 static void lockstep_case(const char *name, const uint8_t *code, uint32_t code_len, uint8_t caps,
-                          BilBudget budget, unsigned want_exit, unsigned want_fault,
+                          uint8_t tariff, BilBudget budget, unsigned want_exit, unsigned want_fault,
                           uint64_t want_cycles, const char *want_code, const char *want_out,
                           const char *want_artifact, const char *want_state)
 {
@@ -278,7 +378,7 @@ static void lockstep_case(const char *name, const uint8_t *code, uint32_t code_l
     BilIsaResult res;
     uint8_t art[32];
     char got[65];
-    int rc = bil_bilisa_init(&vm, code, code_len, 0, budget, caps);
+    int rc = bil_bilisa_init_tariff(&vm, code, code_len, 0, budget, caps, tariff);
 
     if (rc != 0) {
         CHECK(0, "%s: init rc=%d", name, rc);
@@ -318,12 +418,13 @@ static void lockstep_case(const char *name, const uint8_t *code, uint32_t code_l
 }
 
 /* Named cases: tests/bilisa/fixtures/manifest.txt + <name>.bin + golden/<name>.*_digest. */
-static void lockstep_named(const char *dir, int *pass_workloads, int *total)
+static void lockstep_named(const char *dir, const char *manifest, uint8_t tariff,
+                           int *pass_workloads, int *total)
 {
     char path[512], line[256], name[128];
     FILE *f;
 
-    snprintf(path, sizeof(path), "%s/fixtures/manifest.txt", dir);
+    snprintf(path, sizeof(path), "%s/fixtures/%s", dir, manifest);
     f = fopen(path, "r");
     if (f == NULL) {
         CHECK(0, "cannot open %s", path);
@@ -359,8 +460,8 @@ static void lockstep_named(const char *dir, int *pass_workloads, int *total)
         b.max_out_bytes = max_out;
         b.max_mem_pages = (uint16_t)pages;
         printf("lockstep %s\n", name);
-        lockstep_case(name, code, (uint32_t)code_len, (uint8_t)caps, b, exit_tag, fault, cycles,
-                      g_code, g_out, g_art, state);
+        lockstep_case(name, code, (uint32_t)code_len, (uint8_t)caps, tariff, b, exit_tag, fault,
+                      cycles, g_code, g_out, g_art, state);
         free(code);
         (*total)++;
         nlen = strlen(name);
@@ -372,14 +473,14 @@ static void lockstep_named(const char *dir, int *pass_workloads, int *total)
 }
 
 /* Random corpus: caps max_cycles max_out pages exit fault cycles artifact state code_hex */
-static void lockstep_corpus(const char *dir, int *total)
+static void lockstep_corpus(const char *dir, const char *file, uint8_t tariff, int *total)
 {
     char path[512];
     static char line[8192];
     FILE *f;
     int idx = 0;
 
-    snprintf(path, sizeof(path), "%s/fixtures/corpus.txt", dir);
+    snprintf(path, sizeof(path), "%s/fixtures/%s", dir, file);
     f = fopen(path, "r");
     if (f == NULL) {
         CHECK(0, "cannot open %s", path);
@@ -413,8 +514,8 @@ static void lockstep_corpus(const char *dir, int *total)
         b.max_cycles = max_cycles;
         b.max_out_bytes = max_out;
         b.max_mem_pages = (uint16_t)pages;
-        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, b, exit_tag, fault, cycles, NULL,
-                      NULL, art, state);
+        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, tariff, b, exit_tag, fault, cycles,
+                      NULL, NULL, art, state);
         idx++;
         (*total)++;
     }
@@ -425,13 +526,27 @@ static void run_lockstep(const char *dir)
 {
     int pass_workloads = 0, named = 0, corpus = 0;
 
-    lockstep_named(dir, &pass_workloads, &named);
-    lockstep_corpus(dir, &corpus);
+    lockstep_named(dir, "manifest.txt", BILISA_TARIFF_FLAT1, &pass_workloads, &named);
+    lockstep_corpus(dir, "corpus.txt", BILISA_TARIFF_FLAT1, &corpus);
     printf("lockstep: %d named cases (%d pass workloads), %d corpus cases\n", named,
            pass_workloads, corpus);
     CHECK(pass_workloads >= 7, "need the seven bilisa2_* pass workloads, got %d", pass_workloads);
     CHECK(named >= 20, "need all 20 v2_* golden cases, got %d", named);
     CHECK(corpus >= 200, "corpus too small: %d", corpus);
+}
+
+/* M3: tariff_id = 2 (XL pulse) tensor jobs + edge/mutation corpus. */
+static void run_lockstep_xl(const char *dir)
+{
+    int pass_workloads = 0, named = 0, corpus = 0;
+
+    lockstep_named(dir, "manifest_xl.txt", BILISA_TARIFF_XL_PULSE, &pass_workloads, &named);
+    lockstep_corpus(dir, "corpus_xl.txt", BILISA_TARIFF_XL_PULSE, &corpus);
+    printf("lockstep xl (tariff 2): %d named cases (%d pass tensor jobs), %d corpus cases\n",
+           named, pass_workloads, corpus);
+    CHECK(pass_workloads >= 2, "need both tensor pass jobs, got %d", pass_workloads);
+    CHECK(named >= 4, "need all 4 v2t2_* golden cases, got %d", named);
+    CHECK(corpus >= 300, "xl corpus too small: %d", corpus);
 }
 
 int main(int argc, char **argv)
@@ -444,7 +559,9 @@ int main(int argc, char **argv)
     test_illegal_reports_word();
     test_zeroize_manifest();
     test_bkart2_layout();
+    test_xl_tile_c_only();
     run_lockstep(dir);
+    run_lockstep_xl(dir);
 
     if (g_fail) {
         fprintf(stderr, "\n%d of %d bilisa/2 C check(s) failed\n", g_fail, g_checks);
