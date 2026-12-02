@@ -1,9 +1,9 @@
 ---
 gsd_state_version: '1.0'
-status: milestone_complete
+status: ready_to_plan
 progress:
-  total_phases: 5
-  completed_phases: 5
+  total_phases: 6
+  completed_phases: 6
   total_plans: 0
   completed_plans: 0
   percent: 100
@@ -15,27 +15,25 @@ progress:
 
 See: `.planning/PROJECT.md`
 
-**Core value:** Dispose then ratify — consumable chamber digests.  
-**Current focus:** BilISA / Crucible 2A complete + follow-ons (opcode freeze, PolicyStore dual-path); SoftISA still default sealed path
+**Core value:** Dispose then ratify — consumable chamber digests.
+**Current focus:** 3A **M1** (`bilisa/2` Crucible contract) is next and is being built in `.worktrees/bilisa-m1`. Arc 1 (Phases 0–5) is complete; M1 is **not** done on `main`.
 
 ## Current Position
 
-Phase: 2A BilISA/Crucible — 5/5 complete (+ follow-ons)  
-Status: `addi42` golden pinned; custom-0..3 frozen; `bilisa_addi42` in PolicyStore/`job_list`  
-Last activity: 2026-11-28 — follow-ons via parallel subagents after push `7094141`
-
-Progress: [██████████] 100% (2A)
+Milestone: 3A — M0 done, **M1 next**, M2+ later
+Phase (arc 1): 0–5 all done (SoftCPU live Done; monitor + L1 primitives landed)
+Last activity: 2026-12-01 — GSD onboard refresh (docs-only; base `a4ca9aa`)
 
 ## Session Continuity
 
-Last session: 2026-11-28  
-Stopped at: opcode freeze + dual-path registry done (uncommitted)  
+Last session: 2026-12-01
+Stopped at: onboarding artifacts written on `sdd/gsd-onboard` (not pushed)
 Resume file: `docs/CHECKPOINT.md`
 
 ## Notes
 
-- SoftISA + BilISA: `./scripts/verify.sh --quick`
-- BilISA golden: `cargo test -p bilkrnl-tests --test test_addi42_golden`
-- Artifact: `434ecc7811148e9137fc1fdacb12f79812cdebb061491502b77ca45ac4a94a21`
-- PARITY sibling: `docs/isa/PARITY.md` (SoftISA remains `softcpu/PARITY.md`)
-- Opcode map: `docs/isa/bilisa-rv32i.md` §6
+- Gate: `./scripts/verify.sh --quick`
+- SoftCPU live (opt-in): `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu`
+- BilISA goldens: `tests/bilisa/golden/{addi42,pack8,dotpack}_*`
+- Frozen for M1: SoftISA goldens, Cap discriminants, V1 BilISA goldens, custom-1 illegal
+- Codebase map: `.planning/codebase/`

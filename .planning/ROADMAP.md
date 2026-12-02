@@ -1,73 +1,47 @@
-# Roadmap: bilkrnl next arc
+# Roadmap: bilkrnl
+
+**Source of truth for detail:** `docs/roadmap/next-arc.md` (arc 1) and `docs/roadmap/3a-bilisa-crucible-evolution.md` (BilISA arc). This file is the GSD index.
 
 ## Overview
 
-Grow from boot-demo sealed jobs into an interactive chamber monitor, L1 OS primitives around blast chambers, and an out-of-tree SoftISA RTL/FPGA track — without breaking stock verify or digest contracts. Detail: `docs/roadmap/next-arc.md`.
+Arc 1 grew the boot demo into sealed jobs + opt-in monitor + L1 primitives + an out-of-tree RTL plan. Arc 2 (3A) hardens the BilISA Crucible contract before widening ISA/hardware. Critical path now: **3A M1**.
 
-## Phases
+## Phases — arc 1 (chambers → monitor → primitives → RTL)
 
-- [x] **Phase 1: More chamber workloads** — ship `sum4` (+ goldens/markers)
-- [x] **Phase 2: Minimal OS monitor** — `MONITOR=1` serial REPL (`help`/`blast`/`quit`)
-- [x] **Phase 3: Chamber OS primitives L1** — PolicyStore, AttestationLog, JobHandle
-- [x] **Phase 4: RTL/FPGA plan + sibling stub** — `1d-fpga.md` + `bil-softcpu-rtl` (+ sim skeleton)
-- [x] **Phase 5: Converge demo** (optional) — monitor + sum4 + attestation log narrative
+- [x] **Phase 0: Planning spine** — GSD onboarded (this directory; refreshed 2026-12-01)
+- [x] **Phase 1: More chamber workloads** — seven SoftISA jobs; SoftCPU live Done (`SOFTCPU=1`, opt-in)
+- [x] **Phase 2: Minimal OS monitor** — `MONITOR=1` REPL (`help|blast|jobs|log|quit`)
+- [x] **Phase 3: Chamber OS primitives L1** — `PolicyStore`, `AttestationLog`, `JobHandle`
+- [x] **Phase 4: RTL/FPGA plan + sibling stub** — `1d-fpga.md`, `bil-softcpu-rtl` (out-of-tree)
+- [x] **Phase 5: Converge demo** — `docs/roadmap/phase5-demo.md`
 
-## Phase Details
+## Milestones — arc 2 (3A BilISA / Crucible)
 
-### Phase 1: More chamber workloads
-**Goal**: Sealed ALU/RAM workload beyond permute-only jobs  
-**Depends on**: Nothing  
-**Requirements**: WL-04  
-**Success Criteria**:
-  1. `chamber:sum4: RATIFIED` with pinned golden under host e2e
-  2. `./scripts/verify.sh --quick` green
-**Plans**: Done this session (`sum4`)
+Prior: 2A Phases 0–5 + opcode freeze + dual-path registry — all done (`addi42`, `pack8`, `dotpack` goldens).
 
-### Phase 2: Minimal OS monitor
-**Goal**: Interactive serial control of blast chambers  
-**Depends on**: Phase 1 (nice-to-have; not hard)  
-**Requirements**: MON-01, MON-02, MON-03  
-**Success Criteria**:
-  1. With `MONITOR=1`, guest stays in loop until `quit`
-  2. `blast` ratifies policy fixture and prints decision
-  3. Stock verify still auto-halts without monitor
+- [x] **M0** — Doc hygiene & freezes (docs-only; ADR-0002 Accepted)
+- [ ] **M1** — `bilisa/2` Crucible contract **← NEXT** (running in `.worktrees/bilisa-m1`; plan `docs/superpowers/plans/2026-12-01-bilisa-m1-crucible-contract.md`)
+- [ ] **M2** — Lifecycle + second body (`EnclaveSlot` for BilISA, C `bil_bilisa.c`, differential)
+- [ ] **M3** — Large math v2 (custom XL descriptors, tile tariff, `Sha256Eq`)
+- [ ] **M4** — RTL simulation (out of tree)
+- [ ] **M5** — FPGA (opt-in)
+- [ ] **M6** — 2027 gate review (ADRs: rvv / rv64 / AME)
+- [ ] **M7** — ASIC-class
 
-### Phase 3: Chamber OS primitives L1
-**Goal**: Named specs + attestation log wrapping chamber  
-**Depends on**: Phase 2  
-**Requirements**: PRI-01, PRI-02, PRI-03  
-**Success Criteria**:
-  1. Monitor (or host tests) can list jobs / append log entries
-  2. Dispose→ratify path unchanged
+## M1 phase detail
 
-### Phase 4: RTL/FPGA plan + sibling stub
-**Goal**: Document FPGA path; scaffold out-of-tree RTL repo  
-**Depends on**: Nothing (parallel with 2–3)  
-**Requirements**: RTL-01, RTL-02, RTL-03  
-**Success Criteria**:
-  1. `docs/roadmap/1d-fpga.md` exists and links from 1C
-  2. Sibling stub references DEVICE.md / PARITY.md
-  3. Stock bilkrnl verify does not require RTL
+**Goal:** BilISA can `bil.weaken` and write `out`; `ECALL` is a typed fault; digests use `BKART2` under `PATH_TAG=bilisa/2`.
+**Requirements:** M1-01..M1-06
+**Success criteria:**
+1. Seven SoftISA workloads ratify on BilISA with the same `ExactBytes` (+ fail twins)
+2. Budget / host-escape / illegal-funct fixtures pass
+3. `./scripts/verify.sh --quick` green; SoftISA + V1 BilISA goldens unchanged
+**Do not start via GSD here** — implementation owner is the `sdd/bilisa-m1` worktree.
 
-### Phase 5: Converge demo (optional)
-**Goal**: One narrative demo tying monitor + workloads + log  
-**Depends on**: Phases 2–3  
-**Requirements**: —  
-**Success Criteria**: Documented manual or scripted serial expect
+## Unscheduled candidate
+
+**Monitor polish** (MON-04): deferred Phase-2 items. Run `/gsd-plan-phase` to scope; does not block M1.
 
 ## Parallelization
 
-Phases **1** and **4** independent. **2 → 3** critical path for interactive OS-around-chambers.
-
-## Next milestone: 2A BilISA / Crucible
-
-Detail: [`docs/roadmap/2a-bilisa-crucible.md`](../docs/roadmap/2a-bilisa-crucible.md).
-
-- [x] Phase 0 — ADR-0001 Accepted + Crucible glossary
-- [x] Phase 1 — BilISA RV32I subset doc
-- [x] Phase 2 — XL_GFX sketch
-- [x] Phase 3 — XL_SYS sketch
-- [x] Phase 4 — Host interpreter stub + bilvis mode (`BilVm`, `bilisa_addi42`)
-- [x] Phase 5 — First sealed BilISA crucible fixture + golden (`addi42`, PATH_TAG=bilisa)
-- [x] Follow-on — Freeze custom-0..3 opcode table (`bilisa-rv32i.md` §6)
-- [x] Follow-on — Dual-path PolicyStore / `job_list` for `bilisa_addi42`
+M1 (ISA contract) ‖ monitor polish ‖ out-of-tree RTL (Track D). M2 depends on M1.

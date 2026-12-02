@@ -1,7 +1,7 @@
 # Next arc — chambers → monitor → primitives → RTL
 
 **Status:** Plan (research 2026-11-28). Prior arc sealed in [`CHECKPOINT.md`](../CHECKPOINT.md) (`e9dabf2`).
-**GSD:** Not onboarded yet (no `.planning/`). This doc is the seed if/when we run `/gsd-onboard`.
+**GSD:** Onboarded 2026-12-01 — `.planning/` refreshed; see [`onboarding/SUMMARY.md`](../../.planning/onboarding/SUMMARY.md). This doc remains a durable roadmap seed alongside GSD.
 
 ## Intent
 
@@ -169,12 +169,12 @@ Critical path for “interact with blast chambers”: **Phase 2**. Critical path
 
 | Question | Answer |
 |----------|--------|
-| Onboarded? | **No** — no `.planning/`; GSD core is installed globally (`~/.claude/gsd-core`) but this repo was never mapped/ingested. |
+| Onboarded? | **Yes** (2026-12-01) — `.planning/` refreshed (codebase map, PROJECT/REQUIREMENTS/ROADMAP/STATE, `onboarding/SUMMARY.md`); docs here remain source of truth. M1 not claimed done. |
 | Would it help? | **Yes** for this multi-track arc — STATE/ROADMAP/phase plans, parallel workstreams, resume without CHECKPOINT archaeology. |
 | Cost | One onboard pass (map → ingest PURPOSE/ARCHITECTURE/this doc → PROJECT/REQUIREMENTS/ROADMAP/STATE). |
 | Alternative | Stay CHECKPOINT + this roadmap (worked for SoftISA/rot4 arc). |
 
-**Recommendation:** Onboard GSD **before** Phase 2/3 execution so monitor + primitives get real phase plans; Phase 1 workloads largely shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
+**Recommendation:** GSD Phase 0 done. Prefer `/gsd-plan-phase` for residual monitor polish (MON-04) only if needed; critical path remains **3A M1**. Phase 1 workloads shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
 
 ---
 
@@ -189,7 +189,7 @@ Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilis
 ## Immediate next actions (pick)
 
 1. **3A M0 / M1** — Crucible contract hardening ([`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md)).
-2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
+2. ~~**Onboard GSD** — Phase 0; then plan-phase monitor + primitives.~~ **Done** (2026-12-01) — see `.planning/onboarding/SUMMARY.md`; monitor + primitives already landed.
 3. **PARITY sim vectors in sibling** — Phase 4; docs + scaffold landed ([`1d-fpga.md`](1d-fpga.md), [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl)); BilISA RTL remains 3A **M4** later.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
 5. ~~**SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.~~ **Done** (seven chamber jobs; see Phase 1 note).
