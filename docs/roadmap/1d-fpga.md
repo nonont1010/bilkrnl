@@ -63,7 +63,8 @@ Per [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) PR [#1](htt
 | Layout | `rtl/`, `tb/`, `sim/`, `synth/`, `docs/`, `CONTRACTS.md` |
 | Smoke | `make -C sim smoke` — Verilator MMIO probe (`MAGIC`/`VERSION`/`HW_CAPS`, `STATUS==Idle`) |
 | PARITY | `make -C sim parity` — chamber seven + unit rows; digests vs `PARITY.md`; ZERO_VERIFIED after dispose |
-| Open | Bus wait-state contract; synth-ready memories; DPI co-sim; `VERSION` freeze; fail twins |
+| Synth | `make -C synth` — sv2v → Yosys `synth_ice40` → nextpnr HX8K (`MAX_PAGES=2`); ECP5 size via `ecp5-stat`; see `docs/synth-status.md` |
+| Open | Bus wait-state / pin constraints; board bring-up; DPI co-sim; `VERSION` freeze; fail twins |
 
 ## Layout (sibling repo)
 
@@ -85,6 +86,7 @@ bil-softcpu-rtl/
 3. [x] Sim plan written; smoke TB path documented in sibling README
 4. [x] PARITY chamber vectors green out-of-tree (seven jobs + agreed unit rows) — sibling PR #1 (2026-12-01)
 5. [x] No bilkrnl stock-verify dependency on RTL
+6. [x] Open-tools synth clean + same sim vectors still green — sibling PR #2 (2026-12-02); board bring-up still open
 
 ## Explicit non-goals
 
