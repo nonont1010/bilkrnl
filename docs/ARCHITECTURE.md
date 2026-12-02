@@ -53,7 +53,7 @@ Full opcode map, header, and digest framing: [`SOFTISA.md`](SOFTISA.md). Program
 
 ### Enclave lifecycle
 
-`EnclaveSlot`: single-flight. Phases `Loaded` → `Ran` → `Disposed`. Second `load` while busy → `LoadError::Busy`. `dispose` is idempotent; `run` after dispose → `RunError::Disposed`. `blast()` = load→run→dispose. State diagram: [`diagrams/enclave_lifecycle.mmd`](diagrams/enclave_lifecycle.mmd).
+`EnclaveSlot`: single-flight. Phases `Loaded` → `Ran` → `Disposed`. Second `load` while busy → `LoadError::Busy`. `dispose` is idempotent; `run` after dispose → `RunError::Disposed`. `blast()` = load→run→dispose. State diagram: [`diagrams/enclave_lifecycle.mmd`](diagrams/enclave_lifecycle.mmd). BilISA has the same lifecycle as a separate type, `bilisa::slot::BilIsaEnclaveSlot` (adds a `BilResidue` post-dispose probe; manifest in [`isa/bilisa-rv32i.md`](isa/bilisa-rv32i.md) §8.2); SoftISA's `EnclaveSlot` is unchanged.
 
 ### Blast chamber (2C)
 
