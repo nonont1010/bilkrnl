@@ -1,7 +1,9 @@
 //! Serial CLI surface — demo banner + opt-in interactive monitor.
 
 use bilkrnl_core::bilisa::digest::{bilisa_artifact_digest, bilisa_ratify};
+use bilkrnl_core::bilisa::slot::{bil_blast, BilIsaEnclaveSlot};
 use bilkrnl_core::bilisa::workloads::{v2_budget, v2_workload};
+use bilkrnl_core::bilisa::BilPath;
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
@@ -14,7 +16,7 @@ use bilkrnl_core::isa::{
     fixture_sum4_pass_program,
 };
 use bilkrnl_core::{
-    fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilVm, PolicyEntry,
+    fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, PolicyEntry,
     PolicyStore,
 };
 
@@ -86,17 +88,17 @@ fn do_bilisa(
     mut log: Option<&mut bilkrnl_core::AttestationLog>,
     v2: bool,
 ) {
-    let vm = if v2 {
-        BilVm::new_v2(&code, entry, v2_budget(), Cap::IoOutBounded)
+    // Typed dispose lifecycle (load → run → dispose); ratify only after dispose.
+    let (path, budget, caps) = if v2 {
+        (BilPath::V2, v2_budget(), Cap::IoOutBounded)
     } else {
-        BilVm::new(&code, entry, ResourceBudget::new(64, 8, 1), Cap::Compute)
+        (BilPath::V1, ResourceBudget::new(64, 8, 1), Cap::Compute)
     };
-    let Ok(mut vm) = vm else {
+    let mut slot = BilIsaEnclaveSlot::new();
+    let Ok(result) = bil_blast(&mut slot, path, &code, entry, budget, caps) else {
         serial::write_str("cli: ERROR\r\n");
         return;
     };
-    let result = vm.run();
-    vm.zeroize();
 
     let decision = if v2 {
         bilisa_ratify(&result, &policy.spec)

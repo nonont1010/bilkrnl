@@ -56,6 +56,10 @@ name = "test_zeroization"
 path = "integration/test_zeroization.rs"
 
 [[test]]
+name = "test_bilisa_dispose"
+path = "integration/test_bilisa_dispose.rs"
+
+[[test]]
 name = "test_e2e_harness"
 path = "system/test_e2e_harness.rs"
 
@@ -82,3 +86,7 @@ path = "bilisa/test_dotpack_golden.rs"
 [[test]]
 name = "test_bilisa2_workloads"
 path = "bilisa/test_bilisa2_workloads.rs"
+
+[[test]]
+name = "test_bilisa_c_fixtures"
+path = "bilisa/test_bilisa_c_fixtures.rs"
