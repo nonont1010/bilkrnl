@@ -25,6 +25,11 @@ pub enum FaultKind {
     HostEscapeAttempt(u8),
     MissingCap,
     OutOverflow,
+    /// BilISA `bilisa/2` only: `ECALL` retired (SoftISA never produces this).
+    EnvCall,
+    /// BilISA `bilisa/2` only: undefined encoding; payload is the full 32-bit word
+    /// (SoftISA keeps `IllegalOpcode(u8)`).
+    IllegalInsn(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
