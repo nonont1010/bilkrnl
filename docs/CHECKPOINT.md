@@ -49,9 +49,14 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
+<<<<<<< HEAD
 1. **3A M3** — large math v2 (XL descriptors/XL_SYS ingest, tensor goldens on **both** bodies; needs XL ops ported to `bil_bilisa.c`): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Open from M1/M2: NaN canonicalisation in the Rust XL oracle, BilISA image magic, non-flat XL tariff (new `tariff_id`).
    - **Deferred from M2:** Spike/QEMU differential on the RV32I subset (no `spike`/`riscv*-gcc` in the M2 environment; stub [`scripts/bilisa-spike-diff.sh`](../scripts/bilisa-spike-diff.sh) + acceptance criteria in [`isa/PARITY.md`](isa/PARITY.md)), retire-trace hook (doc only, `bilisa-rv32i.md` §8.2), multi-page-budget C coverage.
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — orthogonal; PARITY sim vectors in sibling still open — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
+=======
+1. **3A M2** — BilISA `EnclaveSlot` (dispose lifecycle), state manifest, C `bil_bilisa.c`, Spike/QEMU differential on `bilisa/2`: [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Also open from M1: NaN canonicalisation in the Rust XL oracle, BilISA image magic, non-flat XL tariff (new `tariff_id`).
+2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY sim **green** in [bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1); next synth/board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
+>>>>>>> origin/main
 
 ## Resume
 
