@@ -1,12 +1,12 @@
 ---
-status: 3A M3 Done (partial) — XL descriptors frozen; `tariff_id = 2` int8 tile; `Sha256Eq` tensor goldens on Rust + C; Spike prologue opt-in; BI32 image magic landed
-next: 3A M4 (RTL sim, out of tree)
+status: 3A M4 Done (partial) — out-of-tree BilISA RTL sim green on tariff_id=1 v2_* digests; XL_SYS / tariff_id=2 RTL deferred
+next: 3A M5 (FPGA, opt-in) / leftovers (RTL XL_SYS/tariff_id=2, SoftISA board, full Spike/QEMU)
 depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-12-02
 
-**Status:** 3A **M0–M3** landed (M2 Spike full-workload / M3 XL_GFX-in-C still partial) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M4** (out-of-tree RTL sim) · **Branch:** `main`
+**Status:** 3A **M0–M4** landed (M4 honest partial — sim-only, tariff 1) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M5** (FPGA, opt-in) or leftovers · **Branch:** `main`
 
 ## Goal (this arc)
 
@@ -32,12 +32,15 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | **3A M1 `bilisa/2` contract** | `PATH_TAG_V2 = "bilisa/2"` (`BilVm::new_v2`): custom-3 `bil.weaken`/`bil.out`/`bil.out_buf`; `ECALL`→`FaultKind::EnvCall` (`EBREAK` halts); `IllegalInsn(word)`; **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) in `bilisa/digest.rs`; seven SoftISA workloads ported (`bilisa2_policy/rev4/rot4/sum4/cmp4/lenN/pack2`, same `ExactBytes` + fail twins) + exit-path fixtures; goldens `tests/bilisa/golden/v2_*`; `test_bilisa2_workloads` in `verify.sh --quick`; PolicyStore/`job_list` (17 handles) + monitor `blast bilisa2_*`; V1 `bilisa` + SoftISA goldens unchanged |
 | **3A M2 lifecycle + second body** | `bilisa::slot::BilIsaEnclaveSlot` (`Loaded`→`Ran`→`Disposed`, `bil_blast`, `BilResidue` zero probe; real `BilVm::zeroize`, not a memory clone); kernel `cli.rs` BilISA blasts + `run_v2_with` go through it (dispose before ratify); TC-14 `test_bilisa_dispose` (control proves all 7 manifest rows dirty); normative zeroize manifest in `bilisa-rv32i.md` §8.2; C `softcpu/qemu/bil_bilisa.{h,c}` (RV32I + custom-3 + EnvCall + BKART2; XL ops not ported) reproduces BKART2/code/out digests + cycles + exit/fault + architectural end-state on **all 20 `v2_*` golden cases (the seven pass workloads, 7 fail twins, 6 exit fixtures)** and a 256-case random corpus (`make -C softcpu/qemu test-bilisa`, `test_bilisa_c_fixtures`, in `verify.sh --quick`); C harness mutation-checked (23/23 mutants killed); SoftISA `EnclaveSlot`, `bil_isa.c`, V1/SoftISA/`v2_*` goldens unchanged; SoftISA still the default |
 | **BilISA `BI32` image magic** | Sealed header with zero-checked reserved bytes (`bilisa/image.rs`); raw RV32I fixtures still load via `raw_code_slice` |
-| **Spike prologue diff (opt-in)** | `scripts/bilisa-spike-diff.sh` + `softcpu/qemu/spike_diff/`; SKIP without tools; not in `--quick` |
+| **Spike prologue diff (opt-in)** | `scripts/bilisa-spike-diff.sh` + `softcpu/qemu/spike_diff/` (`BILISA_SPIKE_ALL` / probe); SKIP without tools; not in `--quick` |
 | **3A M3 large math v2** | `tariff_id=2` (`BilTariff::XlPulse`); int8×int8→i32 tile; `bilisa2_xl_tile_{small,large}` + `Sha256Eq` via `bil.out_buf`; goldens `v2t2_*`; C XL_SYS tile lockstep; SoftISA/V1/`v2_*` (tariff_id=1) frozen |
+| **XL_GFX → C** | `exec_xl_gfx` in `bil_bilisa.c`; `v2g_*` lockstep + `test_bilisa_xl_gfx_c` |
+| **Multi-page C lockstep** | `v2_fixture_multipage_{ok,oob}` + goldens |
+| **3A M4 BilISA RTL sim (out of tree)** | Sibling [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4): `bil_bilisa_{core,acct,top}.sv` + `make -C sim bilisa-parity` (3719 checks; 20 `v2_*` + corpus); SoftISA parity/synth unchanged; stock `verify.sh` untouched. **Partial:** no XL_SYS / `tariff_id=2` / DPI retire lockstep; sim-only memory (not in synth) |
 
 ## Durable decisions
 
-- SoftISA remains default sealed-job path in product demos / UEFI blast — **[`ADR-0003`](adr/0003-softisa-default-vs-bilisa.md) Proposed (post-M3 refresh):** M3 `v2t2_*` tensor goldens ratify on Rust + C (`tariff_id=2`, `Sha256Eq`); default flip **still deferred** (XL_GFX not in C, Spike/QEMU partial, SoftISA-first boot/verify spine) until a follow-on Accepted ADR + explicit wiring change.
+- SoftISA remains default sealed-job path in product demos / UEFI blast — **[`ADR-0003`](adr/0003-softisa-default-vs-bilisa.md) Proposed (post-M3 refresh):** M3 `v2t2_*` tensor goldens ratify on Rust + C (`tariff_id=2`, `Sha256Eq`); XL_GFX now in C (`v2g_*`) and Spike cases expanded, but default flip **still deferred** (full Spike/QEMU / SoftISA-first boot/verify spine) until a follow-on Accepted ADR + explicit wiring change.
 - BilISA digests path-tagged under `tests/bilisa/` + `PATH_TAG=bilisa`.
 - **[`ADR-0002`](adr/0002-architectural-time-tariff.md) Accepted:** `cycles` are **architectural tariff** time (V1 flat `1` per retired insn); charge order charge → cap → fetch → decode → execute; physical speed must not change digests.
 - custom-0=`0x0B` → XL_GFX; **custom-1=`0x2B` → reserved empty** (draft AME collision; illegal in V1); custom-2=`0x5B` → XL_SYS; custom-3=`0x7B` → **Crucible control under `bilisa/2` only** (V1: illegal).
@@ -52,7 +55,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M4** — out-of-tree RTL sim vs the C body / Rust oracle ([`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md)). Open leftovers: `tariff_id = 2` tile lacks a Spike path (custom ops). ~~BilISA image magic~~ → **`BI32`** landed; ~~XL_GFX in C~~ / Spike expand / multipage C landed on `main`.
+1. **3A M5** (opt-in FPGA) or leftovers — M4 sim Done (partial) via [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4). Open: RTL XL_SYS / `tariff_id=2`; SoftISA physical board; full Spike/QEMU workloads. ~~XL_GFX→C~~ / Spike expand / multipage C landed.
    - **Deferred from M2 (partial):** Spike/QEMU — expanded opt-in prologue diff (`BILISA_SPIKE_ALL`, `cases.txt`, probe mode); full workload / QEMU still open. Retire-trace hook (doc only). Multi-page C lockstep (`manifest_multipage.txt`) landed.
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY ([bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)) + Phase B synth ([bil-softcpu-rtl#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)) **green**; Phase C planning ([bil-softcpu-rtl#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3)) landed — next physical board / bus wrap — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
