@@ -1,7 +1,7 @@
 # Next arc — chambers → monitor → primitives → RTL
 
 **Status:** Plan (research 2026-11-28). Prior arc sealed in [`CHECKPOINT.md`](../CHECKPOINT.md) (`e9dabf2`).
-**GSD:** Not onboarded yet (no `.planning/`). This doc is the seed if/when we run `/gsd-onboard`.
+**GSD:** Onboarded 2026-12-01 — `.planning/` refreshed; see [`onboarding/SUMMARY.md`](../../.planning/onboarding/SUMMARY.md). This doc remains a durable roadmap seed alongside GSD.
 
 ## Intent
 
@@ -172,7 +172,7 @@ Critical path for “interact with blast chambers”: **Phase 2**. Critical path
 | Cost | One onboard pass (map → ingest PURPOSE/ARCHITECTURE/this doc → PROJECT/REQUIREMENTS/ROADMAP/STATE). |
 | Alternative | Stay CHECKPOINT + this roadmap (worked for SoftISA/rot4 arc). |
 
-**Recommendation:** Onboard GSD **before** Phase 2/3 execution so monitor + primitives get real phase plans; Phase 1 workloads largely shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
+**Recommendation:** GSD Phase 0 done. Prefer `/gsd-plan-phase` for residual monitor polish (MON-04) only if needed; critical path remains **3A M1**. Phase 1 workloads shipped (`sum4`/`cmp4`/`lenN`/`pack2`).
 
 ---
 
