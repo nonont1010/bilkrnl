@@ -4,11 +4,7 @@ Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on 
 
 ![BilISA architecture: monitor, PolicyStore, BilVm, chamber_ratify, digests, SoftISA sibling path](../assets/examples/bilisa-architecture.svg)
 
-<<<<<<< HEAD
-*BilISA kernel path today: `BilVm::run` → `zeroize` → `chamber_ratify` (SoftISA uses `EnclaveSlot`; **M2** adds BilISA `EnclaveSlot`). Path tags `bilisa` / `bilisa/2` keep goldens apart from `softisa`. More figures: [BILISA-GRAPHICS.md](BILISA-GRAPHICS.md).*
-=======
-*BilISA kernel path today: `BilIsaEnclaveSlot` load → `BilVm::run` → dispose (`BilVm::zeroize` + `BilResidue` probe, 3A M2) → `chamber_ratify` / `bilisa_ratify` (SoftISA keeps its own `EnclaveSlot`). Path tag `bilisa` keeps goldens apart from `softisa`. More figures: [BILISA-GRAPHICS.md](BILISA-GRAPHICS.md).*
->>>>>>> 4094e12 (docs: mark 3A M2 lifecycle/second-body status)
+*BilISA kernel path today: `BilIsaEnclaveSlot` load → `BilVm::run` → dispose (`BilVm::zeroize` + `BilResidue` probe, 3A M2) → `chamber_ratify` / `bilisa_ratify` (SoftISA keeps its own `EnclaveSlot`). Path tags `bilisa` / `bilisa/2` keep goldens apart from `softisa`. More figures: [BILISA-GRAPHICS.md](BILISA-GRAPHICS.md).*
 
 | API | Role |
 |-----|------|
