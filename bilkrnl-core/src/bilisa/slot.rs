@@ -11,6 +11,7 @@
 
 use alloc::vec::Vec;
 
+use super::image::{BilIsaImage, BilIsaImageError};
 use super::xl_sys::XlSysState;
 use super::{BilPath, BilTariff, BilVm};
 use crate::budget::{BudgetAccount, ResourceBudget};
@@ -23,6 +24,8 @@ use crate::isa::{EnclaveResult, FaultKind};
 pub enum BilLoadError {
     /// A previous enclave is still `Loaded`/`Ran` (not disposed).
     Busy(EnclaveId),
+    /// Sealed `BI32` image rejected (bad magic, non-zero reserved, truncated, etc.).
+    Image(BilIsaImageError),
     /// [`BilVm`] construction faulted (bad entry / memory budget / oversized code).
     Init(FaultKind),
     /// A non-flat tariff (`tariff_id = 2`) was requested for V1 `bilisa`; it is `bilisa/2` only.
@@ -100,6 +103,18 @@ impl BilIsaEnclaveSlot {
             next_id: 1,
             active: None,
         }
+    }
+
+    /// Load a sealed [`BilIsaImage`] (`BI32` header). Path tag comes from the header.
+    pub fn load_sealed(&mut self, bytes: &[u8]) -> Result<EnclaveId, BilLoadError> {
+        let img = BilIsaImage::decode(bytes).map_err(BilLoadError::Image)?;
+        self.load(
+            img.path,
+            &img.code,
+            img.entry,
+            img.budget,
+            img.initial_caps,
+        )
     }
 
     /// Load a raw RV32I image under `path` ([`BilPath::V1`] = `bilisa`, [`BilPath::V2`] =

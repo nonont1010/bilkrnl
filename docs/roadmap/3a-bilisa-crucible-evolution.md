@@ -37,7 +37,7 @@
 |------|--------|
 | `bil.weaken` / `bil.out` / `bil.out_buf` (custom-3), `ECALL`→`EnvCall`, `IllegalInsn(u32)`, `BKART2` (`isa_id`/`tariff_id`/`fault_kind`) | Landed under `PATH_TAG_V2 = "bilisa/2"` (`BilVm::new_v2`) |
 | Versioned tariff | `tariff_id = 1` (flat) pinned in `BKART2`; non-flat XL tariff = new id + goldens (not in M1) |
-| New image magic with zero-checked reserved bytes | Design note only (raw RV32I images; `BIL1` word proven non-executable); no second loader |
+| New image magic with zero-checked reserved bytes | **`BI32`** sealed loader (`bilisa/image.rs`); raw RV32I fixtures unchanged |
 | Pinned f32 | Restated in ISA doc; NaN canonicalisation is normative but **not yet enforced** by the Rust oracle (deferred, M2/M3) |
 | `XlDescriptor` / `XlState` / `MisalignedFetch` faults | Deferred (`PcOob`/`MemOob` keep their names) |
 

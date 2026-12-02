@@ -110,14 +110,20 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 
 *End-state digest* = `SHA-256(x[0..32] LE ‖ pc LE ‖ SHA-256(mem))` taken before dispose (`state_digest` in Rust, `bil_bilisa_state_digest` in C) — the full architectural result, not just the attested artifact. Every case also checks the TC-14 manifest after `bil_bilisa_zeroize` ([`bilisa-rv32i.md` §8.2](bilisa-rv32i.md)). Regenerate fixtures after an intentional contract change: `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_c_fixtures` (goldens are blessed separately by `test_bilisa2_workloads`). The harness was mutation-checked: 23 single-line C mutations (signed/unsigned compares, load sign-extension, `JALR` bit-0, shift masks, `AUIPC`, charge-before-OOB, fault-code binding, cap checks, dispose of `mem`/`x`/`caps`) are each caught. **Known gap:** every case uses a 1-page budget, so `note_addr`'s page arithmetic and the arena-end bound are mutually redundant there (mutating either alone is not observable); multi-page budgets are not yet covered.
 
-### Spike / QEMU differential — **deferred** (3A M2 Task 5)
+### Spike / QEMU differential (3A M2 Task 5)
 
-No RISC-V toolchain (`spike`, `riscv*-gcc`, `qemu-system-riscv*`) is available in the M2 environment, so the third-party differential is **not landed**; [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) is an honest stub (exit `0` = SKIP when tools are absent, exit `2` = tools present but not implemented; never wired into `verify.sh`). Acceptance criteria for landing it:
+**Landed (partial):** [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) runs an optional Spike RV32I **prologue** check via [`softcpu/qemu/spike_diff/`](../../softcpu/qemu/spike_diff/) (`make -C softcpu/qemu spike-diff`). Default case `v2_rot4_pass` (`BILISA_SPIKE_CASE`, budget/caps from [`tests/bilisa/fixtures/manifest.txt`](../../tests/bilisa/fixtures/manifest.txt)): extract the leading RV32I-only insn bytes from the pass image, append `EBREAK`, run the BilISA C oracle (`bil_bilisa.c`) and Spike `--log-commits` at RAM base `0x8000` (stock Spike cannot place RAM at physical `0`), and compare `x0..x31` plus PC (PC may differ by one retired insn at halt because BilISA halts **on** `EBREAK` while Spike logs the last commit before the breakpoint). Not compared: cycles, `out`, BKART2 `artifact_digest`, full `state_digest`/mem (unless the prologue is register-only), custom-3, `ECALL` shim, misaligned loads/stores.
 
-1. For every pure-RV32I case (named fixtures without custom-3; the `policy`/`cmp4`/… ports need a `bil.out*` shim so only RV32I-only corpus entries qualify), run the image under `spike --isa=rv32i` and compare final `x0..x31`, `pc` and memory with the Rust/C end-state digest.
-2. `ECALL`/`EBREAK` and custom-3 are covered by a trap-handler shim (or a Spike extension), not by diffing Spike's own trap behaviour.
-3. Misaligned `lh/lw/sh/sw` follows Spike's `--misaligned` mode matching [`bilisa-rv32i.md` §3](bilisa-rv32i.md) (allowed, LE).
-4. Runs in a separate optional verify tier (SKIP when `spike` is missing), never in `--quick`.
+**Exit codes:** `0` = SKIP when `spike` / `riscv*-unknown-elf-gcc` are missing (install hints on stdout) **or** differential passed; `2` = tools present but failed/unsupported prefix; never wired into `verify.sh --quick`.
+
+**Install (Debian/Ubuntu):** `gcc-riscv64-unknown-elf`, `binutils-riscv64-unknown-elf`; build [riscv-isa-sim](https://github.com/riscv-software-src/riscv-isa-sim) for `spike`. Optional vendored trees: `$REPO/.tools/spike`, `$REPO/.tools/riscv-deb`.
+
+**Still open (acceptance backlog):**
+
+1. Full pass images with `bil.out*` / custom-3 (trap shim or Spike extension), not just RV32I prologues.
+2. `ECALL` / memory-bearing prologues with absolute loads below the Spike RAM base (needs RAM\@0 or a trap handler).
+3. Misaligned `lh/lw/sh/sw` vs Spike `--misaligned` per [`bilisa-rv32i.md` §3](bilisa-rv32i.md).
+4. `qemu-system-riscv32` path (not implemented; Spike-only today).
 
 ## `bilisa/2` `tariff_id = 2` — XL pulse tariff + int8 tile (3A M3)
 
