@@ -1,0 +1,208 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 781" width="1230" height="781">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00E5A3"/>
+    </marker>
+    <marker id="arrow-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#00E5A3"/>
+    </marker>
+    <marker id="arrow-FF5D9E" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FF5D9E"/>
+    </marker>
+    <marker id="arrow-FF5D9E-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#FF5D9E"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="#181B20"/>
+  <g id="shape_2" filter="url(#shadow)">
+    <rect x="40" y="100" width="1150" height="200" rx="8" fill="#22262E" stroke="#4CC9F0" stroke-width="1.2" />
+    <text x="615" y="118.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">In-order, non-speculative scalar core (stage depth illustrative)</text>
+  </g>
+  <g id="shape_12" filter="url(#shadow)">
+    <rect x="40" y="330" width="370" height="200" rx="8" fill="#22262E" stroke="#FF5D9E" stroke-width="1.2" />
+    <text x="225" y="348.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Dispose (Crucible)</text>
+  </g>
+  <g id="shape_15" filter="url(#shadow)">
+    <rect x="430" y="330" width="420" height="200" rx="8" fill="#22262E" stroke="#4CC9F0" stroke-width="1.2" />
+    <text x="640" y="348.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Guest memory</text>
+  </g>
+  <g id="shape_18" filter="url(#shadow)">
+    <rect x="870" y="330" width="320" height="200" rx="8" fill="#22262E" stroke="#00E5A3" stroke-width="1.2" />
+    <text x="1030" y="348.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Post-commit XL engines</text>
+  </g>
+  <g id="shape_21" filter="url(#shadow)">
+    <rect x="40" y="560" width="1150" height="150" rx="8" fill="#22262E" stroke="#FFC857" stroke-width="1.2" />
+    <text x="615" y="578.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Architectural time is not physical time (ADR-0002)</text>
+  </g>
+  <path d="M 200 186 L 222.8 186" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 230 186 L 221 189.6 L 221 182.4 Z" fill="#00E5A3" />
+  <path d="M 370 186 L 392.8 186" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 400 186 L 391 189.6 L 391 182.4 Z" fill="#00E5A3" />
+  <path d="M 540 186 L 562.8 186" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 570 186 L 561 189.6 L 561 182.4 Z" fill="#00E5A3" />
+  <path d="M 710 186 L 732.8 186" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 740 186 L 731 189.6 L 731 182.4 Z" fill="#00E5A3" />
+  <path d="M 880 186 L 932.32 186" fill="none" stroke="#00E5A3" stroke-width="1.6" />
+  <path d="M 940 186 L 930.4 189.84 L 930.4 182.16 Z" fill="#00E5A3" />
+  <path d="M 640 224 L 658.12 370.85" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 659 378 L 654.33 369.51 L 661.47 368.63 Z" fill="#00E5A3" />
+  <path d="M 1055 224 L 1091.51 323.24" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 1094 330 L 1087.51 322.8 L 1094.27 320.31 Z" fill="#00E5A3" />
+  <path d="M 890 409 L 837.14 416.05" fill="none" stroke="#00E5A3" stroke-width="1.2" />
+  <path d="M 830 417 L 838.45 412.24 L 839.4 419.38 Z" fill="#00E5A3" />
+  <path d="M 890 481 L 837.2 481.88" fill="none" stroke="#00E5A3" stroke-width="1.2" />
+  <path d="M 830 482 L 838.94 478.25 L 839.06 485.45 Z" fill="#00E5A3" />
+  <path d="M 390 501 L 443.14 484.17" fill="none" stroke="#FF5D9E" stroke-width="1.2" stroke-dasharray="5,5" />
+  <path d="M 450 482 L 442.51 488.15 L 440.33 481.28 Z" fill="#FF5D9E" />
+  <path d="M 86.4 378 L 86.04 307.2" fill="none" stroke="#FF5D9E" stroke-width="1.2" stroke-dasharray="5,5" />
+  <path d="M 86 300 L 89.65 308.98 L 82.45 309.02 Z" fill="#FF5D9E" />
+  <path d="M 360 648 L 432.8 648" fill="none" stroke="#FF5D9E" stroke-width="1.2" stroke-dasharray="5,5" />
+  <path d="M 440 648 L 431 651.6 L 431 644.4 Z" fill="#FF5D9E" />
+  <path d="M 780 648 L 852.32 648" fill="none" stroke="#00E5A3" stroke-width="1.6" />
+  <path d="M 860 648 L 850.4 651.84 L 850.4 644.16 Z" fill="#00E5A3" />
+  <g class="badge">
+  <rect x="890.61" y="177" width="38.78" height="18" rx="9" fill="#2B313B" />
+  <text x="910" y="189.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">retire</text>
+</g>
+  <g class="badge">
+  <rect x="629.55" y="292" width="39.9" height="18" rx="9" fill="#2B313B" />
+  <text x="649.5" y="304.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">ld / st</text>
+</g>
+  <g class="badge">
+  <rect x="1041.27" y="293.83" width="85.46" height="18" rx="9" fill="#2B313B" />
+  <text x="1084" y="306.27" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">issue at commit</text>
+</g>
+  <g class="badge">
+  <rect x="840.05" y="404" width="39.91" height="18" rx="9" fill="#2B313B" />
+  <text x="860" y="416.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">lanes</text>
+</g>
+  <g class="badge">
+  <rect x="837.55" y="472.5" width="44.9" height="18" rx="9" fill="#2B313B" />
+  <text x="860" y="484.94" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">tile I/O</text>
+</g>
+  <g class="badge">
+  <rect x="401.16" y="482.5" width="37.67" height="18" rx="9" fill="#2B313B" />
+  <text x="420" y="494.94" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">clear</text>
+</g>
+  <g class="badge">
+  <rect x="368.92" y="639" width="62.15" height="18" rx="9" fill="#2B313B" />
+  <text x="400" y="651.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">decoupled</text>
+</g>
+  <g class="badge">
+  <rect x="799.77" y="639" width="40.46" height="18" rx="9" fill="#2B313B" />
+  <text x="820" y="651.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">feeds</text>
+</g>
+  <g id="shape_1" filter="url(#shadow)">
+    <rect x="40" y="24" width="1150" height="48" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" stroke-dasharray="6,4" />
+    <text x="100.03" y="52.13" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="200.65" lengthAdjust="spacingAndGlyphs">TARGET MODEL, not shipped RTL.</text>
+    <text x="300.68" y="52.13" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="829.29" lengthAdjust="spacingAndGlyphs"> Derived from ADR-0002 + 3A research; RTL sim (M4), FPGA (M5) and ASIC-class (M7) are future milestones. Reference body today: the BilVm interpreter.</text>
+  </g>
+  <g id="shape_3" filter="url(#shadow)">
+    <rect x="60" y="148" width="140" height="76" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="130" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">IF</text>
+    <text x="130" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">fetch at PC</text>
+    <text x="130" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">(PcOob check)</text>
+  </g>
+  <g id="shape_4" filter="url(#shadow)">
+    <rect x="230" y="148" width="140" height="76" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="300" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">ID</text>
+    <text x="300" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">decode, strict</text>
+    <text x="300" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">(IllegalOpcode)</text>
+  </g>
+  <g id="shape_5" filter="url(#shadow)">
+    <rect x="400" y="148" width="140" height="76" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="470" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">EX</text>
+    <text x="470" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">ALU, branch,</text>
+    <text x="470" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">XL decode</text>
+  </g>
+  <g id="shape_6" filter="url(#shadow)">
+    <rect x="570" y="148" width="140" height="76" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="640" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">MEM</text>
+    <text x="640" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">ld/st to</text>
+    <text x="640" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">base+bound SRAM</text>
+  </g>
+  <g id="shape_7" filter="url(#shadow)">
+    <rect x="740" y="148" width="140" height="76" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="810" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">WB / commit</text>
+    <text x="810" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">register write,</text>
+    <text x="810" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">in-order retire</text>
+  </g>
+  <g id="shape_8" filter="url(#shadow)">
+    <rect x="940" y="148" width="230" height="76" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1055" y="176.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Retire-time accounting</text>
+    <text x="1055" y="189.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">sole writer of cycles, mem_high_water,</text>
+    <text x="1055" y="202.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">out_bytes, caps (never at fetch)</text>
+  </g>
+  <g id="shape_9" filter="url(#shadow)">
+    <rect x="940" y="234" width="230" height="56" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" stroke-dasharray="6,4" />
+    <text x="1055" y="252.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">By design: none of</text>
+    <text x="1055" y="265.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">cache · MMU/TLB · branch predictor · OoO</text>
+    <text x="1055" y="278.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">(OoO only M7+, own path tag)</text>
+  </g>
+  <g id="text_10">
+    <text x="60" y="247.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">per-insn tariff order (every body): charge -&gt; cap &gt;= Compute -&gt; fetch -&gt; decode -&gt; execute</text>
+  </g>
+  <g id="text_11">
+    <text x="60" y="265.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">faulting insns still pay the charge · V1 tariff = flat 1/insn · non-flat XL cost = new tariff_id</text>
+  </g>
+  <g id="shape_13" filter="url(#shadow)">
+    <rect x="60" y="378" width="330" height="70" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" />
+    <text x="225" y="402.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">MICRORESET</text>
+    <text x="225" y="417.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">reset every non-architectural flop</text>
+    <text x="225" y="431.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(research: &lt; 1% perf cost)</text>
+  </g>
+  <g id="shape_14" filter="url(#shadow)">
+    <rect x="60" y="458" width="330" height="86" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" />
+    <text x="225" y="483.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Zeroize</text>
+    <text x="225" y="497.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">per-page dirty bits (&lt;= 256 pages),</text>
+    <text x="225" y="512.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bank-parallel clear · ZERO_VERIFIED</text>
+    <text x="225" y="526.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">must cover non-architectural state</text>
+  </g>
+  <g id="shape_16" filter="url(#shadow)">
+    <rect x="450" y="378" width="380" height="130" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="640" y="418.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Base + bound on-die SRAM/BRAM</text>
+    <text x="640" y="432.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">OOB: one adder + one comparator</text>
+    <text x="640" y="447.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">high-water: one max-register</text>
+    <text x="640" y="461.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">banked for XL bandwidth: conflicts</text>
+    <text x="640" y="475.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">add latency, never tariff cycles</text>
+  </g>
+  <g id="text_17">
+    <text x="450" y="515.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">no MMU, no TLB, no cache: 1 MiB linear LE arena</text>
+  </g>
+  <g id="shape_19" filter="url(#shadow)">
+    <rect x="890" y="378" width="280" height="62" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1030" y="399.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">XL_GFX engine</text>
+    <text x="1030" y="412.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">vec4 f32 lanes; pinned RNE,</text>
+    <text x="1030" y="425.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">no FMA contraction</text>
+  </g>
+  <g id="shape_20" filter="url(#shadow)">
+    <rect x="890" y="450" width="280" height="62" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1030" y="471.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">XL_SYS tile</text>
+    <text x="1030" y="484.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">integer MAC array sketch</text>
+    <text x="1030" y="497.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">(V1: scalar wrapping u32 stub)</text>
+  </g>
+  <g id="shape_22" filter="url(#shadow)">
+    <rect x="60" y="608" width="300" height="80" rx="6" fill="#1C2027" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="2,4" />
+    <text x="210" y="637.73" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Wall clock (physical)</text>
+    <text x="210" y="652.13" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">stalls, bank conflicts, array width,</text>
+    <text x="210" y="666.53" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">zeroize bandwidth, clock frequency</text>
+  </g>
+  <g id="shape_23" filter="url(#shadow)">
+    <rect x="440" y="608" width="340" height="80" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" />
+    <text x="610" y="637.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Tariff cycles (architectural)</text>
+    <text x="610" y="652.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">counted at retire from the instruction</text>
+    <text x="610" y="666.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">stream + descriptor shapes only</text>
+  </g>
+  <g id="shape_24" filter="url(#shadow)">
+    <rect x="860" y="608" width="310" height="80" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1015" y="637.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Sealed digests</text>
+    <text x="1015" y="652.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">exit, cycles, out, code_digest,</text>
+    <text x="1015" y="666.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">out_digest -&gt; artifact_digest</text>
+  </g>
+  <g id="caption_25">
+    <text x="151.59" y="752.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="926.81" lengthAdjust="spacingAndGlyphs">PIPELINING, BANKING AND ARRAY WIDTH MAY SPEED UP WALL TIME; THEY MUST NEVER CHANGE CYCLES, OUT OR DIGESTS</text>
+  </g>
+</svg>

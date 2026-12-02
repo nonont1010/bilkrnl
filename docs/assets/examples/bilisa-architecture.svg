@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 667" width="1250" height="667">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00E5A3"/>
+    </marker>
+    <marker id="arrow-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#00E5A3"/>
+    </marker>
+    <marker id="arrow-FFC857" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFC857"/>
+    </marker>
+    <marker id="arrow-FFC857-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#FFC857"/>
+    </marker>
+    <marker id="arrow-FF5D9E" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FF5D9E"/>
+    </marker>
+    <marker id="arrow-FF5D9E-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#FF5D9E"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="#181B20"/>
+  <g id="shape_1" filter="url(#shadow)">
+    <rect x="40" y="50" width="230" height="320" rx="8" fill="#22262E" stroke="#8A93A3" stroke-width="1.2" />
+    <text x="155" y="68.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Platform</text>
+  </g>
+  <g id="shape_4" filter="url(#shadow)">
+    <rect x="310" y="50" width="250" height="320" rx="8" fill="#22262E" stroke="#FFC857" stroke-width="1.2" />
+    <text x="435" y="68.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Sealed inputs (TCB, bilkrnl-core)</text>
+  </g>
+  <g id="shape_7" filter="url(#shadow)">
+    <rect x="600" y="50" width="250" height="320" rx="8" fill="#22262E" stroke="#4CC9F0" stroke-width="1.2" />
+    <text x="725" y="68.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">BilISA body: PATH_TAG=bilisa</text>
+  </g>
+  <g id="shape_10" filter="url(#shadow)">
+    <rect x="890" y="50" width="300" height="320" rx="8" fill="#22262E" stroke="#00E5A3" stroke-width="1.2" />
+    <text x="1040" y="68.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Ratify + digests</text>
+  </g>
+  <g id="shape_14" filter="url(#shadow)">
+    <rect x="40" y="430" width="1150" height="140" rx="8" fill="#22262E" stroke="#FF5D9E" stroke-width="1.2" />
+    <text x="615" y="448.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">SoftISA sibling path (sealed default, PATH softisa)</text>
+  </g>
+  <path d="M 155 178 L 155 212.8" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 155 220 L 151.4 211 L 158.6 211 Z" fill="#00E5A3" />
+  <path d="M 250 247.5 L 290 247.5 L 290 144 L 322.8 144" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 330 144 L 321 147.6 L 321 140.4 Z" fill="#00E5A3" />
+  <path d="M 250 308 L 290 308 L 290 286 L 322.8 286" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 330 286 L 321 289.6 L 321 282.4 Z" fill="#00E5A3" />
+  <path d="M 540 144 L 612.83 137.17" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 620 136.5 L 611.38 140.92 L 610.7 133.76 Z" fill="#00E5A3" />
+  <path d="M 725 208 L 725 232.8" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 725 240 L 721.4 231 L 728.6 231 Z" fill="#00E5A3" />
+  <path d="M 830 290 L 870 290 L 870 144 L 902.8 144" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 910 144 L 901 147.6 L 901 140.4 Z" fill="#00E5A3" />
+  <path d="M 1040 190 L 1040 192.8" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 1040 200 L 1036.4 191 L 1043.6 191 Z" fill="#00E5A3" />
+  <path d="M 1040 286 L 1040 288.8" fill="none" stroke="#00E5A3" stroke-width="1.4" />
+  <path d="M 1040 296 L 1036.4 287 L 1043.6 287 Z" fill="#00E5A3" />
+  <path d="M 435 332 L 435 392 L 1210 392 L 1210 142 L 1177.19 143.64" fill="none" stroke="#FFC857" stroke-width="1.2" stroke-dasharray="5,5" />
+  <path d="M 1170 144 L 1178.81 139.96 L 1179.17 147.15 Z" fill="#FFC857" />
+  <path d="M 360 513 L 382.8 513" fill="none" stroke="#FF5D9E" stroke-width="1.4" />
+  <path d="M 390 513 L 381 516.6 L 381 509.4 Z" fill="#FF5D9E" />
+  <g class="badge">
+  <rect x="137.27" y="190" width="35.46" height="18" rx="9" fill="#2B313B" />
+  <text x="155" y="202.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">boot</text>
+</g>
+  <g class="badge">
+  <rect x="268.38" y="186.75" width="43.24" height="18" rx="9" fill="#2B313B" />
+  <text x="290" y="199.19" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">image</text>
+</g>
+  <g class="badge">
+  <rect x="267.27" y="288" width="45.47" height="18" rx="9" fill="#2B313B" />
+  <text x="290" y="300.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">lookup</text>
+</g>
+  <g class="badge">
+  <rect x="562.55" y="131.25" width="34.91" height="18" rx="9" fill="#2B313B" />
+  <text x="580" y="143.69" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">load</text>
+</g>
+  <g class="badge">
+  <rect x="685.04" y="215" width="79.92" height="18" rx="9" fill="#2B313B" />
+  <text x="725" y="227.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">EnclaveResult</text>
+</g>
+  <g class="badge">
+  <rect x="782.74" y="213" width="83.26" height="18" rx="9" fill="#2B313B" />
+  <text x="824.37" y="225.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">disposed result</text>
+</g>
+  <g class="badge">
+  <rect x="790.32" y="383" width="64.35" height="18" rx="9" fill="#2B313B" />
+  <text x="822.5" y="395.44" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="600" text-anchor="middle">RatifySpec</text>
+</g>
+  <g id="shape_2" filter="url(#shadow)">
+    <rect x="60" y="98" width="190" height="80" rx="6" fill="#2B313B" stroke="#8A93A3" stroke-width="1.5" />
+    <text x="155" y="127.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">UEFI firmware</text>
+    <text x="155" y="142.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">AAVMF (aarch64 virt)</text>
+    <text x="155" y="156.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">loads BOOTAA64.EFI</text>
+  </g>
+  <g id="shape_3" filter="url(#shadow)">
+    <rect x="60" y="220" width="190" height="110" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="155" y="257.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">bilkrnl monitor</text>
+    <text x="155" y="271.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">serial CLI (kernel/src/cli.rs)</text>
+    <text x="155" y="286.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">jobs: bilisa_addi42</text>
+    <text x="155" y="300.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bilisa_pack8 · bilisa_dotpack</text>
+  </g>
+  <g id="shape_5" filter="url(#shadow)">
+    <rect x="330" y="98" width="210" height="92" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" />
+    <text x="435" y="126.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Sealed image</text>
+    <text x="435" y="140.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">fixture_*_ebreak()</text>
+    <text x="435" y="155.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">code bytes + entry</text>
+    <text x="435" y="169.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(4-byte aligned)</text>
+  </g>
+  <g id="shape_6" filter="url(#shadow)">
+    <rect x="330" y="240" width="210" height="92" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" />
+    <text x="435" y="268.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">PolicyStore</text>
+    <text x="435" y="282.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">named RatifySpec registry</text>
+    <text x="435" y="297.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">policy_digest (BKPOL1)</text>
+    <text x="435" y="311.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">lookup(job)</text>
+  </g>
+  <g id="shape_8" filter="url(#shadow)">
+    <rect x="620" y="98" width="210" height="110" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="725" y="135.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">BilVm::new + run()</text>
+    <text x="725" y="149.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">RV32I + XL_GFX + XL_SYS</text>
+    <text x="725" y="164.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">budget (cycles, out, pages)</text>
+    <text x="725" y="178.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">caps = Compute</text>
+  </g>
+  <g id="shape_9" filter="url(#shadow)">
+    <rect x="620" y="240" width="210" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="725" y="272.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">BilVm::zeroize()</text>
+    <text x="725" y="286.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">dispose before ratify:</text>
+    <text x="725" y="301.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">mem, out, regs, pc, caps,</text>
+    <text x="725" y="315.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">account, xl_sys tile</text>
+  </g>
+  <g id="shape_11" filter="url(#shadow)">
+    <rect x="910" y="98" width="260" height="92" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1040" y="126.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">chamber_ratify</text>
+    <text x="1040" y="140.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">RatifySpec: allowed exits, cycle/out</text>
+    <text x="1040" y="155.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">ceilings, caps ceiling, OutPred</text>
+    <text x="1040" y="169.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(ExactBytes demos)</text>
+  </g>
+  <g id="shape_12" filter="url(#shadow)">
+    <rect x="910" y="200" width="260" height="86" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1040" y="225.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Digests (SHA-256)</text>
+    <text x="1040" y="239.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">code_digest = code bytes only</text>
+    <text x="1040" y="254.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">out_digest · artifact_digest</text>
+    <text x="1040" y="268.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(exit, cycles, out, digests)</text>
+  </g>
+  <g id="shape_13" filter="url(#shadow)">
+    <rect x="910" y="296" width="260" height="66" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1040" y="318.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">RATIFIED / Reject</text>
+    <text x="1040" y="333.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">AttestationLog record: image,</text>
+    <text x="1040" y="347.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">policy, artifact digest</text>
+  </g>
+  <g id="shape_15" filter="url(#shadow)">
+    <rect x="60" y="478" width="300" height="70" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" />
+    <text x="210" y="502.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">SoftISA body</text>
+    <text x="210" y="517.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">Vm::step (Rust 1A oracle)</text>
+    <text x="210" y="531.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil_isa.c (1C), BIL1 image</text>
+  </g>
+  <g id="shape_16" filter="url(#shadow)">
+    <rect x="390" y="478" width="300" height="70" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" />
+    <text x="540" y="502.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">EnclaveSlot</text>
+    <text x="540" y="517.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">load / run / dispose</text>
+    <text x="540" y="531.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(single-flight lifecycle)</text>
+  </g>
+  <g id="shape_17" filter="url(#shadow)">
+    <rect x="730" y="478" width="430" height="70" rx="6" fill="#1C2027" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="2,4" />
+    <text x="945" y="510.18" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500"><tspan x="945" dy="0">same chamber_ratify, same digest composition;</tspan> <tspan x="945" dy="13.2">goldens kept apart: softisa/ vs bilisa/ (PARITY.md)</tspan></text>
+  </g>
+  <g id="text_18">
+    <text x="60" y="408.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">BilISA kernel path today: BilVm -&gt; zeroize -&gt; ratify (no EnclaveSlot until 3A M2)</text>
+  </g>
+  <g id="caption_19">
+    <text x="226.2" y="612.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="797.59" lengthAdjust="spacingAndGlyphs">DISPOSE BEFORE RATIFY ON BOTH PATHS · NO TRUST-ON-HALT · SOFTISA REMAINS THE SEALED DEFAULT</text>
+  </g>
+</svg>

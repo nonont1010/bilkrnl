@@ -55,6 +55,10 @@ Direct, sequential execution: one architectural commit per instruction retire (n
 | **`out`** | Bounded byte FIFO | `max_out_bytes`; overflow → architectural fault |
 | **Caps** | `Cap` poset (Crucible) | Same weaken-only ratchet as SoftISA: `None < Compute < IoOutBounded`; see [SOFTISA.md — Capability ratchet](../SOFTISA.md#capability-ratchet) |
 
+![BilISA CPU model: architectural state, accounting, XL tile state and Crucible trust order](../assets/examples/bilisa-cpu-model.svg)
+
+*Figure 1 — `BilVm` machine model. Every access feeds the same `BudgetAccount` (first and last byte → page high-water); `sys.drain_acc` is the only writer of `out` and needs `IoOutBounded`. See also the [graphics gallery](BILISA-GRAPHICS.md).*
+
 **Endianness:** all multi-byte quantities in RAM and instruction immediates are **little-endian** (RISC-V default).
 
 **Image container (V1 demos):** reuse **BIL1** header semantics where possible until a BilISA-specific image magic is specified in Phase 5; entry must point at a 4-byte-aligned code region. Details TBD in crucible loader stub — this datasheet does not freeze a second header until PARITY fixtures exist.
@@ -118,6 +122,10 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault.
 
+![BilISA target microarchitecture: in-order core, retire-time accounting, post-commit XL engines, base+bound SRAM, MICRORESET](../assets/examples/bilisa-microarchitecture.svg)
+
+*Figure 3 — **Target model, not shipped RTL** (ADR-0002 + [3A research](../research/2026-11-30-bilisa-crucible-isa-microarch.md)). Physical speedups (pipelining, banking, array width) may change wall time but never tariff `cycles`, `out`, or digests.*
+
 ---
 
 ## 7. Custom-opcode reservation
@@ -125,6 +133,10 @@ Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md):
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
 In the V1 `BilVm`, custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**.
+
+![BilISA ISA map: RV32I base, custom-0 XL_GFX, custom-1 AME reserve, custom-2 XL_SYS, custom-3 future control](../assets/examples/bilisa-isa-map.svg)
+
+*Figure 2 — Opcode map. Solid = decoded by `BilVm` today (`dot4`/`madd4`/`pack_rgba8`, `cfg_tile`/`pulse_mac`/`drain_acc`); dashed = reserved/empty; custom-3 (`bil.weaken`, `bil.out`) is an M1 / `bilisa/2` target only.*
 
 ### Allocation table (frozen)
 
