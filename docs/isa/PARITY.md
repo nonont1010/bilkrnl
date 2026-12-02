@@ -97,7 +97,7 @@ SoftISA `host-escape` (`0xE0..0xEF`) has no BilISA analog; `ECALL → EnvCall` i
 
 ## `bilisa/2` second body — C `bil_bilisa.c` (3A M2)
 
-A second, independently written implementation of the `bilisa/2` contract: [`softcpu/qemu/bil_bilisa.{h,c}`](../../softcpu/qemu/bil_bilisa.c) (RV32I base + custom-3 `bil.weaken` / `bil.out` / `bil.out_buf` + `ECALL → EnvCall` + `EBREAK → Halt` + BKART2). It shares only `sha256.c` and constants with SoftISA's `bil_isa.c`, which is untouched. **Not ported:** XL_GFX (custom-0) and XL_SYS (custom-2) decode as `IllegalInsn(word)` in C (the Rust oracle executes them); V1 `bilisa` (ECALL→Halt, custom-3 illegal) is not ported. Lockstep fixtures therefore never use XL ops.
+A second, independently written implementation of the `bilisa/2` contract: [`softcpu/qemu/bil_bilisa.{h,c}`](../../softcpu/qemu/bil_bilisa.c) (RV32I base + custom-3 `bil.weaken` / `bil.out` / `bil.out_buf` + `ECALL → EnvCall` + `EBREAK → Halt` + BKART2). It shares only `sha256.c` and constants with SoftISA's `bil_isa.c`, which is untouched. XL_GFX (custom-0) is ported (see [XL_GFX in C](#xl_gfx-custom-0-in-c-3a-m3-leftover)); XL_SYS (custom-2) runs only under `tariff_id = 2` (M3) and decodes as `IllegalInsn(word)` under `tariff_id = 1`. V1 `bilisa` (ECALL→Halt, custom-3 illegal) is not ported. The original `v2_*` / `corpus.txt` lockstep set never uses XL ops and stays frozen.
 
 **Lockstep (`make -C softcpu/qemu test-bilisa`, also in `verify.sh` unit tier).** The Rust oracle is the source of truth; `cargo test -p bilkrnl-tests --test test_bilisa_c_fixtures` proves the committed files under `tests/bilisa/fixtures/` are exactly what Rust generates *and* that Rust reproduces the frozen `v2_*` goldens for those bytes. The C harness (no Rust at run time) then reproduces, per case:
 
@@ -136,7 +136,7 @@ Path tag stays **`bilisa/2`**; the BKART2 `tariff_id` field is **`2`** for these
 | `custom-2` | V1 scalar `cfg_tile`/`pulse_mac`/`drain_acc` | int8×int8→i32 tile: `cfg_tile` (v2 cfg), `load_row_a`, `load_col_b`, `pulse_mac`, `store_slice_c`; `drain_acc` illegal |
 | `custom-0` (XL_GFX) | live, flat | live, flat (no surcharge) |
 | Tensor → `out` | n/a | guest `store_slice_c` + `bil.out_buf`; ratify `OutPred::Sha256Eq` |
-| C body (`bil_bilisa.c`) | custom-0/2 ⇒ `IllegalInsn` | custom-2 tile ops executed (`bil_bilisa_init_tariff`); custom-0 still `IllegalInsn` |
+| C body (`bil_bilisa.c`) | custom-0 live; custom-2 ⇒ `IllegalInsn` | custom-2 tile ops executed (`bil_bilisa_init_tariff`); custom-0 live |
 
 ### Pinned tensor goldens (`tariff_id = 2`)
 
@@ -253,3 +253,18 @@ cargo test -p bilkrnl-tests --test test_dotpack_golden
 `Sha256Eq` over crucible `out` is deferred (no GFX→`out` path without XL_SYS `drain_acc`).
 
 See also: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7 (digests / path tag).
+
+## XL_GFX (`custom-0`) in C (3A M3 leftover)
+
+`gfx.dot4` / `gfx.madd4` / `gfx.pack_rgba8` are ported to `bil_bilisa.c` (`exec_xl_gfx`), mirroring `bilkrnl-core/src/bilisa/xl_gfx.rs` branch for branch. `custom-0` is tariff-independent (flat 1 cycle, no surcharge), so it runs under both `BILISA_TARIFF_FLAT1` and `BILISA_TARIFF_XL_PULSE`. SoftISA (`bil_isa.c`), V1 goldens, `v2_*` and `v2t2_*` goldens are **frozen**; the V1 `pack8` / `dotpack` goldens are V1 BKART digests, so the C (V2-only) twin is proven with *new* path-tagged fixtures instead (new prefix `v2g_*`).
+
+| Contract point | C implementation |
+|----------------|------------------|
+| NaN canon | `dot4` result and every `madd4` lane store: any NaN (sign / payload / signalling) ⇒ `0x7fc00000`; non-NaN (incl. ±0, ±inf, denormals) bit-exact. `pack_rgba8` writes an integer, never a float |
+| No FP contraction | `a*b` is rounded to f32 through a `volatile` before the add (`RNE(RNE(a*b)+c)`), independent of `-ffp-contract` / target FMA; verified under `-O3 -march=native -ffp-contract=fast` |
+| Lane order | `dot4` folds lanes 0..3 left to right from `+0.0`; `madd4` does all loads (per lane: C, A, B) before any store, so overlapping lanes read the pre-op snapshot; faulted `madd4` stores nothing |
+| `pack_rgba8` | `(u32)(clamp(v,0,1)*255 + 0.5)`; NaN lane ⇒ `0` (Rust `NaN as u32`, explicit in C — no UB); lane 0 = low byte; `rs2` ignored |
+| Descriptor | 16 B `{base, len_elems, stride_bytes, width_bytes}`; `len_elems ≥ 4 && width_bytes == 4` else `MemOob`; `stride 0 ⇒ 4`; `lane*stride` / `base+off` overflow ⇒ `MemOob`; each word/lane load uses `LW` bounds + page high-water |
+| Decode | `funct3 != 0` or `funct7 ∉ {1,2,5}` ⇒ `IllegalInsn(word)`; `rd = x0` discards |
+
+**Lockstep.** `cargo test -p bilkrnl-tests --test test_bilisa_xl_gfx_c` (a) checks 34 named cases against hand-written expectations independent of the interpreter, (b) generates a 320-case deterministic corpus (NaN / inf / denormal / payload lanes, mutated descriptors, junk `custom-0` words), (c) asserts tariff 1 ≡ tariff 2 architectural results, and (d) pins `tests/bilisa/fixtures/{manifest_gfx.txt,corpus_gfx.txt,v2g_*.bin}` + `tests/bilisa/golden/v2g_*`. `make -C softcpu/qemu test-bilisa` then reproduces exit / fault / cycles / BKART2 / full end-state digest per case in C, and replays the same cases under tariff 2 (architectural fields only; BKART2 binds `tariff_id`). Regenerate after an intentional contract change: `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_xl_gfx_c`.
