@@ -138,7 +138,7 @@ In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx
 
 ![BilISA ISA map: RV32I base, custom-0 XL_GFX, custom-1 AME reserve, custom-2 XL_SYS, custom-3 future control](../assets/examples/bilisa-isa-map.svg)
 
-*Figure 2 — Opcode map. Solid = decoded by `BilVm` today (`dot4`/`madd4`/`pack_rgba8`, `cfg_tile`/`pulse_mac`/`drain_acc`); dashed = reserved/empty; custom-3 (`bil.weaken`, `bil.out`, `bil.out_buf`) is live under `bilisa/2` only (V1 illegal; figure predates M1 and labels it a target).*
+*Figure 2 — Opcode map. Solid green = decoded (`dot4`/`madd4`/`pack_rgba8`, `cfg_tile`/`pulse_mac`/`drain_acc` in V1; custom-3 `bil.weaken`/`bil.out`/`bil.out_buf` under `bilisa/2` only). Dashed amber = reserved/empty. V1 custom-3 stays illegal.*
 
 ### Allocation table (frozen)
 

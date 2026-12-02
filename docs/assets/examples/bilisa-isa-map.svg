@@ -112,16 +112,19 @@
     <text x="754" y="470.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">other funct7 -&gt; illegal</text>
   </g>
   <g id="shape_15" filter="url(#shadow)">
-    <rect x="900" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="2,4" />
-    <text x="1034" y="391.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-3 · 0x7B</text>
-    <text x="1034" y="405.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Crucible control reserve</text>
-    <text x="1034" y="419.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">FUTURE · illegal in V1</text>
-    <text x="1034" y="434.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">M1 / bilisa/2 targets:</text>
-    <text x="1034" y="448.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil.weaken, bil.out</text>
-    <text x="1034" y="463.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(not shipped)</text>
+    <rect x="900" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="1034" y="376.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-3 · 0x7B</text>
+    <text x="969.66" y="391.13" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="92.01" lengthAdjust="spacingAndGlyphs">Crucible control</text>
+    <text x="1061.67" y="391.13" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="36.68" lengthAdjust="spacingAndGlyphs"> · LIVE</text>
+    <text x="1034" y="405.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bilisa/2 (`PATH_TAG_V2`)</text>
+    <text x="1034" y="419.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil.weaken funct7=0000001</text>
+    <text x="1034" y="434.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil.out funct7=0000010</text>
+    <text x="1034" y="448.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil.out_buf funct7=0000011</text>
+    <text x="1034" y="463.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">V1 (`bilisa`): illegal</text>
+    <text x="1034" y="477.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">other funct7 -&gt; illegal</text>
   </g>
   <g id="text_16">
-    <text x="60" y="535.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">solid green = decoded by BilVm today · dashed amber = reserved/empty · dotted grey = future (M1) · all other funct fields: IllegalOpcode</text>
+    <text x="60" y="535.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">solid green = decoded (V1 XL + bilisa/2 custom-3) · dashed amber = reserved/empty · V1 custom-3 illegal · all other funct fields: IllegalOpcode</text>
   </g>
   <g id="text_17">
     <text x="60" y="553.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">all XL operands are u32 arena offsets (16 B GFX descriptors / 16 B tile cfg); funct3 = 000 for every XL op</text>
@@ -145,6 +148,33 @@
     <text x="615" y="672.58" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500"><tspan x="615" dy="0">shared framing: code_digest</tspan> <tspan x="615" dy="13.2">· out_digest · artifact_digest</tspan> <tspan x="615" dy="13.2">same trust order: load &gt; run &gt; dispose &gt; ratify</tspan></text>
   </g>
   <g id="caption_22">
-    <text x="159.09" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="911.81" lengthAdjust="spacingAndGlyphs">STRICT DECODE: UNDEFINED ENCODINGS ARE NEVER NOPS · SOFTISA STAYS THE SEALED DEFAULT UNTIL PARITY-CLASS</text>
+    <text x="229.94" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="10" lengthAdjust="spacingAndGlyphs">S</text>
+    <text x="239.94" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="35.33" lengthAdjust="spacingAndGlyphs">TRICT</text>
+    <text x="275.27" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="279.44" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="51.34" lengthAdjust="spacingAndGlyphs">DECODE</text>
+    <text x="330.78" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="8.33" lengthAdjust="spacingAndGlyphs">: </text>
+    <text x="339.11" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="70" lengthAdjust="spacingAndGlyphs">UNDEFINED</text>
+    <text x="409.11" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="413.28" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="72.67" lengthAdjust="spacingAndGlyphs">ENCODINGS</text>
+    <text x="485.95" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="490.12" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="24.67" lengthAdjust="spacingAndGlyphs">ARE</text>
+    <text x="514.8" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="518.96" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="41.34" lengthAdjust="spacingAndGlyphs">NEVER</text>
+    <text x="560.31" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="36.67" lengthAdjust="spacingAndGlyphs"> NOP</text>
+    <text x="596.98" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="8" lengthAdjust="spacingAndGlyphs">S</text>
+    <text x="604.98" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="23.33" lengthAdjust="spacingAndGlyphs"> · S</text>
+    <text x="628.32" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="23.99" lengthAdjust="spacingAndGlyphs">OFT</text>
+    <text x="652.31" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="28.34" lengthAdjust="spacingAndGlyphs">ISA </text>
+    <text x="680.66" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="39.35" lengthAdjust="spacingAndGlyphs">STAYS</text>
+    <text x="720" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="724.17" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="24" lengthAdjust="spacingAndGlyphs">THE</text>
+    <text x="748.17" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="752.34" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="47.36" lengthAdjust="spacingAndGlyphs">SEALED</text>
+    <text x="799.69" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="803.86" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="54.67" lengthAdjust="spacingAndGlyphs">DEFAULT</text>
+    <text x="858.53" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="4.17" lengthAdjust="spacingAndGlyphs"> </text>
+    <text x="862.7" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="34.67" lengthAdjust="spacingAndGlyphs">UNTIL</text>
+    <text x="897.37" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="63.34" lengthAdjust="spacingAndGlyphs"> PARITY-</text>
+    <text x="960.71" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="12" textLength="39.35" lengthAdjust="spacingAndGlyphs">CLASS</text>
   </g>
 </svg>

@@ -60,14 +60,14 @@ def diagram() -> Diagram:
                 None,
             ),
             (
-                "**custom-3 · 0x7B**\n**Crucible control reserve**\nFUTURE · illegal in V1\nM1 / bilisa/2 targets:\nbil.weaken, bil.out\n(not shipped)",
-                MUTED,
-                "2,4",
+                "**custom-3 · 0x7B**\n**Crucible control** · LIVE\nbilisa/2 (`PATH_TAG_V2`)\nbil.weaken funct7=0000001\nbil.out funct7=0000010\nbil.out_buf funct7=0000011\nV1 (`bilisa`): illegal\nother funct7 -> illegal",
+                GREEN,
+                None,
             ),
         ]
         for i, (label, accent, dash) in enumerate(quads):
             node(diag, label, 268, 150, parent=cust, dx=20 + i * 280, dy=48, accent=accent, dash=dash, font_size=12)
-        note(diag, "solid green = decoded by BilVm today · dashed amber = reserved/empty · dotted grey = future (M1) · all other funct fields: IllegalOpcode", 60, 532, size=11)
+        note(diag, "solid green = decoded (V1 XL + bilisa/2 custom-3) · dashed amber = reserved/empty · V1 custom-3 illegal · all other funct fields: IllegalOpcode", 60, 532, size=11)
         note(diag, "all XL operands are u32 arena offsets (16 B GFX descriptors / 16 B tile cfg); funct3 = 000 for every XL op", 60, 550, size=11)
 
         # ---- path tags ---------------------------------------------------------------

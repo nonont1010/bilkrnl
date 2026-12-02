@@ -55,9 +55,9 @@ def diagram() -> Diagram:
         )
         caps = node(
             diag,
-            "**Cap poset** (weaken-only)\nNone < Compute < IoOutBounded\ngates every step: needs >= Compute",
+            "**Cap poset** (weaken-only)\nNone < Compute < IoOutBounded\ngates every step: needs >= Compute\nbilisa/2: bil.weaken (custom-3)",
             240,
-            80,
+            96,
             parent=acct,
             dx=20,
             dy=150,
@@ -65,9 +65,9 @@ def diagram() -> Diagram:
         )
         out = node(
             diag,
-            "**out** bounded byte FIFO\nsole writer: sys.drain_acc\n(needs IoOutBounded)",
+            "**out** bounded byte FIFO\nwriters: bil.out / bil.out_buf\n(bilisa/2 custom-3) · sys.drain_acc\n(needs IoOutBounded)",
             240,
-            80,
+            96,
             parent=acct,
             dx=260,
             dy=150,
