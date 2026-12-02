@@ -42,7 +42,7 @@
 
 1. **M1** — `bilisa/2` Crucible contract + `ECALL` fault policy (M0 freezes landed).  
 2. **M1 spike** — design `bil.weaken`/`bil.out` encodings on custom-3.  
-3. SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).
+3. ~~SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).~~ **Done** (2026-12-01) — all seven SoftISA chamber workloads green under opt-in `softcpu-qemu`; see [`CHECKPOINT.md`](../CHECKPOINT.md).
 
 **Default:** start **M1**.
 
