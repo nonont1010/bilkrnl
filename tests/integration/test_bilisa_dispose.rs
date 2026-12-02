@@ -1,5 +1,5 @@
 //! TC-14 (BilISA): every `BilVm` zeroize-manifest field reads zero after dispose, and the
-//! enclave cannot run again without a fresh load. `docs/isa/bilisa-rv32i.md` §9.
+//! enclave cannot run again without a fresh load. `docs/isa/bilisa-rv32i.md` §8.2.
 
 use bilkrnl_core::bilisa::slot::{bil_blast, BilIsaEnclaveSlot};
 use bilkrnl_core::bilisa::workloads::{Asm, DATA};
@@ -94,7 +94,7 @@ fn tc14_bilisa_all_manifest_fields_zero_after_dispose() {
     slot.dispose(id).unwrap();
 
     let r = slot.disposed_residue(id).expect("disposed probe");
-    // Enumerated manifest fields (docs/isa/bilisa-rv32i.md §9).
+    // Enumerated manifest fields (docs/isa/bilisa-rv32i.md §8.2).
     assert_eq!(r.mem.len(), 4096, "arena kept full size");
     assert!(r.mem.iter().all(|&b| b == 0), "mem");
     assert!(r.out.is_empty(), "out");

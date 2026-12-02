@@ -4,7 +4,7 @@
 //! Mirrors [`crate::enclave::EnclaveSlot`] (SoftISA, unchanged) for [`BilVm`]. Unlike the SoftISA
 //! slot — which only zeroes a memory clone after `Ran` — dispose here calls the real
 //! [`BilVm::zeroize`] on the live VM, then snapshots **every** zeroize-manifest field
-//! (`docs/isa/bilisa-rv32i.md` §9) so tests can prove nothing survived.
+//! (`docs/isa/bilisa-rv32i.md` §8.2) so tests can prove nothing survived.
 //!
 //! Digest framing is untouched: [`BilVm::run`] produces the same [`EnclaveResult`] as before;
 //! the caller still ratifies (`bilisa_ratify` for `bilisa/2`, `chamber_ratify` for V1).

@@ -240,6 +240,28 @@ Total length = 7 + 4 + 2 + 2 + 2 + 1 + 8 + 4 + `out_len` + 32 + 32 = `94 + out_l
 
 **Registry.** `bilisa/2` jobs are named `bilisa2_<workload>` (`bilisa2_policy`, `bilisa2_rev4`, `bilisa2_rot4`, `bilisa2_sum4`, `bilisa2_cmp4`, `bilisa2_lenN`, `bilisa2_pack2`). Their sealed payloads and `ExactBytes` equal the SoftISA twins; **`cycles` and `code_digest` (hence the artifact digest) differ** because the guest is RV32I, not SoftISA. Goldens: `tests/bilisa/golden/v2_*`.
 
+### 8.2 Dispose lifecycle and zeroize manifest (M2)
+
+BilISA has the same single-flight lifecycle as the SoftISA `EnclaveSlot`, as a separate type so SoftISA behaviour is untouched: `bilisa::slot::BilIsaEnclaveSlot` — phases `Loaded` → `Ran` → `Disposed`. Second `load` while not disposed → `BilLoadError::Busy`; a bad image → `BilLoadError::Init(FaultKind)`; `run` twice → `RunError::AlreadyRan`; `run` after dispose → `RunError::Disposed`; `dispose` is idempotent and also valid straight from `Loaded`. `bil_blast(slot, path, code, entry, budget, caps)` = load → run → dispose. **The caller ratifies only after dispose** (`bilisa_ratify` for `bilisa/2`, `chamber_ratify` for V1). Unlike SoftISA's slot (which zeroes a memory clone), `dispose` calls the real `BilVm::zeroize` on the live VM and then snapshots every manifest field into a `BilResidue` (`disposed_residue(id)`, TC-14 probe).
+
+**Normative zeroize manifest** — a conforming second body (e.g. C `bil_bilisa.c`) must clear exactly these on dispose:
+
+| # | State (`BilVm` field) | After dispose | C body field |
+|---|-----------------------|---------------|--------------|
+| 1 | `mem` — whole arena, all `max_mem_pages × 4096` bytes (code, sealed data, stack/scratch) | every byte `0x00`; length kept | `mem` |
+| 2 | `out` — guest output buffer | emptied (bytes zeroed first) | `out`, `out_len` |
+| 3 | `x[0..32]` — integer register file | all `0` | `x[32]` |
+| 4 | `pc` | `0` | `pc` |
+| 5 | `caps` | `Cap::None` | `caps` |
+| 6 | `account` — `cycles`, `out_bytes`, `mem_high_water_pages` | all `0` (`BudgetAccount::default()`) | `account` |
+| 7 | `xl_sys` — tile cfg (`m,n,k,accum_w_bits,a_base`), `pulse_ctr`, private `configured`, private `acc` | `XlSysState::default()` | `xl_sys` (C body: no XL ⇒ always default) |
+
+**Retained (non-secret configuration, not residue):** `budget` (the ratify contract), `path` (`V1`/`V2`), `code_digest` / `code_len` (public image identity — they appear in the artifact). The returned `EnclaveResult` (`out` copy, digests) is the *intended* output and outlives dispose; everything above does not.
+
+TC-14 for BilISA (`tests/integration/test_bilisa_dispose.rs`) drives a workload that dirties all seven rows (control test proves it on a bare VM), disposes through the slot, and asserts each row; `BilResidue::is_clear` is checked field-by-field for non-vacuity.
+
+**Retire-trace hook (future, not implemented).** A per-retire record `(pc, insn_word, rd, rd_value, mem_addr?, cycles_after)` emitted by `BilVm::step` is the intended DPI/Spike differential interface. M2 lockstep compares final results only (`code_digest`, `out_digest`, BKART2 artifact digest, `exit`/fault, `cycles`).
+
 ---
 
 ## 9. SoftISA comparison (V1)
