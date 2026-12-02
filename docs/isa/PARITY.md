@@ -119,6 +119,19 @@ No RISC-V toolchain (`spike`, `riscv*-gcc`, `qemu-system-riscv*`) is available i
 3. Misaligned `lh/lw/sh/sw` follows Spike's `--misaligned` mode matching [`bilisa-rv32i.md` §3](bilisa-rv32i.md) (allowed, LE).
 4. Runs in a separate optional verify tier (SKIP when `spike` is missing), never in `--quick`.
 
+## `bilisa/2` `tariff_id = 2` — XL pulse tariff + int8 tile (3A M3)
+
+Path tag stays **`bilisa/2`**; the BKART2 `tariff_id` field is **`2`** for these jobs. `tariff_id = 1` rows above (all `v2_*` goldens, `bilisa2_*` jobs) and the V1 / SoftISA goldens are **frozen**; new tensor goldens use the new prefix `tests/bilisa/golden/v2t2_*`. Spec (normative): [`xl-sys.md` M3](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2), [`bilisa-rv32i.md` §8.3](bilisa-rv32i.md#83-tariff_id--2-xl-pulse-profile-m3), descriptor shape in [`xl-gfx.md`](xl-gfx.md).
+
+| Behavior | `tariff_id = 1` | `tariff_id = 2` |
+|----------|-----------------|-----------------|
+| Entry point | `BilVm::new_v2` | `BilVm::new_v2_tariff2` (`BilTariff::XlPulse`; V2 only) |
+| Cycles | flat 1 / insn | flat 1 / insn **+ surcharge** on tile ops: `load_row_a`/`load_col_b` `⌈K/4⌉`, `pulse_mac` `⌈M·N/16⌉`, `store_slice_c` `⌈M·N/4⌉`, `cfg_tile` `0` |
+| `custom-2` | V1 scalar `cfg_tile`/`pulse_mac`/`drain_acc` | int8×int8→i32 tile: `cfg_tile` (v2 cfg), `load_row_a`, `load_col_b`, `pulse_mac`, `store_slice_c`; `drain_acc` illegal |
+| `custom-0` (XL_GFX) | live, flat | live, flat (no surcharge) |
+| Tensor → `out` | n/a | guest `store_slice_c` + `bil.out_buf`; ratify `OutPred::Sha256Eq` |
+| C body (`bil_bilisa.c`) | custom-0/2 ⇒ `IllegalInsn` | custom-2 tile ops executed (`bil_bilisa_init_tariff`); custom-0 still `IllegalInsn` |
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).

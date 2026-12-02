@@ -1,3 +1,26 @@
+# SDD progress — 3A M3 large math v2 (custom XL)
+
+Plan: `docs/superpowers/plans/2026-12-02-bilisa-m3-large-math.md` · Branch: `sdd/bilisa-m3` · Base: `319a85f`
+(M2 ledger preserved below.)
+
+Execution note: run as a subagent that cannot spawn further subagents, so tasks are implemented directly
+by the controller; per-task review = self-review + mutation testing + `verify.sh --quick`.
+**No independent reviewer subagent dispatched.**
+
+| Task | Status | Commit | Notes |
+|------|--------|--------|-------|
+| 1 Spec freeze | pending | | |
+| 2 Rust tariff + tile | pending | | |
+| 3 Sha256Eq tensor fixtures | pending | | |
+| 4 C XL port + lockstep | pending | | |
+| 5 Hub closeout | pending | | |
+
+## Decisions
+
+- `tariff_id=2` = "XL pulse" profile: new `BilTariff::XlPulse`, selected only via `BilVm::new_v2_tariff2` (path V2). Tariff 1 / V1 / SoftISA untouched.
+
+---
+
 # SDD progress — 3A M2 BilISA lifecycle + second body
 
 Plan: `docs/superpowers/plans/2026-12-01-bilisa-m2-lifecycle-second-body.md` · Branch: `sdd/bilisa-m2` · Base: `7de1688`

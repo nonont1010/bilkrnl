@@ -1,6 +1,6 @@
 # BilISA — XL_SYS (systolic tile / mem-compute)
 
-**Status:** Draft (Phase 3)  
+**Status:** Draft (Phase 3) · **M3 frozen:** int8 tile v2 + pulse tariff under `bilisa/2` `tariff_id = 2` ([below](#m3--int8-tile-v2-bilisa2-tariff_id--2))  
 **ADR:** [ADR-0001 Accepted](../adr/0001-bilisa-rv-crucible.md) (session 2026-11-28)  
 **Base ISA:** [`bilisa-rv32i.md`](bilisa-rv32i.md) · **Sibling:** [`xl-gfx.md`](xl-gfx.md)  
 **Roadmap:** [`2a-bilisa-crucible.md`](../roadmap/2a-bilisa-crucible.md) Phase 3  
@@ -127,20 +127,107 @@ Names are stable **candidates**; bit patterns in [Encoding (frozen sketch)](#enc
 
 **V1 decode status:** `sys.cfg_tile`, `sys.pulse_mac`, and `sys.drain_acc` are
 live in `BilVm`; every other custom-2 `funct7` remains illegal. **custom-3**
-(`0x7B`) is untouched and illegal.
+(`0x7B`) is untouched and illegal. **`bilisa/2` `tariff_id = 2` (M3)** additionally
+decodes `sys.load_row_a`, `sys.load_col_b` and `sys.store_slice_c` and re-defines
+`cfg_tile` / `pulse_mac` / `drain_acc` — see [M3](#m3--int8-tile-v2-bilisa2-tariff_id--2).
 
 | Mnemonic | opcode hex | funct3 | funct7 | notes |
 |----------|------------|--------|--------|-------|
-| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | `rs1` = V1 tile cfg `u32` arena offset; `rs2`/`rd` unused |
-| `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | descriptor operands are `u32` arena offsets; register binding TBD |
-| `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.cfg_tile` | `0x5B` | `0b000` | `0b1000001` | `rs1` = tile cfg `u32` arena offset (V1 scalar cfg, or tile v2 cfg under `tariff_id = 2`); `rs2`/`rd` unused |
+| `sys.load_row_a` | `0x5B` | `0b000` | `0b1000010` | `tariff_id = 2`: `rs1` = operand descriptor `u32` arena offset (int8 row of A); `rs2`/`rd` unused; illegal under `tariff_id = 1` / V1 |
+| `sys.load_col_b` | `0x5B` | `0b000` | `0b1000011` | `tariff_id = 2`: `rs1` = operand descriptor `u32` arena offset (int8 column of B); `rs2`/`rd` unused; illegal under `tariff_id = 1` / V1 |
 | `sys.pulse_mac` | `0x5B` | `0b000` | `0b1000100` | V1 scalar MAC; `rs1`/`rs2`/`rd` unused |
 | `sys.drain_acc` | `0x5B` | `0b000` | `0b1000101` | append LE `u32` accumulator to bounded `out` |
-| `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | descriptor operands are `u32` arena offsets; register binding TBD |
+| `sys.store_slice_c` | `0x5B` | `0b000` | `0b1000110` | `tariff_id = 2`: `rs1` = operand descriptor `u32` arena offset (i32 destination for the whole `M×N` tile); `rs2`/`rd` unused; illegal under `tariff_id = 1` / V1 |
 | `sys.sync_tile` | `0x5B` | `0b000` | `0b1000111` | descriptor operands are `u32` arena offsets; register binding TBD |
 | `sys.zero_tile` | `0x5B` | `0b000` | `0b1001000` | descriptor operands are `u32` arena offsets; register binding TBD |
 | `sys.halt_tile` | `0x5B` | `0b000` | `0b1001001` | descriptor operands are `u32` arena offsets; register binding TBD |
 | `sys.atomic_add_c` | `0x5B` | `0b000` | `0b1001010` | descriptor operands are `u32` arena offsets; register binding TBD |
+
+## M3 — int8 tile v2 (`bilisa/2`, `tariff_id = 2`)
+
+**Frozen in 3A M3.** Everything in this section is **normative for `bilisa/2` jobs sealed under `tariff_id = 2`** (BKART2 `tariff_id` field = `2`, see [`bilisa-rv32i.md` §8.3](bilisa-rv32i.md#83-tariff_id--2-xl-pulse-profile-m3)). The V1 scalar stub above (`cfg_tile` 16-byte cfg + `pulse_mac` + `drain_acc`) is **unchanged** and remains the only XL_SYS behavior under V1 `bilisa` and `bilisa/2` `tariff_id = 1`; its goldens are frozen. A VM runs under exactly one tariff, chosen at load (`BilVm::new_v2_tariff2`); **a different tariff ⇒ a different `tariff_id` ⇒ a different digest**, so the two profiles can never alias.
+
+### Profile (what `tariff_id = 2` changes)
+
+| Opcode (`custom-2`, `funct3 = 000`) | `tariff_id = 1` / V1 | `tariff_id = 2` |
+|---|---|---|
+| `sys.cfg_tile` (`funct7 = 0b1000001`) | V1 scalar cfg | **tile v2 cfg** ([below](#tile-v2-cfg-16-bytes)) |
+| `sys.load_row_a` (`0b1000010`) | illegal | **live**: stage one row of A |
+| `sys.load_col_b` (`0b1000011`) | illegal | **live**: stage one column of B |
+| `sys.pulse_mac` (`0b1000100`) | V1 scalar MAC | **tile MAC step** (one `k` slice) |
+| `sys.drain_acc` (`0b1000101`) | V1 scalar drain | **illegal** (use `store_slice_c` then `bil.out_buf`) |
+| `sys.store_slice_c` (`0b1000110`) | illegal | **live**: store the i32 accumulator tile to guest RAM |
+| `sys.sync_tile`, `sys.zero_tile`, `sys.halt_tile`, `sys.atomic_add_c` | illegal | illegal (not in M3) |
+
+Illegal means `IllegalOpcode(0x5b)` (re-tagged `IllegalInsn(word)` under `bilisa/2`). All live tile ops need only `caps ≥ Compute` (the base gate) — they never touch `out`; tensors reach `out` only through guest `bil.out_buf` (charged against `max_out_bytes`, bounds-checked, needs `IoOutBounded`). Under `tariff_id = 2`, XL_GFX (custom-0) behaves exactly as under `tariff_id = 1` and costs a flat 1 cycle (no surcharge).
+
+### XL operand descriptor (frozen)
+
+Every pointer that names a tensor is a **`u32` offset into the guest RAM arena** (XLEN-neutral; never a host pointer; unchanged on any future RV64 path). Operand descriptors reuse the 16-byte little-endian [XL_GFX descriptor](xl-gfx.md#v1-descriptor-frozen) shape and field order:
+
+| Offset | Type | Field | XL_SYS tile meaning |
+|--------|------|-------|---------------------|
+| 0 | `u32` | `base` | arena offset of element 0 |
+| 4 | `u32` | `len_elems` | element count; **must equal** the count the op requires (`K` for ingest, `M·N` for `store_slice_c`) |
+| 8 | `u32` | `stride_bytes` | byte stride between elements; `0` ⇒ dense (`width_bytes`) |
+| 12 | `u32` | `width_bytes` | `1` (int8) for `load_row_a` / `load_col_b`; `4` (i32) for `store_slice_c` |
+
+The descriptor is read as four 4-byte accesses at `D+0, D+4, D+8, D+12` (the RV32I `LW` path: bounds + `mem_high_water` accounting). Element `i` lives at `base + i·stride` (checked `u32` arithmetic); each element access is a 1-byte (ingest) or 4-byte (store) access through the same memory path. Overflow, an out-of-RAM access, a `len_elems` mismatch or a wrong `width_bytes` ⇒ **`MemOob`**. The descriptor register is `rs1` (value = descriptor arena offset); `rs2`/`rd` are unused. Layouts are element-order only: A is row-major, a B column may be strided (`stride_bytes = N` over a row-major `K×N` B).
+
+### Tile v2 cfg (16 bytes)
+
+`sys.cfg_tile` reads 4 LE words at `rs1`, `rs1+4`, `rs1+8`, `rs1+12` (the same shape as the V1 cfg so one reader serves both):
+
+| Offset | Type | Field | Constraint |
+|--------|------|-------|------------|
+| 0 | `u16` | `M` | `1..=16` |
+| 2 | `u16` | `N` | `1..=16` |
+| 4 | `u16` | `K` | `1..=64` |
+| 6 | `u16` | `accum_w_bits` | must be `32` |
+| 8 | `u32` | `operand_kind` | must be `1` = **S8S8→S32** (int8 × int8 → i32); other kinds reserved |
+| 12 | `u32` | `reserved` | must be `0` |
+
+Any violated constraint ⇒ `IllegalOpcode(0x5b)` (after the four word reads, so an unreadable cfg is `MemOob` first). A valid `cfg_tile` **starts a fresh epoch** and may be reissued at any time: A/B staging cleared, accumulators zeroed, `pulse_ctr = k_ctr = rows = cols = 0`.
+
+### Tile state
+
+`M,N,K`; `a_stage` (`M` rows × `K` int8); `b_stage` (`N` columns × `K` int8); `acc` (`M×N` i32, row-major, init `0`); `rows`, `cols` (ingested counts); `k_ctr` (pulses done this epoch); `pulse_ctr` (monotonic per epoch, equals `k_ctr`); `configured`. All of it is XL_SYS state in the dispose manifest ([`bilisa-rv32i.md` §8.2](bilisa-rv32i.md#82-dispose-lifecycle-and-zeroize-manifest-m2) row 7) and is zeroed by dispose.
+
+### Ops (tariff 2)
+
+| Op | Preconditions (else `IllegalOpcode(0x5b)`) | Effect |
+|----|---|---|
+| `cfg_tile` | — | as above |
+| `load_row_a` | configured; `rows < M`; `k_ctr == 0` | read desc (`len_elems == K`, `width_bytes == 1`), read `K` int8 elements, **then** `a_stage[rows] ← row`, `rows += 1` (all-or-nothing) |
+| `load_col_b` | configured; `cols < N`; `k_ctr == 0` | same for `b_stage[cols]` |
+| `pulse_mac` | configured; `rows == M`; `cols == N`; `k_ctr < K` | for every `(m, n)`: `acc[m·N+n] ← acc[m·N+n] +₃₂ (i32)a[m][k] · (i32)b[n][k]` (`+₃₂` = wrapping i32 add; operands sign-extended) with `k = k_ctr`; then `k_ctr += 1`, `pulse_ctr += 1` |
+| `store_slice_c` | configured; `k_ctr == K` | read desc (`len_elems == M·N`, `width_bytes == 4`); for `i = 0..M·N` in order store `acc[i]` as LE i32 at `base + i·stride`. May be issued repeatedly; stores are sequential (a fault mid-way leaves earlier elements written; dispose zeroes RAM anyway) |
+
+Row/column ingest in any interleaving is allowed, but ingest after the first pulse is not (staging is frozen once `k_ctr > 0`) and a second ingest of the same slot (rows past `M`, cols past `N`) is the **port-conflict fault**. After all `K` pulses `acc = A·B` exactly (the i32 sum cannot overflow for `K ≤ 64`: `|acc| ≤ 64·128·128 = 2²⁰`).
+
+### Pulse tariff (closed form)
+
+Charge order is ADR-0002's (**base 1 cycle first, unchanged**, then `Compute`, fetch, decode). `tariff_id = 2` adds one **surcharge** event inside *execute* of each live tile op: after the op's state preconditions pass, **before** any descriptor/element access or state change. A precondition failure pays only the base cycle. Surcharge `S` (extra cycles, `⌈x/y⌉` = ceiling division, `M,N,K` from the configured tile):
+
+| Op | `S` (extra cycles) | Rationale |
+|----|--------------------|-----------|
+| `cfg_tile` | `0` | descriptor-sized, covered by the base cycle |
+| `load_row_a`, `load_col_b` | `⌈K / 4⌉` | 4 int8 elements per ingest beat |
+| `pulse_mac` | `⌈M·N / 16⌉` | 16 PEs fire per beat (`16` = tariff constant, **not** the physical array width) |
+| `store_slice_c` | `⌈M·N / 4⌉` | 4 i32 words per drain beat |
+
+Each tile op therefore retires in `1 + S` cycles. For one complete tile epoch (`cfg_tile`, `M` rows, `N` columns, `K` pulses, one `store_slice_c`) the tile ops alone cost
+
+```text
+T(M,N,K) = 1 + (M + N)·(1 + ⌈K/4⌉) + K·(1 + ⌈M·N/16⌉) + (1 + ⌈M·N/4⌉)
+```
+
+(plus the guest's RV32I glue and `bil.out_buf` at 1 cycle each). Example `M=2, N=3, K=4`: `1 + 5·2 + 4·2 + (1+2) = 22`. `S` depends only on the cfg dimensions — never on data values, timing, or the physical array. If the surcharge pushes `cycles` past `max_cycles` the run ends `BudgetExceeded` (same as the base charge: `cycles` keeps the over-limit total, `pc` is unchanged, nothing else happens).
+
+### Ratify
+
+Tensors are checked with **`OutPred::Sha256Eq`** over the disposed `out`: the guest `store_slice_c`s the tile and emits it with `bil.out_buf`, so the digest is over the honest LE i32 row-major bytes (`4·M·N`). The expected digest is derived from an independent host matmul, never from a VM run.
 
 ## Faults
 
@@ -178,7 +265,7 @@ Trust order unchanged: **load → run → dispose → crucible_ratify → digest
 
 ## Open items (Phase 3)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`, and the `u32` arena-offset pointer model. **Still TBD:** port ingest immediates and rs1/rs2/rd binding for ops outside this scalar stub.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte V1 tile cfg used by `cfg_tile`/`pulse_mac`/`drain_acc`, the `u32` arena-offset pointer model, and (M3) the `tariff_id = 2` int8 tile v2: operand descriptor, tile cfg, `load_row_a` / `load_col_b` / `pulse_mac` / `store_slice_c` semantics and pulse tariff. **Still TBD:** `sync_tile`, `zero_tile`, `halt_tile`, `atomic_add_c` register binding; other `operand_kind`s (int4, bf16, …); `drain_acc` into `out` for tile mode.
 
 ## See also
 

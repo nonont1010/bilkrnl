@@ -122,7 +122,7 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 ## 6. Architectural time
 
-Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault. `bilisa/2` keeps **`tariff_id = 1`** (flat 1 cycle / insn, including XL ops) in M1 — a non-flat XL tariff (closed-form cost by descriptor counts) **requires a new `tariff_id`** and new goldens; it must not silently re-price `tariff_id = 1`.
+Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault. `bilisa/2` keeps **`tariff_id = 1`** (flat 1 cycle / insn, including XL ops) — a non-flat XL tariff (closed-form cost by descriptor counts) **requires a new `tariff_id`** and new goldens; it must not silently re-price `tariff_id = 1`. 3A M3 ships exactly that: **`tariff_id = 2`**, the XL pulse profile ([§8.3](#83-tariff_id--2-xl-pulse-profile-m3)).
 
 ![BilISA target microarchitecture: in-order core, retire-time accounting, post-commit XL engines, base+bound SRAM, MICRORESET](../assets/examples/bilisa-microarchitecture.svg)
 
@@ -134,7 +134,7 @@ Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md):
 
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**. Under **`bilisa/2`** (`PATH_TAG_V2`), custom-3 additionally decodes the three Crucible control ops in [§7.1](#71-custom-3-crucible-control-bilisa2); custom-1 stays illegal.
+In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**. Under **`bilisa/2`** (`PATH_TAG_V2`), custom-3 additionally decodes the three Crucible control ops in [§7.1](#71-custom-3-crucible-control-bilisa2); custom-1 stays illegal. Under **`bilisa/2` `tariff_id = 2`** the custom-2 space is the int8 tile v2 profile of [`xl-sys.md`](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2) (`load_row_a` / `load_col_b` / `store_slice_c` live; `cfg_tile` / `pulse_mac` redefined; `drain_acc` illegal) — see [§8.3](#83-tariff_id--2-xl-pulse-profile-m3).
 
 ![BilISA ISA map: RV32I base, custom-0 XL_GFX, custom-1 AME reserve, custom-2 XL_SYS, custom-3 future control](../assets/examples/bilisa-isa-map.svg)
 
@@ -197,7 +197,7 @@ Crucible artifacts remain comparable to SoftISA framing (`code_digest`, `out_dig
 | `artifact_digest` | Same composition as SoftISA (`exit_tag ‖ cycles ‖ out ‖ code_digest ‖ out_digest`) |
 | Path tag | Fixtures, CI greps, and [`PARITY.md`](PARITY.md) siblings keyed **`bilisa/`** vs **`softisa/`** |
 
-**OutPred (V1 demos):** default **`ExactBytes`** — ratify compares disposed `out` to a constant byte sequence (same pattern as [`SOFTISA-GUIDE.md`](../SOFTISA-GUIDE.md) workloads). **Sha256Eq** / **LenLe** are reserved for XL_GFX / XL_SYS tensor outputs (ADR-0001); not required for RV32I-only smoke tests.
+**OutPred (V1 demos):** default **`ExactBytes`** — ratify compares disposed `out` to a constant byte sequence (same pattern as [`SOFTISA-GUIDE.md`](../SOFTISA-GUIDE.md) workloads). **Sha256Eq** / **LenLe** are reserved for XL_GFX / XL_SYS tensor outputs (ADR-0001); not required for RV32I-only smoke tests. From 3A M3 the `bilisa/2` `tariff_id = 2` tensor jobs ratify with `OutPred::Sha256Eq` over the honest `bil.out_buf` bytes ([§8.3](#83-tariff_id--2-xl-pulse-profile-m3)).
 
 Until BilISA PARITY exists, production sealed jobs and verify gates remain on the SoftISA path.
 
@@ -215,7 +215,7 @@ Path tag **`bilisa/2`** (`PATH_TAG_V2`) is a **new** path; V1 `bilisa` and SoftI
 | magic | 7 B | `"BKART2\0"` (`42 4b 41 52 54 32 00`) |
 | `isa_id` | u32 LE | `2` (BilISA; SoftISA would be `1`) |
 | `isa_version` | u16 LE | `2` |
-| `tariff_id` | u16 LE | `1` — flat 1 cycle / insn (see [§6](#6-architectural-time)); a different tariff ⇒ a different id |
+| `tariff_id` | u16 LE | `1` — flat 1 cycle / insn (see [§6](#6-architectural-time)); **`2`** — XL pulse profile ([§8.3](#83-tariff_id--2-xl-pulse-profile-m3)); a different tariff ⇒ a different id |
 | `fault_kind` | u16 LE | `0` for `Halt` / `BudgetExceeded`; otherwise the code below |
 | `exit_tag` | u8 | `0` Halt, `1` BudgetExceeded, `2` Fault (same as legacy `artifact_bytes`) |
 | `cycles`, `out_len`, `out`, `code_digest`, `out_digest` | as legacy | same widths/encoding as SoftISA `artifact_bytes` |
@@ -254,13 +254,29 @@ BilISA has the same single-flight lifecycle as the SoftISA `EnclaveSlot`, as a s
 | 4 | `pc` | `0` | `pc` |
 | 5 | `caps` | `Cap::None` | `caps` |
 | 6 | `account` — `cycles`, `out_bytes`, `mem_high_water_pages` | all `0` (`BudgetAccount::default()`) | `account` |
-| 7 | `xl_sys` — tile cfg (`m,n,k,accum_w_bits,a_base`), `pulse_ctr`, private `configured`, private `acc` | `XlSysState::default()` | `xl_sys` (C body: no XL ⇒ always default) |
+| 7 | `xl_sys` — tile cfg (`m,n,k,accum_w_bits,a_base`), `pulse_ctr`, private `configured`, private `acc`; **M3 tile v2:** `a_stage` / `b_stage` int8 staging, `acc` i32 tile, `rows` / `cols` / `k_ctr` counters, operand kind | `XlSysState::default()` (staging and accumulator bytes are overwritten with `0` before release) | `xl_sys` (C body: fixed-size tile arrays + counters, all zero) |
 
-**Retained (non-secret configuration, not residue):** `budget` (the ratify contract), `path` (`V1`/`V2`), `code_digest` / `code_len` (public image identity — they appear in the artifact). The returned `EnclaveResult` (`out` copy, digests) is the *intended* output and outlives dispose; everything above does not.
+**Retained (non-secret configuration, not residue):** `budget` (the ratify contract), `path` (`V1`/`V2`), `tariff` (`tariff_id`, part of the artifact), `code_digest` / `code_len` (public image identity — they appear in the artifact). The returned `EnclaveResult` (`out` copy, digests) is the *intended* output and outlives dispose; everything above does not.
 
 TC-14 for BilISA (`tests/integration/test_bilisa_dispose.rs`) drives a workload that dirties all seven rows (control test proves it on a bare VM), disposes through the slot, and asserts each row; `BilResidue::is_clear` is checked field-by-field for non-vacuity.
 
 **Retire-trace hook (future, not implemented).** A per-retire record `(pc, insn_word, rd, rd_value, mem_addr?, cycles_after)` emitted by `BilVm::step` is the intended DPI/Spike differential interface. M2 lockstep compares final results only (`code_digest`, `out_digest`, BKART2 artifact digest, `exit`/fault, `cycles`).
+
+### 8.3 `tariff_id = 2` XL pulse profile (M3)
+
+Adds a second `bilisa/2` tariff **without touching `tariff_id = 1`**: V1 `bilisa`, SoftISA and every frozen `tests/bilisa/golden/v2_*` digest keep flat-1 semantics and bytes. A VM runs under one tariff for its whole life: `BilVm::new_v2` / `BilIsaEnclaveSlot::load` ⇒ `BilTariff::Flat1` (`tariff_id = 1`, default); `BilVm::new_v2_tariff2` / `BilIsaEnclaveSlot::load_with_tariff(…, BilTariff::XlPulse, …)` ⇒ `tariff_id = 2`, **`bilisa/2` only** (V1 + tariff 2 is refused at load). Ratify with `bilisa_ratify_tariff(res, spec, tariff)`; BKART2 bytes carry the tariff in the `tariff_id` field (`02 00`), so a tariff-1 and a tariff-2 artifact of the same bytes can never share a digest.
+
+| Aspect | `tariff_id = 2` |
+|--------|-----------------|
+| RV32I + custom-3 (`bil.*`) + XL_GFX | identical to `tariff_id = 1`, flat 1 cycle per retired instruction |
+| XL_SYS (custom-2) | int8 tile v2 profile: descriptors, cfg, `load_row_a` / `load_col_b` / `pulse_mac` / `store_slice_c`, **normative in [`xl-sys.md`](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2)** |
+| Base charge | unchanged — 1 cycle, charged **first** for every instruction (ADR-0002 order), including faulting ones |
+| XL surcharge | one extra tariff event inside *execute* of a live tile op, after the op's state preconditions and before any descriptor/data access or state change; closed form of `M,N,K` only |
+| Surcharge over budget | `BudgetExceeded` exit, `pc` unchanged, `cycles` keeps the over-limit total (as the base charge) |
+
+Surcharge table (extra cycles; `⌈·⌉` = ceiling division): `cfg_tile` `0` · `load_row_a` / `load_col_b` `⌈K/4⌉` · `pulse_mac` `⌈M·N/16⌉` · `store_slice_c` `⌈M·N/4⌉`; a full epoch of tile ops costs `T(M,N,K) = 1 + (M+N)(1+⌈K/4⌉) + K(1+⌈M·N/16⌉) + (1+⌈M·N/4⌉)`. This is an architectural tariff, **not** the physical array's cycle count (ADR-0002 §4: RTL may pipeline/bank/widen freely).
+
+**Registry.** Tensor jobs are `bilisa2_xl_tile_small` and `bilisa2_xl_tile_large`: path tag stays `bilisa/2`, tariff `2`, `OutPred::Sha256Eq` over the `4·M·N`-byte i32 tile. Goldens: `tests/bilisa/golden/v2t2_*` (new prefix; `v2_*` are frozen). A second body must implement the same profile; the C body does for the M3 fixtures (`bil_bilisa_init_tariff`).
 
 ---
 
