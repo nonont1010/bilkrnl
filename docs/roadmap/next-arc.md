@@ -119,8 +119,10 @@ MONITOR=1 INTERACTIVE=1 ./scripts/run-qemu.sh
 
 **Outcome:** Sibling repo (e.g. `bil-softcpu-rtl/`) with a SoftISA+MMIO plan that targets existing contracts; first sim vectors green optional.
 
+**Prerequisite (1C):** **SoftCPU live closed** — all seven SoftISA chamber workloads ratify under opt-in `SOFTCPU=1` (Phase 1). **Still open in sibling:** Verilator TB that matches pinned `PARITY.md` digests (today: MMIO presence smoke only).
+
 **In bilkrnl (docs only):**
-- New `docs/roadmap/1d-fpga.md` — board TBD, bus TBD, reduced `HW_CAPS.max_pages` allowed early
+- [`docs/roadmap/1d-fpga.md`](1d-fpga.md) — board TBD, bus TBD, seven chamber fixtures as sim exit bar; reduced `HW_CAPS.max_pages` allowed early; **SoftISA before** 3A M4 BilISA RTL
 - Cross-link from `1c-softcpu.md` item 6
 
 **Out-of-tree layout:**
@@ -188,7 +190,7 @@ Default next on that track: **M0** (ADR-0002 + doc freezes), then **M1** (`bilis
 
 1. **3A M0 / M1** — Crucible contract hardening ([`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md)).
 2. **Onboard GSD** — Phase 0; then plan-phase monitor + primitives.
-3. **Draft `1d-fpga.md` + sibling RTL repo stub** — Phase 4 / 3A M4 start.
+3. **PARITY sim vectors in sibling** — Phase 4; docs + scaffold landed ([`1d-fpga.md`](1d-fpga.md), [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl)); BilISA RTL remains 3A **M4** later.
 4. **Monitor vertical slice** — Phase 2 (largest guest UX jump).
 5. ~~**SoftCPU live** — optional `SOFTCPU=1` for SoftISA greps.~~ **Done** (seven chamber jobs; see Phase 1 note).
 

@@ -45,7 +45,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 ## Next steps
 
 1. **3A M1** — `bilisa/2` Crucible contract (`bil.weaken` / `bil.out` on custom-3, versioned tariff, `BKART2`; `ECALL`→typed fault): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md).
-2. Remaining XL stubs / out-of-tree RTL (Track D FPGA) — orthogonal to M1; SoftCPU live closed — see [`roadmap/1c-softcpu.md`](roadmap/1c-softcpu.md).
+2. Out-of-tree SoftISA RTL / FPGA (Track D) — orthogonal to M1; PARITY sim vectors in sibling still open — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
 ## Resume
 
