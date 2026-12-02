@@ -34,7 +34,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Durable decisions
 
-- SoftISA remains default sealed-job path in product demos / UEFI blast.
+- SoftISA remains default sealed-job path in product demos / UEFI blast — post-M2 sunset eval: **[`ADR-0003`](adr/0003-softisa-default-vs-bilisa.md) Proposed** (keep default until M3 tensor goldens on Rust + C unless reopened).
 - BilISA digests path-tagged under `tests/bilisa/` + `PATH_TAG=bilisa`.
 - **[`ADR-0002`](adr/0002-architectural-time-tariff.md) Accepted:** `cycles` are **architectural tariff** time (V1 flat `1` per retired insn); charge order charge → cap → fetch → decode → execute; physical speed must not change digests.
 - custom-0=`0x0B` → XL_GFX; **custom-1=`0x2B` → reserved empty** (draft AME collision; illegal in V1); custom-2=`0x5B` → XL_SYS; custom-3=`0x7B` → **Crucible control under `bilisa/2` only** (V1: illegal).
