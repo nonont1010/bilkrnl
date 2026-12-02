@@ -49,7 +49,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M3** — large math v2 (XL descriptors/XL_SYS ingest, tensor goldens on **both** bodies; needs XL ops ported to `bil_bilisa.c`): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Open leftovers: BilISA image magic; non-flat XL tariff (new `tariff_id`); NaN canon already landed in XL_GFX oracle.
+1. **3A M3** — large math v2 (XL descriptors/XL_SYS ingest, tensor goldens on **both** bodies; needs XL ops ported to `bil_bilisa.c`): [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md). Open leftovers: non-flat XL tariff (new `tariff_id`); NaN canon already landed in XL_GFX oracle. ~~BilISA image magic~~ → **`BI32`** (`bilisa/image.rs`, 2026-12-02).
    - **Deferred from M2:** Spike/QEMU differential ([`scripts/bilisa-spike-diff.sh`](../scripts/bilisa-spike-diff.sh) + [`isa/PARITY.md`](isa/PARITY.md)), retire-trace hook (doc only), multi-page-budget C coverage.
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY sim **green** in [bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1); next synth/board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
