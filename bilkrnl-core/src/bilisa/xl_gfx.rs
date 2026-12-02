@@ -5,6 +5,17 @@ const FUNCT7_DOT4: u32 = 0b0000001;
 const FUNCT7_MADD4: u32 = 0b0000010;
 const FUNCT7_PACK_RGBA8: u32 = 0b0000101;
 
+/// RISC-V F canonical quiet NaN (IEEE-754 binary32 payload).
+const F32_CANONICAL_NAN_BITS: u32 = 0x7fc0_0000;
+
+fn f32_bits_canonical(value: f32) -> u32 {
+    if value.is_nan() {
+        F32_CANONICAL_NAN_BITS
+    } else {
+        value.to_bits()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct GfxDescriptor {
     base: u32,
@@ -44,7 +55,7 @@ fn execute_dot4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<(),
         sum += load_lane(vm, a, lane)? * load_lane(vm, b, lane)?;
     }
     if rd != 0 {
-        vm.x[rd] = sum.to_bits();
+        vm.x[rd] = f32_bits_canonical(sum);
     }
     Ok(())
 }
@@ -66,7 +77,7 @@ fn execute_madd4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<()
     for lane in 0..4 {
         vm.store_bytes(
             destination_lanes[lane],
-            &results[lane].to_bits().to_le_bytes(),
+            &f32_bits_canonical(results[lane]).to_le_bytes(),
         )?;
     }
     Ok(())
@@ -140,6 +151,47 @@ mod tests {
     const DOT4: u32 = (0b0000001 << 25) | (2 << 20) | (1 << 15) | (5 << 7) | 0x0b;
     const MADD4: u32 = (0b0000010 << 25) | (2 << 20) | (1 << 15) | (5 << 7) | 0x0b;
     const PACK_RGBA8: u32 = (0b0000101 << 25) | (1 << 15) | (5 << 7) | 0x0b;
+    const F32_CANONICAL_NAN_BITS: u32 = 0x7fc0_0000;
+
+    #[test]
+    fn dot4_nan_result_is_canonical_bits() {
+        let code = DOT4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 144, 0);
+        write_lanes(&mut vm, 128, &[f32::INFINITY, 0.0, 0.0, 0.0]);
+        write_lanes(&mut vm, 144, &[0.0, 0.0, 0.0, 0.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        assert_eq!(vm.x[5], F32_CANONICAL_NAN_BITS);
+    }
+
+    #[test]
+    fn madd4_nan_lane_is_canonical_bits() {
+        let code = MADD4.to_le_bytes();
+        let budget = ResourceBudget::new(8, 0, 1);
+        let mut vm = BilVm::new(&code, 0, budget, Cap::Compute).expect("new vm");
+
+        vm.x[1] = 64;
+        vm.x[2] = 80;
+        vm.x[5] = 96;
+        write_descriptor(&mut vm, 64, 128, 0);
+        write_descriptor(&mut vm, 80, 144, 0);
+        write_descriptor(&mut vm, 96, 160, 0);
+        write_lanes(&mut vm, 128, &[f32::INFINITY, 1.0, 1.0, 1.0]);
+        write_lanes(&mut vm, 144, &[0.0, 2.0, 2.0, 2.0]);
+        write_lanes(&mut vm, 160, &[1.0, 1.0, 1.0, 1.0]);
+
+        assert_eq!(vm.step(), Ok(None));
+        let lanes = read_lanes(&vm, 160);
+        assert!(lanes[0].is_nan());
+        assert_eq!(lanes[0].to_bits(), F32_CANONICAL_NAN_BITS);
+        assert_eq!(lanes[1].to_bits(), 3.0f32.to_bits());
+    }
 
     #[test]
     fn dot4_executes_through_bilvm_step() {

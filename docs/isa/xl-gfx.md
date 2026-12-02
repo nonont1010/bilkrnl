@@ -127,12 +127,20 @@ allocation).
 
 ### Floating-point execution rule
 
+**Pinned f32 (V1 oracle).** IEEE-754 binary32, round-to-nearest-even (RNE), **no
+FP contraction**, lane accumulations and `gfx.dot4`/`gfx.madd4` loops folded **left
+to right**. Any **f32 result** that is NaN is written as the RISC-V F canonical quiet
+NaN bit pattern **`0x7fc00000`** (including `gfx.dot4` scalar in `x[rd]` and each
+`gfx.madd4` destination lane). Non-NaN results use their IEEE bit patterns unchanged.
+`gfx.pack_rgba8` converts lanes to `u8`; it does not emit f32 NaNs in `x[rd]`.
+
 V1 `gfx.madd4` follows the Rust oracle's separate `f32` operations: compute
 `p = round_binary32_RNE(a * b)`, then
 `result = round_binary32_RNE(p + c)`. It is **not fused**. Implementations and
 future ports must use round-to-nearest, ties-to-even (RNE) and must disable
 FP contraction for this operation; an FMA is not conforming even when it is
-otherwise available.
+otherwise available. Second bodies (C, RTL) must apply the same canonical-NaN rule
+on f32 writeback (`-ffp-contract=off` or equivalent).
 
 ---
 
