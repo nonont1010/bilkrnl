@@ -20,7 +20,8 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [isa/xl-gfx.md](isa/xl-gfx.md) | XL_GFX graphics/math extension sketch |
 | [isa/xl-sys.md](isa/xl-sys.md) | XL_SYS systolic / mem-compute sketch |
 | [adr/0001-bilisa-rv-crucible.md](adr/0001-bilisa-rv-crucible.md) | ADR: BilISA + Crucible (Accepted) |
-| [adr/0002-architectural-time-tariff.md](adr/0002-architectural-time-tariff.md) | ADR: architectural tariff `cycles` (Proposed) |
+| [adr/0002-architectural-time-tariff.md](adr/0002-architectural-time-tariff.md) | ADR: architectural tariff `cycles` (Accepted) |
+| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA diagrams-as-code gallery (CPU / ISA / arch / µarch) |
 | [roadmap/2a-bilisa-crucible.md](roadmap/2a-bilisa-crucible.md) | BilISA / Crucible 2A roadmap (complete) |
 | [roadmap/3a-bilisa-crucible-evolution.md](roadmap/3a-bilisa-crucible-evolution.md) | 3A evolution: RV32/64, XL/RVV, Crucible contract, µarch |
 | [research/2026-11-30-bilisa-crucible-isa-microarch.md](research/2026-11-30-bilisa-crucible-isa-microarch.md) | Research synthesis behind 3A |
