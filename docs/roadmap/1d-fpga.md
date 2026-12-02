@@ -1,7 +1,7 @@
 # Milestone 1D — SoftISA FPGA / RTL (out-of-tree)
 
-**Status:** Phase A sim vectors **green** out-of-tree (2026-12-01). No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
-**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — Verilator `make -C sim parity` matches chamber seven + unit rows to [`PARITY.md`](../../softcpu/PARITY.md) (PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)); smoke still available. Not part of stock `verify.sh`. Next: synth (Phase B) / bus wrap / `VERSION` freeze.
+**Status:** Phase A sim **and** Phase B open-tools synth **green** out-of-tree (2026-12-02). No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
+**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — Verilator PARITY (PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)); Yosys + nextpnr-ice40 synth + gate-level parity (PR [#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)). Not part of stock `verify.sh`. Next: board bring-up (Phase C) / bus wrap / `VERSION` freeze.
 **Depends on:** 1C SoftISA contracts — [`1c-softcpu.md`](1c-softcpu.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`docs/SOFTISA.md`](../SOFTISA.md).
 **Also:** [`next-arc.md`](next-arc.md) Phase 4 · **BilISA RTL later** — [`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) **M4** (in-order RV32I BilISA + retire accounting) and **M5** (FPGA board) are a separate out-of-tree arc; **this milestone (1D) ports SoftISA + MMIO first** from `bil_isa.c`, not BilISA/`bil_bilisa.c`.
 
