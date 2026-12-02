@@ -39,6 +39,37 @@ Unit tests: `cargo test -p bilkrnl-core --lib bilisa::`.
 
 **M0 anchors:** Architectural tariff time — [`ADR-0002`](../adr/0002-architectural-time-tariff.md) (Accepted). V1 **strict-decode** profile (undefined SYSTEM incl. `pause`, noncanonical encodings) → `IllegalOpcode`; charge order and tariff wording in [`bilisa-rv32i.md`](bilisa-rv32i.md). **custom-1** stays **illegal and unallocated** (draft AME opcode collision on `0x2B`; GFX growth on custom-0 `funct7` or future custom-3, not custom-1).
 
+## `bilisa/2` (3A M1) — path-tagged sibling
+
+New work lives under **`PATH_TAG_V2 = "bilisa/2"`** (`bilkrnl_core::bilisa::PATH_TAG_V2`); the V1 rows and `tests/bilisa/golden/{addi42,pack8,dotpack}_*` above are **frozen**. Spec: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7.1 (custom-3) and §8.1 (`BKART2`).
+
+| Behavior | V1 `bilisa` | `bilisa/2` |
+|----------|-------------|------------|
+| Entry point | `BilVm::new` | `BilVm::new_v2` (same image bytes; separate path) |
+| `ECALL` (`0x00000073`) | `Halt` (stub) | fault **`EnvCall`** |
+| `EBREAK` (`0x00100073`) | `Halt` | `Halt` |
+| custom-3 (`0x7B`) | `IllegalOpcode(0x7b)` | `bil.weaken` (`funct7=1`), `bil.out` (`2`), `bil.out_buf` (`3`); rest illegal |
+| custom-1 (`0x2B`) | illegal | illegal |
+| Illegal encoding | `IllegalOpcode(opcode)` | **`IllegalInsn(word)`** |
+| Tariff | flat 1 | flat 1 (`tariff_id = 1`) |
+| Artifact digest | legacy `artifact_bytes` | **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) |
+
+### SoftISA workload ports (acceptance suite)
+
+Seven SoftISA workloads ported to idiomatic RV32I + `bil.out*` + `bil.weaken Compute` + `ebreak`; **same sealed payloads and `ExactBytes`** as SoftISA, same fail twins (mutated sealed payload only). Cycles / `code_digest` / `artifact_digest` **differ from SoftISA by design** (different ISA, BKART2 framing). Registry names `bilisa2_<name>`; goldens `tests/bilisa/golden/v2_<name>_pass.*`; host check `cargo test -p bilkrnl-tests --test test_bilisa2_workloads`.
+
+| Job | `ExactBytes` | Fail twin (sealed mutation) → out |
+|-----|--------------|------------------------------------|
+| `bilisa2_policy` | `PASS\n` | candidate `0x00` → `FAIL\n` |
+| `bilisa2_rev4` | `!LIB` | `XXXX` → `XXXX` |
+| `bilisa2_rot4` | `IL1B` | `XXXX` → `XXXX` |
+| `bilisa2_sum4` | `\x10` | zeros → `\x00` |
+| `bilisa2_cmp4` | `\x01` | `B[0]=0` → `\x00` |
+| `bilisa2_lenN` | `ABC` | `N=2` → `AB` |
+| `bilisa2_pack2` | `\xab` | `lo=0` → `\xa0` |
+
+Pinned digests are listed in the golden files (and asserted by the host test); they are filled in when Task 4 lands.
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).
