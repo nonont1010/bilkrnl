@@ -4,8 +4,10 @@ CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=c11
 OBJS = bil_isa.o sha256.o test_bil_isa.o
 BILISA_OBJS = bil_bilisa.o bil_isa.o sha256.o test_bil_bilisa.o
+SPIKE_DIFF_DIR = spike_diff
+SPIKE_DIFF = $(SPIKE_DIFF_DIR)/bilisa_spike_diff
 
-.PHONY: all test-isa test-bilisa clean
+.PHONY: all test-isa test-bilisa spike-diff clean
 
 all: test-isa
 
@@ -16,14 +18,20 @@ test-isa: test_bil_isa
 test-bilisa: test_bil_bilisa
 	./test_bil_bilisa ../../tests/bilisa
 
+spike-diff: $(SPIKE_DIFF)
+
 test_bil_isa: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
 test_bil_bilisa: $(BILISA_OBJS)
 	$(CC) $(CFLAGS) -o $@ $(BILISA_OBJS)
 
+$(SPIKE_DIFF): $(SPIKE_DIFF_DIR)/bilisa_spike_diff.c bil_bilisa.c bil_isa.c sha256.c
+	$(CC) $(CFLAGS) -o $@ $(SPIKE_DIFF_DIR)/bilisa_spike_diff.c bil_bilisa.c bil_isa.c sha256.c
+
 %.o: %.c bil_isa.h bil_bilisa.h sha256.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(OBJS) $(BILISA_OBJS) test_bil_isa test_bil_bilisa
+	rm -f $(OBJS) $(BILISA_OBJS) test_bil_isa test_bil_bilisa $(SPIKE_DIFF)
+	rm -f $(SPIKE_DIFF_DIR)/payload.bin $(SPIKE_DIFF_DIR)/payload.elf
