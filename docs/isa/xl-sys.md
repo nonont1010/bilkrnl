@@ -199,12 +199,12 @@ Any violated constraint ⇒ `IllegalOpcode(0x5b)` (after the four word reads, so
 | Op | Preconditions (else `IllegalOpcode(0x5b)`) | Effect |
 |----|---|---|
 | `cfg_tile` | — | as above |
-| `load_row_a` | configured; `rows < M`; `k_ctr == 0` | read desc (`len_elems == K`, `width_bytes == 1`), read `K` int8 elements, **then** `a_stage[rows] ← row`, `rows += 1` (all-or-nothing) |
-| `load_col_b` | configured; `cols < N`; `k_ctr == 0` | same for `b_stage[cols]` |
+| `load_row_a` | configured; `rows < M` | read desc (`len_elems == K`, `width_bytes == 1`), read `K` int8 elements, **then** `a_stage[rows] ← row`, `rows += 1` (all-or-nothing) |
+| `load_col_b` | configured; `cols < N` | same for `b_stage[cols]` |
 | `pulse_mac` | configured; `rows == M`; `cols == N`; `k_ctr < K` | for every `(m, n)`: `acc[m·N+n] ← acc[m·N+n] +₃₂ (i32)a[m][k] · (i32)b[n][k]` (`+₃₂` = wrapping i32 add; operands sign-extended) with `k = k_ctr`; then `k_ctr += 1`, `pulse_ctr += 1` |
 | `store_slice_c` | configured; `k_ctr == K` | read desc (`len_elems == M·N`, `width_bytes == 4`); for `i = 0..M·N` in order store `acc[i]` as LE i32 at `base + i·stride`. May be issued repeatedly; stores are sequential (a fault mid-way leaves earlier elements written; dispose zeroes RAM anyway) |
 
-Row/column ingest in any interleaving is allowed, but ingest after the first pulse is not (staging is frozen once `k_ctr > 0`) and a second ingest of the same slot (rows past `M`, cols past `N`) is the **port-conflict fault**. After all `K` pulses `acc = A·B` exactly (the i32 sum cannot overflow for `K ≤ 64`: `|acc| ≤ 64·128·128 = 2²⁰`).
+Row/column ingest in any interleaving is allowed; a second ingest of the same slot (rows past `M`, cols past `N`) is the **port-conflict fault**. A pulse needs full staging, so ingest after the first pulse is necessarily that same port-conflict fault (staging is frozen once pulsing starts). After all `K` pulses `acc = A·B` exactly (the i32 sum cannot overflow for `K ≤ 64`: `|acc| ≤ 64·128·128 = 2²⁰`).
 
 ### Pulse tariff (closed form)
 

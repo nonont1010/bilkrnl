@@ -35,9 +35,11 @@ pub use enclave::{
     LoadError, RunError,
 };
 pub use image::{BytecodeImage, ImageError, IMAGE_MAGIC};
-pub use bilisa::slot::{bil_blast, BilBlastError, BilIsaEnclaveSlot, BilLoadError, BilResidue};
+pub use bilisa::slot::{
+    bil_blast, bil_blast_with_tariff, BilBlastError, BilIsaEnclaveSlot, BilLoadError, BilResidue,
+};
 pub use bilisa::{
-    fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilVm,
+    fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilTariff, BilVm,
     PATH_TAG as BILISA_PATH_TAG, PATH_TAG_V2 as BILISA_PATH_TAG_V2,
 };
 pub use isa::{EnclaveResult, ExitReason, FaultKind, Vm, PAGE_SIZE};

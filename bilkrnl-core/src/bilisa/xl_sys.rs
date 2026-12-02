@@ -1,7 +1,23 @@
-use super::BilVm;
+//! XL_SYS (custom-2). Two profiles, selected by the VM's [`BilTariff`]:
+//!
+//! * `Flat1` (V1 `bilisa` and `bilisa/2` `tariff_id = 1`): the frozen scalar stub below.
+//! * `XlPulse` (`bilisa/2` `tariff_id = 2`): the int8 tile v2 in [`tile`]
+//!   (`docs/isa/xl-sys.md` M3).
+
+mod tile;
+
+// Normative tile limits and closed-form tariff (docs/isa/xl-sys.md M3).
+pub use tile::{
+    epoch_cycles, ingest_surcharge, pulse_surcharge, store_surcharge, INGEST_BEAT_ELEMS, K_MAX,
+    M_MAX, N_MAX, OPERAND_KIND_S8S8S32, PE_LANES, STORE_BEAT_WORDS,
+};
+
+use alloc::vec::Vec;
+
+use super::{BilTariff, BilVm};
 use crate::budget::BudgetError;
 use crate::cap::Cap;
-use crate::isa::FaultKind;
+use crate::isa::{ExitReason, FaultKind};
 
 const OP_CUSTOM2: u8 = 0x5b;
 const CFG_TILE: u32 = 0b1000001;
@@ -18,13 +34,47 @@ pub struct XlSysState {
     pub pulse_ctr: u64,
     configured: bool,
     acc: u32,
+    // --- tile v2 (`tariff_id = 2`); all empty/zero under `Flat1` ---
+    /// `M` rows × `K` int8, row-major.
+    a_stage: Vec<i8>,
+    /// `N` columns × `K` int8 (column `n` at `n*K`).
+    b_stage: Vec<i8>,
+    /// `M×N` i32 accumulators, row-major.
+    tile_acc: Vec<i32>,
+    rows: u16,
+    cols: u16,
+    k_ctr: u16,
 }
 
-pub(super) fn step(vm: &mut BilVm, funct3: u32, funct7: u32, rs1: usize) -> Result<(), FaultKind> {
+impl XlSysState {
+    /// Dispose: overwrite every secret-bearing buffer with `0`, then reset to
+    /// [`XlSysState::default`] (the zeroize manifest's row 7).
+    pub(super) fn wipe(&mut self) {
+        self.a_stage.fill(0);
+        self.b_stage.fill(0);
+        self.tile_acc.fill(0);
+        self.acc = 0;
+        *self = Self::default();
+    }
+}
+
+/// `Ok(Some(exit))` only when an XL surcharge overran the cycle budget (`tariff_id = 2`).
+pub(super) fn step(
+    vm: &mut BilVm,
+    funct3: u32,
+    funct7: u32,
+    rs1: usize,
+) -> Result<Option<ExitReason>, FaultKind> {
     if funct3 != 0 {
         return Err(FaultKind::IllegalOpcode(OP_CUSTOM2));
     }
+    match vm.tariff {
+        BilTariff::Flat1 => scalar_step(vm, funct7, rs1).map(|()| None),
+        BilTariff::XlPulse => tile::step(vm, funct7, rs1),
+    }
+}
 
+fn scalar_step(vm: &mut BilVm, funct7: u32, rs1: usize) -> Result<(), FaultKind> {
     match funct7 {
         CFG_TILE => {
             let addr = vm.reg_read(rs1);

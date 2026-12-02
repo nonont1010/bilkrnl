@@ -6,6 +6,7 @@
 
 use alloc::vec::Vec;
 
+use super::BilTariff;
 use crate::chamber::{chamber_ratify, ChamberDecision, RatifySpec};
 use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind};
@@ -18,6 +19,8 @@ pub const ISA_ID_BILISA: u32 = 2;
 pub const ISA_VERSION_V2: u16 = 2;
 /// Flat 1 cycle / instruction (including XL ops). A different tariff needs a different id.
 pub const TARIFF_ID_FLAT1: u16 = 1;
+/// XL pulse profile (3A M3): flat base cycle + closed-form XL_SYS tile surcharge.
+pub const TARIFF_ID_XL_PULSE: u16 = 2;
 /// Bytes before `out`: magic 7 + isa_id 4 + isa_version 2 + tariff_id 2 + fault_kind 2
 /// + exit_tag 1 + cycles 8 + out_len 4.
 pub const BKART2_HEADER_LEN: usize = 30;
@@ -51,6 +54,11 @@ pub fn exit_fault_code(exit: ExitReason) -> u16 {
 ///   ‖ exit_tag_u8 ‖ cycles_u64_le ‖ out_len_u32_le ‖ out ‖ code_digest ‖ out_digest
 /// ```
 pub fn bilisa_artifact_bytes(result: &EnclaveResult) -> Vec<u8> {
+    bilisa_artifact_bytes_tariff(result, BilTariff::Flat1)
+}
+
+/// [`bilisa_artifact_bytes`] with an explicit `tariff_id` (`tariff_id = 2` jobs).
+pub fn bilisa_artifact_bytes_tariff(result: &EnclaveResult, tariff: BilTariff) -> Vec<u8> {
     let tag: u8 = match result.exit {
         ExitReason::Halt => 0,
         ExitReason::BudgetExceeded => 1,
@@ -60,7 +68,7 @@ pub fn bilisa_artifact_bytes(result: &EnclaveResult) -> Vec<u8> {
     v.extend_from_slice(&BKART2_MAGIC);
     v.extend_from_slice(&ISA_ID_BILISA.to_le_bytes());
     v.extend_from_slice(&ISA_VERSION_V2.to_le_bytes());
-    v.extend_from_slice(&TARIFF_ID_FLAT1.to_le_bytes());
+    v.extend_from_slice(&tariff.id().to_le_bytes());
     v.extend_from_slice(&exit_fault_code(result.exit).to_le_bytes());
     v.push(tag);
     v.extend_from_slice(&result.cycles.to_le_bytes());
@@ -72,7 +80,11 @@ pub fn bilisa_artifact_bytes(result: &EnclaveResult) -> Vec<u8> {
 }
 
 pub fn bilisa_artifact_digest(result: &EnclaveResult) -> [u8; 32] {
-    sha256(&bilisa_artifact_bytes(result))
+    bilisa_artifact_digest_tariff(result, BilTariff::Flat1)
+}
+
+pub fn bilisa_artifact_digest_tariff(result: &EnclaveResult, tariff: BilTariff) -> [u8; 32] {
+    sha256(&bilisa_artifact_bytes_tariff(result, tariff))
 }
 
 /// `chamber_ratify` policy checks, with the ratified artifact digest replaced by BKART2.
@@ -80,9 +92,18 @@ pub fn bilisa_artifact_digest(result: &EnclaveResult) -> [u8; 32] {
 /// Reject paths are identical to [`chamber_ratify`]. V1 BilISA and SoftISA jobs keep calling
 /// `chamber_ratify` directly.
 pub fn bilisa_ratify(result: &EnclaveResult, spec: &RatifySpec) -> ChamberDecision {
+    bilisa_ratify_tariff(result, spec, BilTariff::Flat1)
+}
+
+/// [`bilisa_ratify`] for a job sealed under `tariff` (BKART2 binds its `tariff_id`).
+pub fn bilisa_ratify_tariff(
+    result: &EnclaveResult,
+    spec: &RatifySpec,
+    tariff: BilTariff,
+) -> ChamberDecision {
     match chamber_ratify(result, spec) {
         ChamberDecision::Ratified { .. } => ChamberDecision::Ratified {
-            artifact_digest: bilisa_artifact_digest(result),
+            artifact_digest: bilisa_artifact_digest_tariff(result, tariff),
         },
         reject @ ChamberDecision::Reject { .. } => reject,
     }
@@ -135,6 +156,38 @@ mod tests {
         assert_eq!(&b[32..64], &[0xc0; 32]); // code_digest
         assert_eq!(&b[64..96], &sha256(b"hi")); // out_digest
         assert_eq!(BKART2_HEADER_LEN, 30);
+    }
+
+    #[test]
+    fn tariff2_binds_tariff_id_and_nothing_else_changes() {
+        let r = sample(ExitReason::Halt, b"hi");
+        let b1 = bilisa_artifact_bytes(&r);
+        let b2 = bilisa_artifact_bytes_tariff(&r, BilTariff::XlPulse);
+        assert_eq!(b1, bilisa_artifact_bytes_tariff(&r, BilTariff::Flat1));
+        assert_eq!(&b2[13..15], &[2, 0]); // tariff_id = 2 (LE)
+        // Every other byte is identical.
+        for i in 0..b1.len() {
+            if !(13..15).contains(&i) {
+                assert_eq!(b1[i], b2[i], "byte {i}");
+            }
+        }
+        assert_ne!(bilisa_artifact_digest(&r), bilisa_artifact_digest_tariff(&r, BilTariff::XlPulse));
+        let ok = spec(OutPred::ExactBytes(b"hi"));
+        assert_eq!(
+            bilisa_ratify_tariff(&r, &ok, BilTariff::XlPulse),
+            ChamberDecision::Ratified {
+                artifact_digest: bilisa_artifact_digest_tariff(&r, BilTariff::XlPulse)
+            }
+        );
+        assert_eq!(
+            bilisa_ratify(&r, &ok),
+            bilisa_ratify_tariff(&r, &ok, BilTariff::Flat1)
+        );
+        let no = spec(OutPred::ExactBytes(b"no"));
+        assert!(matches!(
+            bilisa_ratify_tariff(&r, &no, BilTariff::XlPulse),
+            ChamberDecision::Reject { .. }
+        ));
     }
 
     #[test]

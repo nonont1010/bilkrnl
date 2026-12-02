@@ -16,7 +16,7 @@ pub mod digest;
 pub mod slot;
 mod xl_ctrl;
 mod xl_gfx;
-mod xl_sys;
+pub mod xl_sys;
 pub mod workloads;
 
 use alloc::vec::Vec;
@@ -39,6 +39,28 @@ pub enum BilPath {
     V1,
     /// `PATH_TAG = "bilisa/2"` — Crucible contract.
     V2,
+}
+
+/// Which cycle tariff (and XL_SYS profile) a `bilisa/2` [`BilVm`] runs under. Bound into the
+/// BKART2 `tariff_id` field, so artifacts of different tariffs can never alias.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BilTariff {
+    /// `tariff_id = 1`: flat 1 cycle per instruction, V1 scalar XL_SYS stub. The default;
+    /// every frozen golden runs under it.
+    Flat1,
+    /// `tariff_id = 2`: flat base cycle **plus** the closed-form XL pulse surcharge, int8 tile v2
+    /// XL_SYS profile (`docs/isa/xl-sys.md` M3, `docs/isa/bilisa-rv32i.md` §8.3). `bilisa/2` only.
+    XlPulse,
+}
+
+impl BilTariff {
+    /// BKART2 `tariff_id_u16`.
+    pub const fn id(self) -> u16 {
+        match self {
+            BilTariff::Flat1 => digest::TARIFF_ID_FLAT1,
+            BilTariff::XlPulse => digest::TARIFF_ID_XL_PULSE,
+        }
+    }
 }
 
 const OP_LUI: u32 = 0x37;
@@ -71,6 +93,8 @@ pub struct BilVm {
     pub code_len: u32,
     pub xl_sys: xl_sys::XlSysState,
     pub path: BilPath,
+    /// Cycle tariff / XL_SYS profile; configuration (survives dispose), not residue.
+    pub tariff: BilTariff,
 }
 
 impl BilVm {
@@ -94,6 +118,16 @@ impl BilVm {
         Self::new_with_path(code, entry, budget, caps, BilPath::V2)
     }
 
+    /// `bilisa/2` under `tariff_id = 2` ([`BilTariff::XlPulse`]): XL pulse tariff + int8 tile v2.
+    pub fn new_v2_tariff2(
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_path_tariff(code, entry, budget, caps, BilPath::V2, BilTariff::XlPulse)
+    }
+
     pub fn new_with_path(
         code: &[u8],
         entry: u32,
@@ -101,6 +135,19 @@ impl BilVm {
         caps: Cap,
         path: BilPath,
     ) -> Result<Self, FaultKind> {
+        Self::new_with_path_tariff(code, entry, budget, caps, path, BilTariff::Flat1)
+    }
+
+    /// Callers must not combine [`BilTariff::XlPulse`] with [`BilPath::V1`] (the slot refuses it).
+    pub(crate) fn new_with_path_tariff(
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+        path: BilPath,
+        tariff: BilTariff,
+    ) -> Result<Self, FaultKind> {
+        debug_assert!(tariff == BilTariff::Flat1 || path == BilPath::V2);
         let mem_bytes = (budget.max_mem_pages as usize).saturating_mul(PAGE_SIZE);
         if mem_bytes == 0 || mem_bytes > MAX_LINEAR_BYTES {
             return Err(FaultKind::MemOob);
@@ -129,6 +176,7 @@ impl BilVm {
             code_len: code.len() as u32,
             xl_sys: xl_sys::XlSysState::default(),
             path,
+            tariff,
         })
     }
 
@@ -388,7 +436,10 @@ impl BilVm {
             OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
             OP_CUSTOM1 => illegal(),
             OP_CUSTOM2 => {
-                xl_sys::step(self, funct3, funct7, rs1)?;
+                // `Some(exit)`: an XL surcharge overran `max_cycles` (tariff_id = 2 only).
+                if let Some(exit) = xl_sys::step(self, funct3, funct7, rs1)? {
+                    return Ok(Some(exit));
+                }
                 self.pc = next_pc;
                 Ok(None)
             }
@@ -430,7 +481,7 @@ impl BilVm {
         self.pc = 0;
         self.caps = Cap::None;
         self.account = BudgetAccount::default();
-        self.xl_sys = xl_sys::XlSysState::default();
+        self.xl_sys.wipe();
     }
 }
 

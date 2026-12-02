@@ -16,8 +16,8 @@ use crate::cap::Cap;
 use crate::chamber::{OutPred, RatifySpec};
 use crate::isa::{EnclaveResult, ExitReason, FaultKind};
 
-use super::slot::{bil_blast, BilBlastError, BilIsaEnclaveSlot, BilLoadError};
-use super::BilPath;
+use super::slot::{bil_blast, bil_blast_with_tariff, BilBlastError, BilIsaEnclaveSlot, BilLoadError};
+use super::{BilPath, BilTariff};
 
 /// Guest address of the sealed data block in every ported image.
 pub const DATA: u32 = 0x100;
@@ -483,6 +483,23 @@ pub fn run_v2_with(
         Ok(result) => Ok(result),
         Err(BilBlastError::Load(BilLoadError::Init(kind))) => Err(kind),
         // A fresh slot cannot be busy; run/dispose only fail on id mismatch.
+        Err(other) => unreachable!("fresh BilIsaEnclaveSlot blast failed: {other:?}"),
+    }
+}
+
+/// [`run_v2_with`] under `tariff_id = 2` ([`BilTariff::XlPulse`]): XL pulse tariff + int8 tile v2.
+/// Ratify the result with `digest::bilisa_ratify_tariff(.., BilTariff::XlPulse)`.
+pub fn run_v2_tariff2_with(
+    entry: u32,
+    code: &[u8],
+    budget: ResourceBudget,
+    caps: Cap,
+) -> Result<EnclaveResult, FaultKind> {
+    let mut slot = BilIsaEnclaveSlot::new();
+    match bil_blast_with_tariff(&mut slot, BilPath::V2, BilTariff::XlPulse, code, entry, budget, caps)
+    {
+        Ok(result) => Ok(result),
+        Err(BilBlastError::Load(BilLoadError::Init(kind))) => Err(kind),
         Err(other) => unreachable!("fresh BilIsaEnclaveSlot blast failed: {other:?}"),
     }
 }
