@@ -95,6 +95,30 @@ Each is run under `bilisa/2`, pinned (`v2_fixture_<name>.*`), and rejected by a 
 
 SoftISA `host-escape` (`0xE0..0xEF`) has no BilISA analog; `ECALL → EnvCall` is the stand-in.
 
+## `bilisa/2` second body — C `bil_bilisa.c` (3A M2)
+
+A second, independently written implementation of the `bilisa/2` contract: [`softcpu/qemu/bil_bilisa.{h,c}`](../../softcpu/qemu/bil_bilisa.c) (RV32I base + custom-3 `bil.weaken` / `bil.out` / `bil.out_buf` + `ECALL → EnvCall` + `EBREAK → Halt` + BKART2). It shares only `sha256.c` and constants with SoftISA's `bil_isa.c`, which is untouched. **Not ported:** XL_GFX (custom-0) and XL_SYS (custom-2) decode as `IllegalInsn(word)` in C (the Rust oracle executes them); V1 `bilisa` (ECALL→Halt, custom-3 illegal) is not ported. Lockstep fixtures therefore never use XL ops.
+
+**Lockstep (`make -C softcpu/qemu test-bilisa`, also in `verify.sh` unit tier).** The Rust oracle is the source of truth; `cargo test -p bilkrnl-tests --test test_bilisa_c_fixtures` proves the committed files under `tests/bilisa/fixtures/` are exactly what Rust generates *and* that Rust reproduces the frozen `v2_*` goldens for those bytes. The C harness (no Rust at run time) then reproduces, per case:
+
+| Case set | Count | C must match |
+|----------|-------|--------------|
+| `v2_<workload>_pass` (seven SoftISA ports) | 7 | `code_digest`, `out_digest`, BKART2 `artifact_digest` (from `golden/`), exit/fault, cycles, end-state digest |
+| `v2_<workload>_fail` twins | 7 | same |
+| `v2_fixture_*` exit-path fixtures | 6 | same (BudgetExceeded, EnvCall, IllegalInsn, MissingCap, OutOverflow, MemOob) |
+| `corpus.txt` deterministic random RV32I + custom-3 programs (xorshift64\*, caps/`max_out`/`max_cycles` vary) | 256 | BKART2 `artifact_digest`, exit/fault, cycles, end-state digest |
+
+*End-state digest* = `SHA-256(x[0..32] LE ‖ pc LE ‖ SHA-256(mem))` taken before dispose (`state_digest` in Rust, `bil_bilisa_state_digest` in C) — the full architectural result, not just the attested artifact. Every case also checks the TC-14 manifest after `bil_bilisa_zeroize` ([`bilisa-rv32i.md` §8.2](bilisa-rv32i.md)). Regenerate fixtures after an intentional contract change: `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_c_fixtures` (goldens are blessed separately by `test_bilisa2_workloads`). The harness was mutation-checked: 23 single-line C mutations (signed/unsigned compares, load sign-extension, `JALR` bit-0, shift masks, `AUIPC`, charge-before-OOB, fault-code binding, cap checks, dispose of `mem`/`x`/`caps`) are each caught. **Known gap:** every case uses a 1-page budget, so `note_addr`'s page arithmetic and the arena-end bound are mutually redundant there (mutating either alone is not observable); multi-page budgets are not yet covered.
+
+### Spike / QEMU differential — **deferred** (3A M2 Task 5)
+
+No RISC-V toolchain (`spike`, `riscv*-gcc`, `qemu-system-riscv*`) is available in the M2 environment, so the third-party differential is **not landed**; [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) is an honest stub (exit `0` = SKIP when tools are absent, exit `2` = tools present but not implemented; never wired into `verify.sh`). Acceptance criteria for landing it:
+
+1. For every pure-RV32I case (named fixtures without custom-3; the `policy`/`cmp4`/… ports need a `bil.out*` shim so only RV32I-only corpus entries qualify), run the image under `spike --isa=rv32i` and compare final `x0..x31`, `pc` and memory with the Rust/C end-state digest.
+2. `ECALL`/`EBREAK` and custom-3 are covered by a trap-handler shim (or a Spike extension), not by diffing Spike's own trap behaviour.
+3. Misaligned `lh/lw/sh/sw` follows Spike's `--misaligned` mode matching [`bilisa-rv32i.md` §3](bilisa-rv32i.md) (allowed, LE).
+4. Runs in a separate optional verify tier (SKIP when `spike` is missing), never in `--quick`.
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).
