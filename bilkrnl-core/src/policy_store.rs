@@ -15,6 +15,7 @@
 //! Digests bind the registry identity used at ratify time; they do **not**
 //! replace `chamber_ratify` — callers still dispose then ratify with the spec.
 
+use crate::bilisa::tensor::xl_tile_workload;
 use crate::bilisa::workloads::v2_workload;
 use crate::bilisa::{demo_addi42_spec, demo_dotpack_spec, demo_pack8_spec};
 use crate::chamber::{
@@ -52,6 +53,8 @@ const NAMES: &[&str] = &[
     "bilisa2_cmp4",
     "bilisa2_lenN",
     "bilisa2_pack2",
+    "bilisa2_xl_tile_small",
+    "bilisa2_xl_tile_large",
 ];
 
 fn spec_for(name: &str) -> Option<RatifySpec> {
@@ -66,6 +69,8 @@ fn spec_for(name: &str) -> Option<RatifySpec> {
         "bilisa_addi42" => Some(demo_addi42_spec()),
         "bilisa_pack8" => Some(demo_pack8_spec()),
         "bilisa_dotpack" => Some(demo_dotpack_spec()),
+        // `tariff_id = 2` XL tile jobs: `Sha256Eq` over the honest `bil.out_buf` tile.
+        n if n.starts_with("bilisa2_xl_") => xl_tile_workload(n).map(|w| w.spec_pass()),
         // `bilisa/2` ports: SoftISA-identical ExactBytes, own cycle ceiling.
         n if n.starts_with("bilisa2_") => v2_workload(n).map(|w| w.spec_pass()),
         _ => None,
@@ -133,6 +138,8 @@ mod tests {
             "bilisa2_cmp4",
             "bilisa2_lenN",
             "bilisa2_pack2",
+            "bilisa2_xl_tile_small",
+            "bilisa2_xl_tile_large",
         ] {
             let e = PolicyStore::lookup(name).expect(name);
             assert_eq!(e.name, name);
@@ -174,6 +181,8 @@ mod tests {
                 "bilisa2_cmp4",
                 "bilisa2_lenN",
                 "bilisa2_pack2",
+                "bilisa2_xl_tile_small",
+                "bilisa2_xl_tile_large",
             ]
         );
     }

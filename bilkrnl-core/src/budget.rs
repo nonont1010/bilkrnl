@@ -64,6 +64,21 @@ impl BudgetAccount {
         Ok(())
     }
 
+    /// Charge `n` extra cycles at once (saturating). Same semantics as [`Self::charge_cycle`]:
+    /// on exceed the incremented total is kept. Used by non-flat tariffs (`bilisa/2`
+    /// `tariff_id = 2`); the flat per-instruction charge keeps calling `charge_cycle`.
+    pub fn charge_cycles(&mut self, n: u64, budget: &ResourceBudget) -> Result<(), BudgetError> {
+        let next = self.cycles.saturating_add(n);
+        self.cycles = next;
+        if next > budget.max_cycles {
+            return Err(BudgetError::CyclesExceeded {
+                used: next,
+                max: budget.max_cycles,
+            });
+        }
+        Ok(())
+    }
+
     pub fn charge_out(&mut self, n: u32, budget: &ResourceBudget) -> Result<(), BudgetError> {
         let next = self.out_bytes.saturating_add(n);
         if next > budget.max_out_bytes {

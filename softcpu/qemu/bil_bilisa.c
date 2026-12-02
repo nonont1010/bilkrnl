@@ -20,6 +20,7 @@
 #define OP_OP 0x33u
 #define OP_MISC_MEM 0x0fu
 #define OP_SYSTEM 0x73u
+#define OP_CUSTOM2 0x5bu
 #define OP_CUSTOM3 0x7bu
 
 #define F7_WEAKEN 1u
@@ -61,6 +62,17 @@ static int charge_cycle(BilIsaVm *vm)
 {
     uint64_t next = vm->account.cycles + 1u;
     if (next == 0) {
+        next = UINT64_MAX; /* saturating_add */
+    }
+    vm->account.cycles = next;
+    return next > vm->budget.max_cycles ? -1 : 0;
+}
+
+/* charge_cycles(n): saturating; on exceed the incremented total is kept. -1 on exceed. */
+static int charge_cycles(BilIsaVm *vm, uint64_t n)
+{
+    uint64_t next = vm->account.cycles + n;
+    if (next < n) {
         next = UINT64_MAX; /* saturating_add */
     }
     vm->account.cycles = next;
@@ -173,9 +185,18 @@ static int out_reserve(BilIsaVm *vm, uint32_t extra)
 int bil_bilisa_init(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
                     BilBudget budget, uint8_t caps)
 {
+    return bil_bilisa_init_tariff(vm, code, code_len, entry, budget, caps, BILISA_TARIFF_FLAT1);
+}
+
+int bil_bilisa_init_tariff(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
+                           BilBudget budget, uint8_t caps, uint8_t tariff)
+{
     uint64_t mem_bytes = (uint64_t)budget.max_mem_pages * BIL_PAGE_SIZE;
 
     memset(vm, 0, sizeof(*vm));
+    if (tariff != BILISA_TARIFF_FLAT1 && tariff != BILISA_TARIFF_XL_PULSE) {
+        return -1;
+    }
     if (mem_bytes == 0 || mem_bytes > BIL_MAX_LINEAR_BYTES) {
         return (int)BILISA_FAULT_MEM_OOB;
     }
@@ -204,6 +225,7 @@ int bil_bilisa_init(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32
     vm->pc = entry;
     vm->caps = caps;
     vm->budget = budget;
+    vm->tariff = tariff;
     return 0;
 }
 
@@ -214,6 +236,9 @@ void bil_bilisa_free(BilIsaVm *vm)
     }
     free(vm->mem);
     free(vm->out);
+    free(vm->t_a);
+    free(vm->t_b);
+    free(vm->t_acc);
     memset(vm, 0, sizeof(*vm));
 }
 
@@ -292,6 +317,230 @@ static int exec_custom3(BilIsaVm *vm, BilIsaResult *res, uint32_t insn, uint32_t
         break;
     }
     default:
+        ILLEGAL();
+    }
+    vm->pc = next_pc;
+    return BIL_STEP_CONTINUE;
+}
+
+/* ---- XL_SYS int8 tile, tariff_id = 2 (Rust: bilisa/xl_sys/tile.rs; docs/isa/xl-sys.md M3) ---- */
+
+#define XL_CFG_TILE 0x41u
+#define XL_LOAD_ROW_A 0x42u
+#define XL_LOAD_COL_B 0x43u
+#define XL_PULSE_MAC 0x44u
+#define XL_STORE_SLICE_C 0x46u
+
+#define XL_M_MAX 16u
+#define XL_N_MAX 16u
+#define XL_K_MAX 64u
+#define XL_OPERAND_S8S8S32 1u
+#define XL_INGEST_BEAT 4u
+#define XL_PE_LANES 16u
+#define XL_STORE_BEAT 4u
+
+static uint64_t ceil_div_u64(uint64_t a, uint64_t b)
+{
+    return (a + b - 1u) / b;
+}
+
+/* Dispose of the tile buffers' contents (row 7): zero, then drop the allocation. */
+static void tile_wipe_free(BilIsaVm *vm)
+{
+    if (vm->t_a != NULL) {
+        memset(vm->t_a, 0, vm->t_a_len);
+    }
+    if (vm->t_b != NULL) {
+        memset(vm->t_b, 0, vm->t_b_len);
+    }
+    if (vm->t_acc != NULL) {
+        memset(vm->t_acc, 0, (size_t)vm->t_acc_len * sizeof(int32_t));
+    }
+    free(vm->t_a);
+    free(vm->t_b);
+    free(vm->t_acc);
+    vm->t_a = NULL;
+    vm->t_b = NULL;
+    vm->t_acc = NULL;
+    vm->t_a_len = vm->t_b_len = vm->t_acc_len = 0;
+    vm->t_cfg = 0;
+    vm->t_m = vm->t_n = vm->t_k = vm->t_rows = vm->t_cols = vm->t_kctr = 0;
+}
+
+typedef struct XlDesc {
+    uint32_t base, len_elems, stride_bytes, width_bytes;
+} XlDesc;
+
+/* Four LE word loads at d+0, d+4, d+8, d+12; -1 => MemOob. */
+static int xl_read_words(BilIsaVm *vm, uint32_t d, uint32_t w[4])
+{
+    uint32_t i;
+    for (i = 0; i < 4; i++) {
+        uint32_t a = d + 4u * i;
+        if (a < d) {
+            return -1; /* checked_add overflow */
+        }
+        if (load_n(vm, a, 4, &w[i]) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* base + i*stride, checked in u32; -1 => MemOob. */
+static int xl_elem_addr(uint32_t base, uint32_t i, uint32_t stride, uint32_t *addr)
+{
+    uint64_t off = (uint64_t)i * stride;
+    uint64_t a;
+    if (off > UINT32_MAX) {
+        return -1;
+    }
+    a = (uint64_t)base + off;
+    if (a > UINT32_MAX) {
+        return -1;
+    }
+    *addr = (uint32_t)a;
+    return 0;
+}
+
+/* Handles custom-2 under tariff 2. Mirrors tile::step; returns a BIL_STEP_* code. */
+static int exec_xl_sys_tile(BilIsaVm *vm, BilIsaResult *res, uint32_t insn, uint32_t next_pc)
+{
+    uint32_t funct3 = (insn >> 12) & 0x7u;
+    uint32_t rs1 = (insn >> 15) & 0x1fu;
+    uint32_t funct7 = (insn >> 25) & 0x7fu;
+    uint32_t w[4];
+    uint64_t extra;
+
+    if (funct3 != 0) {
+        ILLEGAL();
+    }
+    switch (funct7) {
+    case XL_CFG_TILE: {
+        uint32_t m, n, k, accw;
+        if (xl_read_words(vm, reg_read(vm, rs1), w) != 0) {
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        m = w[0] & 0xffffu;
+        n = w[0] >> 16;
+        k = w[1] & 0xffffu;
+        accw = w[1] >> 16;
+        if (m < 1 || m > XL_M_MAX || n < 1 || n > XL_N_MAX || k < 1 || k > XL_K_MAX ||
+            accw != 32u || w[2] != XL_OPERAND_S8S8S32 || w[3] != 0) {
+            ILLEGAL();
+        }
+        /* cfg surcharge is 0. Fresh epoch. */
+        tile_wipe_free(vm);
+        vm->t_m = (uint16_t)m;
+        vm->t_n = (uint16_t)n;
+        vm->t_k = (uint16_t)k;
+        vm->t_a_len = m * k;
+        vm->t_b_len = n * k;
+        vm->t_acc_len = m * n;
+        vm->t_a = (int8_t *)calloc(vm->t_a_len, 1);
+        vm->t_b = (int8_t *)calloc(vm->t_b_len, 1);
+        vm->t_acc = (int32_t *)calloc(vm->t_acc_len, sizeof(int32_t));
+        if (vm->t_a == NULL || vm->t_b == NULL || vm->t_acc == NULL) {
+            tile_wipe_free(vm);
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        vm->t_cfg = 1;
+        break;
+    }
+    case XL_LOAD_ROW_A:
+    case XL_LOAD_COL_B: {
+        int is_row = funct7 == XL_LOAD_ROW_A;
+        uint32_t k, stride, i;
+        int8_t *stage;
+        uint16_t *idx;
+        XlDesc d;
+        /* Ingest after the first pulse is a port-conflict fault (every slot is taken). */
+        if (!vm->t_cfg || !(is_row ? vm->t_rows < vm->t_m : vm->t_cols < vm->t_n)) {
+            ILLEGAL();
+        }
+        k = vm->t_k;
+        extra = ceil_div_u64(k, XL_INGEST_BEAT);
+        if (charge_cycles(vm, extra) != 0) {
+            res->exit_kind = BIL_EXIT_BUDGET_EXCEEDED;
+            return BIL_STEP_EXIT;
+        }
+        if (xl_read_words(vm, reg_read(vm, rs1), w) != 0) {
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        d.base = w[0];
+        d.len_elems = w[1];
+        d.stride_bytes = w[2];
+        d.width_bytes = w[3];
+        if (d.len_elems != k || d.width_bytes != 1u) {
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        stride = d.stride_bytes == 0 ? 1u : d.stride_bytes;
+        stage = is_row ? vm->t_a : vm->t_b;
+        idx = is_row ? &vm->t_rows : &vm->t_cols;
+        /* The slot index only advances after all K elements are read. */
+        for (i = 0; i < k; i++) {
+            uint32_t a, v;
+            if (xl_elem_addr(d.base, i, stride, &a) != 0 || load_n(vm, a, 1, &v) != 0) {
+                FAULT(BILISA_FAULT_MEM_OOB);
+            }
+            stage[(size_t)*idx * k + i] = (int8_t)(uint8_t)v;
+        }
+        (*idx)++;
+        break;
+    }
+    case XL_PULSE_MAC: {
+        uint32_t mi, ni, kk, k;
+        if (!vm->t_cfg || vm->t_rows != vm->t_m || vm->t_cols != vm->t_n ||
+            vm->t_kctr >= vm->t_k) {
+            ILLEGAL();
+        }
+        extra = ceil_div_u64((uint64_t)vm->t_m * vm->t_n, XL_PE_LANES);
+        if (charge_cycles(vm, extra) != 0) {
+            res->exit_kind = BIL_EXIT_BUDGET_EXCEEDED;
+            return BIL_STEP_EXIT;
+        }
+        k = vm->t_k;
+        kk = vm->t_kctr;
+        for (mi = 0; mi < vm->t_m; mi++) {
+            int32_t a = vm->t_a[mi * k + kk];
+            for (ni = 0; ni < vm->t_n; ni++) {
+                int32_t b = vm->t_b[ni * k + kk];
+                uint32_t *acc = (uint32_t *)&vm->t_acc[mi * vm->t_n + ni];
+                *acc += (uint32_t)(a * b); /* |a*b| <= 2^14: no overflow; wrapping add */
+            }
+        }
+        vm->t_kctr++;
+        break;
+    }
+    case XL_STORE_SLICE_C: {
+        uint32_t count, stride, i;
+        if (!vm->t_cfg || vm->t_kctr != vm->t_k) {
+            ILLEGAL();
+        }
+        extra = ceil_div_u64((uint64_t)vm->t_m * vm->t_n, XL_STORE_BEAT);
+        if (charge_cycles(vm, extra) != 0) {
+            res->exit_kind = BIL_EXIT_BUDGET_EXCEEDED;
+            return BIL_STEP_EXIT;
+        }
+        if (xl_read_words(vm, reg_read(vm, rs1), w) != 0) {
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        count = (uint32_t)vm->t_m * vm->t_n;
+        if (w[1] != count || w[3] != 4u) {
+            FAULT(BILISA_FAULT_MEM_OOB);
+        }
+        stride = w[2] == 0 ? 4u : w[2];
+        for (i = 0; i < count; i++) {
+            uint32_t a;
+            if (xl_elem_addr(w[0], i, stride, &a) != 0 ||
+                store_n(vm, a, 4, (uint32_t)vm->t_acc[i]) != 0) {
+                FAULT(BILISA_FAULT_MEM_OOB);
+            }
+        }
+        break;
+    }
+    default:
+        /* drain_acc, sync/zero/halt/atomic, unknown: illegal under tariff_id = 2. */
         ILLEGAL();
     }
     vm->pc = next_pc;
@@ -493,10 +742,16 @@ int bil_bilisa_step(BilIsaVm *vm, BilIsaResult *res)
             return BIL_STEP_EXIT;
         }
         ILLEGAL();
+    case OP_CUSTOM2:
+        /* Only the tariff_id = 2 tile profile is ported; the flat-1 scalar stub is not. */
+        if (vm->tariff == BILISA_TARIFF_XL_PULSE) {
+            return exec_xl_sys_tile(vm, res, insn, next_pc);
+        }
+        ILLEGAL();
     case OP_CUSTOM3:
         return exec_custom3(vm, res, insn, next_pc);
     default:
-        /* custom-0 (XL_GFX) / custom-2 (XL_SYS) are not ported; custom-1 stays illegal. */
+        /* custom-0 (XL_GFX) is not ported; custom-1 stays illegal. */
         ILLEGAL();
     }
 }
@@ -525,6 +780,7 @@ void bil_bilisa_run(BilIsaVm *vm, BilIsaResult *result)
     r.cycles = vm->account.cycles;
     r.mem_high_water = vm->account.mem_high_water_pages;
     r.caps_at_exit = vm->caps;
+    r.tariff_id = vm->tariff;
     memcpy(r.code_digest, vm->code_digest, 32);
     bil_sha256(vm->out ? vm->out : (const uint8_t *)"", vm->out_len, r.out_digest);
     r.out_len = vm->out_len;
@@ -555,6 +811,18 @@ void bil_bilisa_zeroize(BilIsaVm *vm)
     vm->pc = 0;
     vm->caps = BIL_CAP_NONE;
     memset(&vm->account, 0, sizeof(vm->account));
+    /* Row 7: XL_SYS tile staging/acc zeroed in place (so the probe can scan them). */
+    if (vm->t_a != NULL) {
+        memset(vm->t_a, 0, vm->t_a_len);
+    }
+    if (vm->t_b != NULL) {
+        memset(vm->t_b, 0, vm->t_b_len);
+    }
+    if (vm->t_acc != NULL) {
+        memset(vm->t_acc, 0, (size_t)vm->t_acc_len * sizeof(int32_t));
+    }
+    vm->t_cfg = 0;
+    vm->t_m = vm->t_n = vm->t_k = vm->t_rows = vm->t_cols = vm->t_kctr = 0;
 }
 
 int bil_bilisa_residue_clear(const BilIsaVm *vm)
@@ -574,6 +842,24 @@ int bil_bilisa_residue_clear(const BilIsaVm *vm)
         if (vm->x[i] != 0) {
             return 0;
         }
+    }
+    for (i = 0; i < vm->t_a_len; i++) {
+        if (vm->t_a[i] != 0) {
+            return 0;
+        }
+    }
+    for (i = 0; i < vm->t_b_len; i++) {
+        if (vm->t_b[i] != 0) {
+            return 0;
+        }
+    }
+    for (i = 0; i < vm->t_acc_len; i++) {
+        if (vm->t_acc[i] != 0) {
+            return 0;
+        }
+    }
+    if (vm->t_cfg || vm->t_m || vm->t_n || vm->t_k || vm->t_rows || vm->t_cols || vm->t_kctr) {
+        return 0;
     }
     return vm->out_len == 0 && vm->pc == 0 && vm->caps == BIL_CAP_NONE &&
            vm->account.cycles == 0 && vm->account.out_bytes == 0 &&
@@ -624,7 +910,7 @@ void bil_bilisa_artifact_digest(const BilIsaResult *result, uint8_t out[32])
     memcpy(hdr, magic, 7);
     put_le(hdr + 7, BILISA_ID, 4);
     put_le(hdr + 11, BILISA_VERSION_V2, 2);
-    put_le(hdr + 13, BILISA_TARIFF_FLAT1, 2);
+    put_le(hdr + 13, result->tariff_id ? result->tariff_id : BILISA_TARIFF_FLAT1, 2);
     put_le(hdr + 15, result->exit_kind == BIL_EXIT_FAULT ? result->fault_kind : 0u, 2);
     hdr[17] = (uint8_t)result->exit_kind;
     put_le(hdr + 18, result->cycles, 8);

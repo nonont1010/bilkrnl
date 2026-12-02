@@ -73,6 +73,8 @@ B, and old destination (`c`) lane words. It computes and snapshots all four
 results before storing the four destination lane words, so overlapping
 source/destination ranges have the Rust-oracle behavior.
 
+**M3 freeze — one XL descriptor shape.** This 16-byte, four-`u32` layout (`base`, `len_elems`, `stride_bytes`, `width_bytes`; offsets `0/4/8/12`, little-endian) is the **single frozen XL descriptor shape** shared with [XL_SYS operand descriptors](xl-sys.md#xl-operand-descriptor-frozen) (`bilisa/2` `tariff_id = 2`). Every field and every pointer is a `u32` **arena offset** (never a host pointer, XLEN-neutral). The GFX-specific checks above (`len_elems >= 4`, `width_bytes == 4`) are per-op constraints, not part of the shape: XL_SYS tile ops require `width_bytes = 1` (int8 ingest) or `4` (i32 store) and an exact `len_elems`. Field order, offsets and the read order (`+0, +4, +8, +12`) cannot change without a new path/`tariff_id`. XL_GFX has **no** `tariff_id = 2` surcharge: under both tariffs every `gfx.*` op costs the flat base cycle.
+
 Scalars may land in `f32` lanes (IEEE-754 binary32); packed rgba uses `u8`×4 in a `u32` word.
 
 ---
@@ -197,6 +199,6 @@ sealed path, not a live M0 path tag.
 
 ## Open items (Phase 2)
 
-- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte descriptor layout and `u32` arena-offset pointer model above. Register binding is frozen for the three live `gfx.*` operations; candidate-only operations remain TBD.
+- **Frozen:** primary custom-opcode quadrants ([`bilisa-rv32i.md` §7](bilisa-rv32i.md#7-custom-opcode-reservation)), V1 **`funct3`/`funct7`** rows, the 16-byte descriptor layout and `u32` arena-offset pointer model above (M3: shared with XL_SYS, see "one XL descriptor shape"). Register binding is frozen for the three live `gfx.*` operations; candidate-only operations remain TBD.
 - `GfxCompute` byte in BIL image header and poset proof vs chamber ceilings.
 - Golden crucible fixture: minimal `dot4` + `pack_rgba8` landed as `bilisa_dotpack` (`ExactBytes("")`, pinned `artifact_digest`; see [`PARITY.md`](PARITY.md#fixture-dotpack)). `Sha256Eq` over crucible `out` deferred until a GFX→`out` path exists without XL_SYS `drain_acc`.

@@ -1,6 +1,6 @@
 # 3A — BilISA / Crucible evolution (RV32+RV64, large math, µarch)
 
-**Status:** **M0 Done** (2026-12-01, docs-only) · **M1 Done** (2026-12-01, `bilisa/2`) · **M2 Done (partial)** (2026-12-01, lifecycle + C second body; Spike/QEMU differential deferred) · **Next:** M3  
+**Status:** **M0 Done** (2026-12-01, docs-only) · **M1 Done** (2026-12-01, `bilisa/2`) · **M2 Done (partial)** (2026-12-01, lifecycle + C second body; Spike/QEMU differential deferred) · **M3 Done (partial)** (2026-12-02, `tariff_id = 2` int8 tile + `Sha256Eq` tensor goldens on Rust + C) · **Next:** M4  
 **Research:** [`research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md)  
 **ADR seed:** [`adr/0002-architectural-time-tariff.md`](../adr/0002-architectural-time-tariff.md) (**Accepted** · M0 landing commit _TBD — controller_)  
 **Depends on:** SoftISA + BilISA V1 path green (`./scripts/verify.sh --quick`); ADR-0001 Accepted  
@@ -25,7 +25,7 @@
 | **M0 — Doc hygiene & freezes** | Resolve `ECALL` doc vs stub; `madd4` fused wording; `gfx.` naming; exact descriptor OOB; real or delete `bilisa+xl_*` tags; reserve custom-1 (AME); note custom-2/3 vs RV128 lore; name strict-decode profile; replace “RVM23” → RVM30 draft; “Future: RV64” paragraph; accept ADR-0002 architectural time | **Done** — goldens unchanged; ADR-0002 Accepted; [`CHECKPOINT.md`](../CHECKPOINT.md) |
 | **M1 — `bilisa/2` Crucible contract** | `bil.weaken` + `bil.out`/`out_buf` on custom-3; `ECALL`→fault; additive faults; `BKART2` framing (`isa_id`/`tariff_id`/fault); versioned tariff; new image magic; pinned f32 rules | **Done** — seven SoftISA workloads ratify on BilISA `bilisa/2` with same `ExactBytes` (+ fail twins); budget/`ECALL`(host-escape analog)/illegal-funct/cap/out fixtures pinned; V1 + SoftISA goldens unchanged; commits `173d6a9..97ac219` ([`PARITY.md`](../isa/PARITY.md), [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §7.1/§8.1) |
 | **M2 — Lifecycle + second body** | BilISA `EnclaveSlot` (dispose lifecycle); state manifest; C `bil_bilisa.c`; Spike/QEMU differential on RV32I subset; retire traces | C↔Rust digest agreement on `bilisa/2`; TC-14-style residue for BilISA | **Done (partial)** — `BilIsaEnclaveSlot` + TC-14 residue ([`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §8.2 manifest); C `bil_bilisa.c` agrees on all 20 `v2_*` goldens (seven pass workloads + fail twins + exit fixtures) and a 256-case random corpus incl. end-state; **Spike/QEMU differential and retire traces deferred** (no toolchain; stub + acceptance criteria in [`PARITY.md`](../isa/PARITY.md)); commits `2be802c..` on `sdd/bilisa-m2` |
-| **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies |
+| **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies | **Done (partial)** — descriptors frozen ([`xl-gfx.md`](../isa/xl-gfx.md), [`xl-sys.md`](../isa/xl-sys.md) M3); `tariff_id = 2` XL pulse tariff + int8 tile (`BilVm::new_v2_tariff2`); `bilisa2_xl_tile_{small,large}` ratify with `Sha256Eq` via `bil.out_buf` on the Rust oracle **and** C `bil_bilisa.c` (4 named + 552-case corpus, all digests/end-state agree); `v2_*`/V1/SoftISA goldens unchanged; **XL_GFX not ported to C, Spike/QEMU still deferred**; commits `4c61142..` on `sdd/bilisa-m3` ([`PARITY.md`](../isa/PARITY.md)) |
 | **M4 — RTL simulation** (out of tree) | In-order RV32I BilISA + retire accounting + streaming SHA + scalar XL_SYS stub; DPI lockstep vs C | Per-retire equality on PARITY + `bilisa/2` vectors |
 | **M5 — FPGA** (opt-in) | Banked BRAM, base-and-bound, dirty-page zeroize, LiteX host, small weight-stationary XL_SYS array | Same vectors on board; goldens/tariff unchanged; `ZERO_VERIFIED` covers non-arch state |
 | **M6 — 2027 gate review** (~2027-Q3) | Go/no-go ADR: `bilisa+rvv`, `bilisa64/`, AME encoding re-check after IME/P/AME/RVM30 milestones | Written ADRs |
@@ -41,6 +41,17 @@
 | Pinned f32 | Restated in ISA doc; NaN canonicalisation is normative but **not yet enforced** by the Rust oracle (deferred, M2/M3) |
 | `XlDescriptor` / `XlState` / `MisalignedFetch` faults | Deferred (`PcOob`/`MemOob` keep their names) |
 
+### M3 scope notes (landed vs deferred)
+
+| Item | Status |
+|------|--------|
+| XLEN-neutral u32 arena-offset 16-byte descriptors `{base,len_elems,stride_bytes,width_bytes}` (GFX + SYS) | Frozen in docs |
+| `tariff_id = 2` (`BilTariff::XlPulse`), tile surcharges, `BudgetAccount::charge_cycles` | Landed (Rust); ADR-0002 charge order unchanged (surcharge after state preconditions, before side effects) |
+| XL_SYS int8×int8→i32 tile v2 (`cfg_tile`/`load_row_a`/`load_col_b`/`pulse_mac`/`store_slice_c`; `drain_acc` illegal) | Landed in Rust + C; tile state in zeroize row 7 |
+| Tensor jobs, `Sha256Eq` | `bilisa2_xl_tile_small` (2×3×4), `bilisa2_xl_tile_large` (8×8×16); PolicyStore, `job_list` (19), kernel CLI |
+| XL_GFX in C | Not ported (not required by M3 fixtures) |
+| Spike differential / retire traces | Still deferred |
+
 ### M2 scope notes (landed vs deferred)
 
 | Item | Status |
@@ -48,7 +59,7 @@
 | `BilIsaEnclaveSlot` load→run→dispose, typed `Disposed`, `BilResidue` probe; kernel BilISA blasts use it | Landed (SoftISA `EnclaveSlot` unchanged) |
 | State manifest (7 rows) | Landed (`bilisa-rv32i.md` §8.2) |
 | C `bil_bilisa.c` (RV32I + custom-3 + EnvCall + BKART2) lockstep | Landed; `make -C softcpu/qemu test-bilisa` in `verify.sh --quick` |
-| XL_GFX / XL_SYS in C | **Not ported** (IllegalInsn in C) — needed for M3 "tensor goldens on both bodies" |
+| XL_GFX / XL_SYS in C | M3: XL_SYS int8 tile **ported** (tariff 2 only); XL_GFX and the tariff-1 scalar XL_SYS stub stay `IllegalInsn` in C |
 | NaN canonicalisation in the Rust oracle | Still deferred (separate track) |
 | Spike/QEMU differential | **Deferred** — toolchain absent; stub script + acceptance criteria |
 | Retire traces | **Deferred** — doc hook only |
@@ -62,11 +73,12 @@
 
 ## Immediate next (pick one)
 
+0. ~~**M3** — large math v2.~~ **Done (partial)** — see M3 row.  
 1. ~~**M2** — BilISA `EnclaveSlot` lifecycle + state manifest + C second body.~~ **Done (partial)** — Spike/QEMU differential deferred (see M2 scope notes).  
 2. ~~SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).~~ **Done** (2026-12-01) — all seven SoftISA chamber workloads green under opt-in `softcpu-qemu`; see [`CHECKPOINT.md`](../CHECKPOINT.md).
 3. Out-of-tree SoftISA RTL PARITY sim — [`1d-fpga.md`](1d-fpga.md) / [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) (orthogonal; BilISA RTL = M4).
 
-**Default:** start **M3** (port XL ops to the C body as part of it); land the deferred M2 Spike differential when a RISC-V toolchain is available.
+**Default:** start **M4** (out-of-tree RTL sim vs the C body); land the deferred M2 Spike differential when a RISC-V toolchain is available.
 
 ## See also
 

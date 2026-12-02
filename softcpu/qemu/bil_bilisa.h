@@ -3,8 +3,13 @@
  * xl_ctrl, digest}. Scope: RV32I base + custom-3 Crucible control (bil.weaken / bil.out /
  * bil.out_buf) + ECALL -> EnvCall + EBREAK -> Halt + BKART2 artifact digest.
  *
- * NOT ported (M2): XL_GFX (custom-0) and XL_SYS (custom-2) decode as IllegalInsn(word) here,
- * whereas the Rust oracle executes them. Lockstep fixtures must not use them.
+ * M3 adds the XL_SYS int8 tile (custom-2) under `tariff_id = 2` (docs/isa/xl-sys.md M3):
+ * cfg_tile / load_row_a / load_col_b / pulse_mac / store_slice_c with the closed-form pulse
+ * surcharges. Select it with bil_bilisa_init_tariff(..., BILISA_TARIFF_XL_PULSE).
+ *
+ * NOT ported: XL_GFX (custom-0) always decodes as IllegalInsn(word); XL_SYS (custom-2) under
+ * `tariff_id = 1` also decodes as IllegalInsn(word) (the Rust oracle runs the scalar stub there).
+ * Lockstep fixtures must not use those combinations.
  * V1 `bilisa` (ECALL -> Halt, custom-3 illegal) is not ported: this body is V2 only.
  *
  * Shares BilBudget / BilAccount / BIL_CAP_* / BIL_EXIT_* / BIL_PAGE_SIZE with bil_isa.h but
@@ -29,6 +34,7 @@
 #define BILISA_ID 2u
 #define BILISA_VERSION_V2 2u
 #define BILISA_TARIFF_FLAT1 1u
+#define BILISA_TARIFF_XL_PULSE 2u /* M3: XL_SYS int8 tile + pulse surcharges */
 #define BILISA_BKART2_HEADER_LEN 30u
 
 typedef struct BilIsaVm {
@@ -44,6 +50,15 @@ typedef struct BilIsaVm {
     uint8_t caps;
     uint8_t code_digest[32];
     uint32_t code_len;
+    /* Tariff / XL_SYS profile: configuration (survives dispose), not residue. */
+    uint8_t tariff; /* BILISA_TARIFF_* */
+    /* XL_SYS tile state (tariff 2): zeroize manifest row 7. Mirror of Rust XlSysState. */
+    uint8_t t_cfg;
+    uint16_t t_m, t_n, t_k, t_rows, t_cols, t_kctr;
+    int8_t *t_a;   /* t_m * t_k */
+    int8_t *t_b;   /* t_n * t_k */
+    int32_t *t_acc; /* t_m * t_n */
+    uint32_t t_a_len, t_b_len, t_acc_len;
 } BilIsaVm;
 
 typedef struct BilIsaResult {
@@ -53,6 +68,7 @@ typedef struct BilIsaResult {
     uint64_t cycles;
     uint16_t mem_high_water;
     uint8_t caps_at_exit;
+    uint16_t tariff_id; /* BILISA_TARIFF_* bound into BKART2 (0 is read as flat-1) */
     uint8_t code_digest[32];
     uint8_t out_digest[32];
     uint8_t *out;
@@ -65,6 +81,9 @@ typedef struct BilIsaResult {
  */
 int bil_bilisa_init(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
                     BilBudget budget, uint8_t caps);
+/* As bil_bilisa_init, selecting the tariff (BILISA_TARIFF_FLAT1 or BILISA_TARIFF_XL_PULSE). */
+int bil_bilisa_init_tariff(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
+                           BilBudget budget, uint8_t caps, uint8_t tariff);
 void bil_bilisa_free(BilIsaVm *vm);
 
 /* One retire. Returns BIL_STEP_CONTINUE / BIL_STEP_EXIT / BIL_STEP_FAULT. */
@@ -88,7 +107,7 @@ void bil_bilisa_state_digest(const BilIsaVm *vm, uint8_t out[32]);
 
 /* BKART2 bytes length for `result` (BILISA_BKART2_HEADER_LEN + 64 + out_len). */
 uint32_t bil_bilisa_artifact_len(const BilIsaResult *result);
-/* SHA-256 over the BKART2 framing (digest::bilisa_artifact_digest). */
+/* SHA-256 over the BKART2 framing (digest::bilisa_artifact_digest_tariff). */
 void bil_bilisa_artifact_digest(const BilIsaResult *result, uint8_t out[32]);
 
 #endif /* BIL_BILISA_H */

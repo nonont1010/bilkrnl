@@ -29,7 +29,8 @@
 1. **M0** — Accept ADR-0002; doc freezes only (separate SDD plan when starting).
 2. **M1** — Spec + implement `bilisa/2` control ops + framing (largest product unlock).
 3. **M2** — Second body + EnclaveSlot before claiming SoftISA sunset. **Done (partial)** — `BilIsaEnclaveSlot` + C `bil_bilisa.c` lockstep landed; Spike/QEMU differential deferred ([`2026-12-01-bilisa-m2-lifecycle-second-body.md`](2026-12-01-bilisa-m2-lifecycle-second-body.md)).
-4. **M3+** — Custom large math / RTL per 3A table; **M6** for RVV/RV64 go/no-go.
+4. **M3** — Custom large math. **Done (partial)** — `tariff_id = 2` int8 tile + `Sha256Eq` tensor goldens on Rust + C ([`2026-12-02-bilisa-m3-large-math.md`](2026-12-02-bilisa-m3-large-math.md)); XL_GFX in C and Spike differential deferred.
+5. **M4+** — RTL per 3A table; **M6** for RVV/RV64 go/no-go.
 
 ## Task stubs (do not implement until a dedicated SDD plan extracts them)
 

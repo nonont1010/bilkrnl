@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 
 use super::image::{BilIsaImage, BilIsaImageError};
 use super::xl_sys::XlSysState;
-use super::{BilPath, BilVm};
+use super::{BilPath, BilTariff, BilVm};
 use crate::budget::{BudgetAccount, ResourceBudget};
 use crate::cap::Cap;
 use crate::enclave::{DisposeError, EnclaveId, RunError};
@@ -28,6 +28,8 @@ pub enum BilLoadError {
     Image(BilIsaImageError),
     /// [`BilVm`] construction faulted (bad entry / memory budget / oversized code).
     Init(FaultKind),
+    /// A non-flat tariff (`tariff_id = 2`) was requested for V1 `bilisa`; it is `bilisa/2` only.
+    TariffRequiresV2,
 }
 
 /// Failure of the one-shot [`bil_blast`] pipeline.
@@ -125,12 +127,30 @@ impl BilIsaEnclaveSlot {
         budget: ResourceBudget,
         caps: Cap,
     ) -> Result<EnclaveId, BilLoadError> {
+        self.load_with_tariff(path, BilTariff::Flat1, code, entry, budget, caps)
+    }
+
+    /// [`Self::load`] under an explicit cycle tariff (`tariff_id`). [`BilTariff::XlPulse`]
+    /// requires [`BilPath::V2`] (else [`BilLoadError::TariffRequiresV2`], slot untouched).
+    pub fn load_with_tariff(
+        &mut self,
+        path: BilPath,
+        tariff: BilTariff,
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<EnclaveId, BilLoadError> {
         if let Some((id, phase)) = &self.active {
             if !matches!(phase, Phase::Disposed(_)) {
                 return Err(BilLoadError::Busy(*id));
             }
         }
-        let vm = BilVm::new_with_path(code, entry, budget, caps, path).map_err(BilLoadError::Init)?;
+        if tariff != BilTariff::Flat1 && path != BilPath::V2 {
+            return Err(BilLoadError::TariffRequiresV2);
+        }
+        let vm = BilVm::new_with_path_tariff(code, entry, budget, caps, path, tariff)
+            .map_err(BilLoadError::Init)?;
         let id = EnclaveId(self.next_id);
         self.next_id += 1;
         self.active = Some((id, Phase::Loaded(vm)));
@@ -202,8 +222,22 @@ pub fn bil_blast(
     budget: ResourceBudget,
     caps: Cap,
 ) -> Result<EnclaveResult, BilBlastError> {
+    bil_blast_with_tariff(slot, path, BilTariff::Flat1, code, entry, budget, caps)
+}
+
+/// [`bil_blast`] under an explicit cycle tariff; the caller ratifies with
+/// `digest::bilisa_ratify_tariff(.., tariff)`.
+pub fn bil_blast_with_tariff(
+    slot: &mut BilIsaEnclaveSlot,
+    path: BilPath,
+    tariff: BilTariff,
+    code: &[u8],
+    entry: u32,
+    budget: ResourceBudget,
+    caps: Cap,
+) -> Result<EnclaveResult, BilBlastError> {
     let id = slot
-        .load(path, code, entry, budget, caps)
+        .load_with_tariff(path, tariff, code, entry, budget, caps)
         .map_err(BilBlastError::Load)?;
     let result = slot.run(id).map_err(BilBlastError::Run)?;
     slot.dispose(id).map_err(BilBlastError::Dispose)?;
@@ -308,6 +342,41 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, BilLoadError::Init(FaultKind::PcOob));
         load_rev4(&mut slot); // not Busy
+    }
+
+    #[test]
+    fn tariff2_requires_v2_and_runs_through_the_slot() {
+        let (entry, code) = fixture_rev4_pass();
+        let mut slot = BilIsaEnclaveSlot::new();
+        assert_eq!(
+            slot.load_with_tariff(
+                BilPath::V1,
+                BilTariff::XlPulse,
+                &code,
+                entry,
+                v2_budget(),
+                Cap::IoOutBounded
+            ),
+            Err(BilLoadError::TariffRequiresV2)
+        );
+        // Refused load leaves the slot free; V1 + Flat1 is still fine.
+        slot.load_with_tariff(BilPath::V1, BilTariff::Flat1, &code, entry, v2_budget(), Cap::Compute)
+            .expect("v1 flat");
+        let mut slot = BilIsaEnclaveSlot::new();
+        // Plain RV32I/custom-3 programs behave identically under tariff 2 (flat 1 / insn).
+        let flat = bil_blast(&mut slot, BilPath::V2, &code, entry, v2_budget(), Cap::IoOutBounded)
+            .unwrap();
+        let t2 = bil_blast_with_tariff(
+            &mut slot,
+            BilPath::V2,
+            BilTariff::XlPulse,
+            &code,
+            entry,
+            v2_budget(),
+            Cap::IoOutBounded,
+        )
+        .unwrap();
+        assert_eq!(flat, t2);
     }
 
     #[test]
