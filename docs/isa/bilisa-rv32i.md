@@ -61,7 +61,9 @@ Direct, sequential execution: one architectural commit per instruction retire (n
 
 **Endianness:** all multi-byte quantities in RAM and instruction immediates are **little-endian** (RISC-V default).
 
-**Image container (V1 demos):** reuse **BIL1** header semantics where possible until a BilISA-specific image magic is specified in Phase 5; entry must point at a 4-byte-aligned code region. Details TBD in crucible loader stub — this datasheet does not freeze a second header until PARITY fixtures exist.
+**Image container (V1 demos and `bilisa/2` M1):** BilISA fixtures are **raw RV32I bytes** loaded directly by `BilVm::new` / `BilVm::new_v2` (entry 4-byte-aligned; no SoftISA `BIL1` header). `code_digest` is SHA-256 of those raw bytes.
+
+**Future BilISA image magic (design note only — not implemented in M1):** a later milestone may add a BilISA-specific image magic distinct from `BIL1` with **zero-checked reserved header bytes** (non-zero reserved ⇒ load error). Constraint recorded now so it cannot collide: the first little-endian word of a `BIL1` header (`"BIL1"` = `0x314c4942`, low opcode bits `0x42`) is **not** a valid `bilisa/2` instruction, so a `BIL1` blob mistakenly fed to `BilVm` faults as illegal rather than executing (host-tested in `bilisa::tests`). No second loader is added in M1.
 
 ---
 
@@ -80,7 +82,7 @@ V1 implements the **RV32I** base integer ISA only. Mnemonics and encodings follo
 | **B-type** | `BEQ`, `BNE`, `BLT`, `BGE`, `BLTU`, `BGEU` |
 | **R-type** | `ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND` |
 | **Synchronization** | `FENCE` (I/O `fence` subset as RV32I; `fence.tso` / `pause` = **illegal** unless added explicitly) |
-| **System (minimal)** | `ECALL` and `EBREAK` both retire as **Halt** in the V1 stub (no host syscall); M1 / `bilisa/2` will make `ECALL` a typed fault |
+| **System (minimal)** | **V1 (`bilisa`)**: `ECALL` and `EBREAK` both retire as **Halt** (frozen stub; no host syscall). **`bilisa/2`**: `EBREAK` (`0x00100073`) → **Halt**; `ECALL` (`0x00000073`) → fault **`EnvCall`**; every other `SYSTEM` word is illegal. See [§7.1](#71-custom-3-crucible-control-bilisa2) and [§8.1](#81-bilisa2-bkart2-framing) |
 
 ### Explicitly excluded (V1)
 
@@ -108,7 +110,7 @@ BilISA V1 names its decoding policy the **Strict-decode profile (V1)**. Any enco
 
 - **Instruction length:** 32 bits, little-endian in memory (`inst[7:0]` at `PC`).
 - **Illegal instruction:** any 32-bit word that is not a listed V1 RV32I encoding, any **16-bit** fetch pattern (compressed not supported), any opcode routed to unallocated custom space (§7), and any excluded extension opcode.
-- **Undefined `funct3`/`funct7`/`opcode` combinations:** illegal (do not treat as NOP).
+- **Undefined `funct3`/`funct7`/`opcode` combinations:** illegal (do not treat as NOP). V1 reports `IllegalOpcode(opcode)`; **`bilisa/2`** reports `IllegalInsn(word)` (full 32-bit word) — see [§7.1](#71-custom-3-crucible-control-bilisa2).
 - **Writes to `x0`:** no architectural register write (RV32I rule).
 - **`JALR` LSB of target:** cleared to 0 per RISC-V.
 - **Shift immediate encodings:** `SLLI`/`SRLI`/`SRAI` shamt range per RV32I; illegal shamt → illegal instruction (implementation choice must match goldens).
@@ -120,7 +122,7 @@ Reference bit patterns: use the canonical RISC-V instruction encoding chapters; 
 
 ## 6. Architectural time
 
-Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault.
+Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md): `cycles` is a deterministic tariff counter, not wall-clock or implementation timing. Every V1 step follows the normative order **charge → cap → fetch → decode → execute**. The V1 tariff is flat `1` per instruction, including instructions that subsequently fault. `bilisa/2` keeps **`tariff_id = 1`** (flat 1 cycle / insn, including XL ops) in M1 — a non-flat XL tariff (closed-form cost by descriptor counts) **requires a new `tariff_id`** and new goldens; it must not silently re-price `tariff_id = 1`.
 
 ![BilISA target microarchitecture: in-order core, retire-time accounting, post-commit XL engines, base+bound SRAM, MICRORESET](../assets/examples/bilisa-microarchitecture.svg)
 
@@ -132,11 +134,11 @@ Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md):
 
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-In the V1 `BilVm`, custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**.
+In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**. Under **`bilisa/2`** (`PATH_TAG_V2`), custom-3 additionally decodes the three Crucible control ops in [§7.1](#71-custom-3-crucible-control-bilisa2); custom-1 stays illegal.
 
 ![BilISA ISA map: RV32I base, custom-0 XL_GFX, custom-1 AME reserve, custom-2 XL_SYS, custom-3 future control](../assets/examples/bilisa-isa-map.svg)
 
-*Figure 2 — Opcode map. Solid = decoded by `BilVm` today (`dot4`/`madd4`/`pack_rgba8`, `cfg_tile`/`pulse_mac`/`drain_acc`); dashed = reserved/empty; custom-3 (`bil.weaken`, `bil.out`) is an M1 / `bilisa/2` target only.*
+*Figure 2 — Opcode map. Solid = decoded by `BilVm` today (`dot4`/`madd4`/`pack_rgba8`, `cfg_tile`/`pulse_mac`/`drain_acc`); dashed = reserved/empty; custom-3 (`bil.weaken`, `bil.out`, `bil.out_buf`) is live under `bilisa/2` only (V1 illegal; figure predates M1 and labels it a target).*
 
 ### Allocation table (frozen)
 
@@ -145,7 +147,7 @@ In the V1 `BilVm`, custom space is **not** all-illegal: `gfx.pack_rgba8` (custom
 | **custom-0** | `0001011` | `0x0B` | **XL_GFX** | `pack_rgba8` live (`funct3=0`, `funct7=0b0000101`); all else illegal; see [`xl-gfx.md`](xl-gfx.md) |
 | **custom-1** | `0101011` | `0x2B` | **AME collision reserve** | Illegal and intentionally empty because draft AME also uses opcode `0x2B`; never XL_GFX overflow |
 | **custom-2** | `1011011` | `0x5B` | **XL_SYS** | `cfg_tile` / `pulse_mac` / `drain_acc` live (`funct3=0`); all else illegal; `drain_acc` needs `IoOutBounded`; see [`xl-sys.md`](xl-sys.md) |
-| **custom-3** | `1111011` | `0x7B` | **Future Crucible control reserve** | Illegal |
+| **custom-3** | `1111011` | `0x7B` | **Crucible control** (`bilisa/2`) | **V1: illegal.** `bilisa/2`: `bil.weaken` / `bil.out` / `bil.out_buf` live (`funct3=000`); all else illegal; see [§7.1](#71-custom-3-crucible-control-bilisa2) |
 
 Rules:
 
@@ -154,7 +156,33 @@ Rules:
 3. **funct3 / funct7 / immediate layouts** for XL ops are **not** fixed here — see Encoding sections in [`xl-gfx.md`](xl-gfx.md) and [`xl-sys.md`](xl-sys.md).
 4. XL_GFX growth remains on custom-0 under new `funct7` assignments, or may use a future custom-3 allocation; it must not use custom-1.
 
-Older RISC-V manuals associated custom-2/custom-3 with RV128 encoding lore. Current guidance reserves all four custom major opcodes for non-standard extensions. BilISA therefore uses custom-2 for XL_SYS and reserves custom-3 for future Crucible control.
+Older RISC-V manuals associated custom-2/custom-3 with RV128 encoding lore. Current guidance reserves all four custom major opcodes for non-standard extensions. BilISA therefore uses custom-2 for XL_SYS and assigns custom-3 to Crucible control (`bilisa/2`).
+
+### 7.1 custom-3 Crucible control (`bilisa/2`)
+
+Closes the Crucible gap that kept V1 from expressing SoftISA's `weaken` + `out` pattern. Only decoded when the VM runs under **`bilisa/2`**; the V1 interpreter (`PATH_TAG=bilisa`) keeps custom-3 illegal so V1 goldens cannot churn. custom-1 (`0x2B`, AME collision reserve) remains illegal under both paths.
+
+**Common rules.** `opcode = 0x7B`, `funct3 = 000`, **`rd = x0`**. Undefined `funct7`, non-zero `funct3`, `rd ≠ x0`, or any operand field that the table requires to be `x0` but is not ⇒ illegal (strict-decode; faults `IllegalInsn(word)` under `bilisa/2`). Charge order is unchanged (charge tariff → `Compute` cap → fetch → decode → execute, [ADR-0002](../adr/0002-architectural-time-tariff.md)); the per-op capability and `out`-budget checks below are part of *execute*.
+
+| Mnemonic | `funct7` | Form | Semantics |
+|----------|----------|------|-----------|
+| `bil.weaken` | `0000001` | I-type shape: `imm[11:5] = 0000001` (the `funct7` field), **`imm[4:0]` = Cap byte** (`0` None, `1` Compute, `2` IoOutBounded; the `rs2` field slot), `rs1 = x0`, `rd = x0` | `caps ← CapPoset::weaken(caps, Cap::from_u8(imm[4:0]))`. A strengthen attempt **or** an unknown Cap byte (`3..=31`) ⇒ fault `MissingCap`; `caps` unchanged. Encoding of `bil.weaken Compute` = `0x0210007B` |
+| `bil.out` | `0000010` | R-type: `rs1` = value, `rs2 = x0`, `rd = x0` | Requires `caps ≥ IoOutBounded` (else `MissingCap`). Charge **1** out byte first (overflow ⇒ `OutOverflow`, nothing appended); append **low 8 bits** of `x[rs1]` to `out` |
+| `bil.out_buf` | `0000011` | R-type: `rs1` = guest `ptr`, `rs2` = `len`, `rd = x0` | Requires `caps ≥ IoOutBounded`. Charge **`len`** out bytes first (overflow ⇒ `OutOverflow`); then bounds-check `[ptr, ptr+len)` through the normal memory path (OOB ⇒ `MemOob`; first and last byte feed the page high-water). **All-or-nothing:** `out` is appended only if both succeed. `len = 0` is a no-op (no charge beyond the tariff, no bounds check). When both would fault, `OutOverflow` wins (charge-first) |
+
+Once any of these faults, the run ends (`ExitReason::Fault`); a partially-charged out budget on a faulted op is not observable except through the fault. Weakening to `None` makes the **next** step fault `MissingCap` (the `Compute` gate), so sealed workloads weaken to `Compute` immediately before `EBREAK`.
+
+**Fault taxonomy (additive).** `FaultKind` (shared enum) gains `EnvCall` and `IllegalInsn(u32)`; SoftISA never produces them and keeps `IllegalOpcode(u8)`.
+
+| `FaultKind` | Produced by | Meaning |
+|-------------|-------------|---------|
+| `EnvCall` | `bilisa/2` | `ECALL` retired |
+| `IllegalInsn(u32)` | `bilisa/2` | Undefined/illegal encoding; payload = the **full 32-bit instruction word** (V1 truncated this to `IllegalOpcode(u8)`) |
+| `IllegalOpcode(u8)` | SoftISA, V1 BilISA | unchanged |
+
+`XlDescriptor`, `XlState`, `MisalignedFetch` from the research table are **deferred** (not wired in M1; `PcOob` keeps its name for misaligned/out-of-range fetch).
+
+**Pinned f32 (XL_GFX; restated, no behavior change).** IEEE-754 binary32, round-to-nearest-even, **no FP contraction** (`gfx.madd4` is `RNE(RNE(a*b)+c)`, not fused), lanes folded **left to right**, NaN results canonicalised to `0x7fc00000` (RISC-V F canonical NaN). A second body (C, RTL) must disable contraction (`-ffp-contract=off` or equivalent). See [`xl-gfx.md`](xl-gfx.md). **Conformance note:** the Rust oracle implements RNE, no contraction and left-fold lane order today; NaN *canonicalisation* is a normative requirement that the oracle does **not** yet enforce (NaN inputs are not exercised by any golden and no XL result reaches `out` before M3) — closing that gap is deferred to the M2 second-body / M3 work and must not change any pinned digest.
 
 ---
 
@@ -172,6 +200,45 @@ Crucible artifacts remain comparable to SoftISA framing (`code_digest`, `out_dig
 **OutPred (V1 demos):** default **`ExactBytes`** — ratify compares disposed `out` to a constant byte sequence (same pattern as [`SOFTISA-GUIDE.md`](../SOFTISA-GUIDE.md) workloads). **Sha256Eq** / **LenLe** are reserved for XL_GFX / XL_SYS tensor outputs (ADR-0001); not required for RV32I-only smoke tests.
 
 Until BilISA PARITY exists, production sealed jobs and verify gates remain on the SoftISA path.
+
+### 8.1 `bilisa/2` BKART2 framing
+
+Path tag **`bilisa/2`** (`PATH_TAG_V2`) is a **new** path; V1 `bilisa` and SoftISA keep today's `artifact_bytes` (no prefix) and their goldens. Under `bilisa/2` the artifact digest is `SHA-256(BKART2 bytes)`:
+
+```text
+"BKART2\0" ‖ isa_id_u32_le ‖ isa_version_u16_le ‖ tariff_id_u16_le ‖ fault_kind_u16_le
+  ‖ exit_tag_u8 ‖ cycles_u64_le ‖ out_len_u32_le ‖ out ‖ code_digest ‖ out_digest
+```
+
+| Field | Width | `bilisa/2` value |
+|-------|-------|------------------|
+| magic | 7 B | `"BKART2\0"` (`42 4b 41 52 54 32 00`) |
+| `isa_id` | u32 LE | `2` (BilISA; SoftISA would be `1`) |
+| `isa_version` | u16 LE | `2` |
+| `tariff_id` | u16 LE | `1` — flat 1 cycle / insn (see [§6](#6-architectural-time)); a different tariff ⇒ a different id |
+| `fault_kind` | u16 LE | `0` for `Halt` / `BudgetExceeded`; otherwise the code below |
+| `exit_tag` | u8 | `0` Halt, `1` BudgetExceeded, `2` Fault (same as legacy `artifact_bytes`) |
+| `cycles`, `out_len`, `out`, `code_digest`, `out_digest` | as legacy | same widths/encoding as SoftISA `artifact_bytes` |
+
+Total length = 7 + 4 + 2 + 2 + 2 + 1 + 8 + 4 + `out_len` + 32 + 32 = `94 + out_len`.
+
+**`fault_kind_u16` map (stable; additive only):**
+
+| Code | `FaultKind` |
+|------|-------------|
+| `0` | none (Halt / BudgetExceeded) |
+| `1` | `IllegalOpcode(_)` (payload not bound) |
+| `2` | `PcOob` |
+| `3` | `MemOob` |
+| `4` | `HostEscapeAttempt(_)` (payload not bound) |
+| `5` | `MissingCap` |
+| `6` | `OutOverflow` |
+| `7` | `EnvCall` |
+| `8` | `IllegalInsn(_)` (the word is bound only indirectly via `code_digest`) |
+
+**Ratify.** `bilisa::digest::bilisa_ratify(res, spec)` applies the same `chamber_ratify` policy checks, then replaces the returned `artifact_digest` with the BKART2 digest. V1 BilISA jobs keep calling `chamber_ratify` unchanged.
+
+**Registry.** `bilisa/2` jobs are named `bilisa2_<workload>` (`bilisa2_policy`, `bilisa2_rev4`, `bilisa2_rot4`, `bilisa2_sum4`, `bilisa2_cmp4`, `bilisa2_lenN`, `bilisa2_pack2`). Their sealed payloads and `ExactBytes` equal the SoftISA twins; **`cycles` and `code_digest` (hence the artifact digest) differ** because the guest is RV32I, not SoftISA. Goldens: `tests/bilisa/golden/v2_*`.
 
 ---
 

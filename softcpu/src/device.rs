@@ -418,6 +418,9 @@ pub fn pack_fault(kind: FaultKind) -> u32 {
         FaultKind::HostEscapeAttempt(op) => (FAULT_HOST_ESCAPE, op),
         FaultKind::MissingCap => (FAULT_MISSING_CAP, 0),
         FaultKind::OutOverflow => (FAULT_OUT_OVERFLOW, 0),
+        // BilISA-only faults (`bilisa/2`); the SoftISA MMIO ABI has no encoding for them and
+        // SoftISA never produces them. Map to illegal-opcode so the match stays exhaustive.
+        FaultKind::EnvCall | FaultKind::IllegalInsn(_) => (FAULT_ILLEGAL_OPCODE, 0),
     };
     ((disc as u32) << 8) | (payload as u32)
 }

@@ -1,13 +1,22 @@
-//! BilISA V1 host interpreter stub — RV32I subset for Crucible Phase 4.
+//! BilISA host interpreter — RV32I subset for Crucible.
 //!
-//! Chamber-defined traps for this stub: `ECALL` retires as [`ExitReason::Halt`]
-//! (not a host syscall). `EBREAK` also retires as Halt. Production BilISA may map environment traps differently.
+//! Two path-tagged behaviors share one interpreter (`docs/isa/bilisa-rv32i.md`):
+//!
+//! * **V1** (`PATH_TAG = "bilisa"`, [`BilVm::new`]): frozen stub. `ECALL` and `EBREAK` both retire
+//!   as [`ExitReason::Halt`] (not a host syscall); custom-3 is illegal; illegal encodings report
+//!   `IllegalOpcode(opcode)`.
+//! * **`bilisa/2`** (`PATH_TAG_V2 = "bilisa/2"`, [`BilVm::new_v2`]): `EBREAK` halts, `ECALL` faults
+//!   `EnvCall`, custom-3 decodes `bil.weaken` / `bil.out` / `bil.out_buf`, illegal encodings report
+//!   `IllegalInsn(word)`; digests use `BKART2` framing (`digest::bilisa_artifact_digest`).
 //!
 //! V1 RV32I base is complete per `docs/isa/bilisa-rv32i.md` §4. Misaligned loads/stores are
 //! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
+pub mod digest;
+mod xl_ctrl;
 mod xl_gfx;
 mod xl_sys;
+pub mod workloads;
 
 use alloc::vec::Vec;
 
@@ -18,6 +27,18 @@ use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind, MAX_LINEAR_BYTES, PAGE_SIZE};
 
 pub const PATH_TAG: &str = "bilisa";
+
+/// Path tag for the `bilisa/2` Crucible contract (custom-3 control ops, `ECALL` fault, `BKART2`).
+pub const PATH_TAG_V2: &str = "bilisa/2";
+
+/// Which path-tagged behavior a [`BilVm`] runs under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BilPath {
+    /// `PATH_TAG = "bilisa"` — frozen V1 stub.
+    V1,
+    /// `PATH_TAG = "bilisa/2"` — Crucible contract.
+    V2,
+}
 
 const OP_LUI: u32 = 0x37;
 const OP_AUIPC: u32 = 0x17;
@@ -33,6 +54,7 @@ const OP_SYSTEM: u32 = 0x73;
 const OP_CUSTOM0: u32 = 0x0b;
 const OP_CUSTOM1: u32 = 0x2b;
 const OP_CUSTOM2: u32 = 0x5b;
+const OP_CUSTOM3: u32 = xl_ctrl::OP_CUSTOM3;
 
 /// RV32I guest with Crucible budget/cap accounting (same mem model as SoftISA).
 #[derive(Debug)]
@@ -47,14 +69,36 @@ pub struct BilVm {
     pub code_digest: [u8; 32],
     pub code_len: u32,
     pub xl_sys: xl_sys::XlSysState,
+    pub path: BilPath,
 }
 
 impl BilVm {
+    /// V1 (`PATH_TAG = "bilisa"`) interpreter.
     pub fn new(
         code: &[u8],
         entry: u32,
         budget: ResourceBudget,
         caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_path(code, entry, budget, caps, BilPath::V1)
+    }
+
+    /// `bilisa/2` (`PATH_TAG_V2`) interpreter: same raw RV32I image bytes, Crucible contract.
+    pub fn new_v2(
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_path(code, entry, budget, caps, BilPath::V2)
+    }
+
+    pub fn new_with_path(
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+        path: BilPath,
     ) -> Result<Self, FaultKind> {
         let mem_bytes = (budget.max_mem_pages as usize).saturating_mul(PAGE_SIZE);
         if mem_bytes == 0 || mem_bytes > MAX_LINEAR_BYTES {
@@ -83,6 +127,7 @@ impl BilVm {
             code_digest,
             code_len: code.len() as u32,
             xl_sys: xl_sys::XlSysState::default(),
+            path,
         })
     }
 
@@ -163,7 +208,23 @@ impl BilVm {
     }
 
     /// One RV32I instruction. `Ok(None)` = continue, `Ok(Some)` = exit, `Err` = fault.
+    ///
+    /// Under `bilisa/2`, an undefined encoding reports `IllegalInsn(word)` (full 32-bit word)
+    /// instead of V1's truncated `IllegalOpcode(opcode)`. `pc` is unchanged on any fault, so the
+    /// faulting word is re-fetched from `pc`.
     pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
+        let r = self.step_inner();
+        if self.path == BilPath::V2 {
+            if let Err(FaultKind::IllegalOpcode(_)) = r {
+                if let Ok(word) = self.fetch_insn() {
+                    return Err(FaultKind::IllegalInsn(word));
+                }
+            }
+        }
+        r
+    }
+
+    fn step_inner(&mut self) -> Result<Option<ExitReason>, FaultKind> {
         match self.account.charge_cycle(&self.budget) {
             Err(BudgetError::CyclesExceeded { .. }) => return Ok(Some(ExitReason::BudgetExceeded)),
             Err(_) => unreachable!(),
@@ -313,7 +374,11 @@ impl BilVm {
             OP_SYSTEM if funct3 == 0 => {
                 // Only exact ECALL (0x00000073) / EBREAK (0x00100073): rd==x0, rs1==x0.
                 match insn {
-                    0x0000_0073 => Ok(Some(ExitReason::Halt)), // ECALL → Halt (stub)
+                    // ECALL: V1 stub → Halt; `bilisa/2` → typed fault (only EBREAK halts).
+                    0x0000_0073 => match self.path {
+                        BilPath::V1 => Ok(Some(ExitReason::Halt)),
+                        BilPath::V2 => Err(FaultKind::EnvCall),
+                    },
                     0x0010_0073 => Ok(Some(ExitReason::Halt)), // EBREAK
                     _ => illegal(),
                 }
@@ -326,6 +391,8 @@ impl BilVm {
                 self.pc = next_pc;
                 Ok(None)
             }
+            // custom-3 Crucible control: `bilisa/2` only (V1 falls through to illegal).
+            OP_CUSTOM3 if self.path == BilPath::V2 => xl_ctrl::execute(self, insn, next_pc),
             _ => illegal(),
         }
     }
@@ -960,5 +1027,304 @@ mod tests {
             run_fault(&[0x0000_4501, EBREAK]), // c.li a0,0
             ExitReason::Fault(FaultKind::IllegalOpcode(_))
         ));
+    }
+
+    // --- bilisa/2: custom-3 Crucible control + ECALL fault ---
+    const ECALL: u32 = 0x0000_0073;
+
+    /// `bil.weaken <cap>`: funct7=1 (imm[11:5]), Cap byte in the rs2 slot (imm[4:0]).
+    fn bil_weaken(cap: u32) -> u32 {
+        (1 << 25) | (cap << 20) | OP_CUSTOM3
+    }
+    /// `bil.out rs1`.
+    fn bil_out(rs1: u32) -> u32 {
+        (2 << 25) | (rs1 << 15) | OP_CUSTOM3
+    }
+    /// `bil.out_buf rs1(ptr), rs2(len)`.
+    fn bil_out_buf(rs1: u32, rs2: u32) -> u32 {
+        (3 << 25) | (rs2 << 20) | (rs1 << 15) | OP_CUSTOM3
+    }
+
+    fn vm2(prog: &[u32], caps: Cap, budget: ResourceBudget) -> BilVm {
+        BilVm::new_v2(&words(prog), 0, budget, caps).expect("new_v2")
+    }
+    fn run2(prog: &[u32], caps: Cap) -> (BilVm, EnclaveResult) {
+        let mut vm = vm2(prog, caps, ResourceBudget::new(256, 8, 1));
+        let res = vm.run();
+        (vm, res)
+    }
+
+    #[test]
+    fn v2_constants_and_path() {
+        assert_eq!(PATH_TAG, "bilisa");
+        assert_eq!(PATH_TAG_V2, "bilisa/2");
+        let code = words(&[EBREAK]);
+        let b = ResourceBudget::new(8, 8, 1);
+        assert_eq!(BilVm::new(&code, 0, b, Cap::Compute).unwrap().path, BilPath::V1);
+        assert_eq!(BilVm::new_v2(&code, 0, b, Cap::Compute).unwrap().path, BilPath::V2);
+        // Encodings pinned in docs/isa/bilisa-rv32i.md §7.1.
+        assert_eq!(bil_weaken(1), 0x0210_007b);
+    }
+
+    #[test]
+    fn v2_ecall_is_envcall_ebreak_halts() {
+        let (_, res) = run2(&[addi(1, 0, 9), ECALL], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::EnvCall));
+        let (vm, res) = run2(&[addi(1, 0, 9), EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(vm.x[1], 9);
+    }
+
+    #[test]
+    fn v1_ecall_still_halts_and_custom3_still_illegal() {
+        // V1 frozen: ECALL → Halt, custom-3 → IllegalOpcode(0x7b).
+        let vm = run_ok(&[addi(1, 0, 9), ECALL]);
+        assert_eq!(vm.x[1], 9);
+        assert_eq!(
+            run_fault(&[bil_weaken(1), EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x7b))
+        );
+        assert_eq!(
+            run_fault(&[bil_out(0), EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x7b))
+        );
+    }
+
+    #[test]
+    fn v2_illegal_reports_full_word() {
+        for w in [0x0000_0000u32, enc_r(0x01, 0, 1, 1, 1), 0x0020_0073, 0x0000_4501] {
+            let (_, res) = run2(&[w, EBREAK], Cap::Compute);
+            assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)), "{w:08x}");
+        }
+        // Unknown XL_GFX funct7 is re-tagged too.
+        let xl = (0x7f << 25) | 0x0b;
+        let (_, res) = run2(&[xl, EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(xl)));
+    }
+
+    #[test]
+    fn v2_custom1_stays_illegal() {
+        let w = (1 << 25) | OP_CUSTOM1;
+        let (_, res) = run2(&[w, EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)));
+        assert_eq!(
+            run_fault(&[w, EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x2b))
+        );
+    }
+
+    #[test]
+    fn bil_weaken_compute_ok_and_ratchets() {
+        let (vm, res) = run2(&[bil_weaken(1), EBREAK], Cap::IoOutBounded);
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(vm.caps, Cap::Compute);
+        assert_eq!(res.caps_at_exit, Cap::Compute);
+        // Weaken to the same level is allowed (non-strict ratchet).
+        let (_, res) = run2(&[bil_weaken(2), EBREAK], Cap::IoOutBounded);
+        assert_eq!(res.exit, ExitReason::Halt);
+    }
+
+    #[test]
+    fn bil_weaken_strengthen_or_unknown_is_missing_cap() {
+        let (vm, res) = run2(&[bil_weaken(2), EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::MissingCap));
+        assert_eq!(vm.caps, Cap::Compute);
+        for unknown in [3u32, 31] {
+            let (_, res) = run2(&[bil_weaken(unknown), EBREAK], Cap::IoOutBounded);
+            assert_eq!(res.exit, ExitReason::Fault(FaultKind::MissingCap), "cap {unknown}");
+        }
+    }
+
+    #[test]
+    fn bil_weaken_to_none_faults_next_step() {
+        let (vm, res) = run2(&[bil_weaken(0), EBREAK], Cap::IoOutBounded);
+        assert_eq!(vm.caps, Cap::None);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::MissingCap));
+        assert_eq!(res.cycles, 2);
+    }
+
+    #[test]
+    fn bil_out_needs_io_cap() {
+        let (_, res) = run2(&[addi(5, 0, 0x41), bil_out(5), EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::MissingCap));
+        assert!(res.out.is_empty());
+    }
+
+    #[test]
+    fn bil_out_appends_low_byte() {
+        // 0x141 & 0xff = 0x41 ('A'); x0 as source emits 0x00.
+        let (vm, res) = run2(
+            &[addi(5, 0, 0x141), bil_out(5), bil_out(0), bil_weaken(1), EBREAK],
+            Cap::IoOutBounded,
+        );
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(res.out, alloc::vec![0x41, 0x00]);
+        assert_eq!(vm.account.out_bytes, 2);
+        assert_eq!(res.out_digest, sha256(&[0x41, 0x00]));
+    }
+
+    #[test]
+    fn bil_out_overflow_charges_first() {
+        let mut vm = vm2(
+            &[bil_out(0), bil_out(0), EBREAK],
+            Cap::IoOutBounded,
+            ResourceBudget::new(16, 1, 1),
+        );
+        let res = vm.run();
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::OutOverflow));
+        assert_eq!(res.out.len(), 1);
+        // max_out_bytes = 0 → first out already overflows.
+        let mut vm = vm2(&[bil_out(0), EBREAK], Cap::IoOutBounded, ResourceBudget::new(16, 0, 1));
+        let res = vm.run();
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::OutOverflow));
+        assert!(res.out.is_empty());
+    }
+
+    /// `prog` words, zero pad to 0x80, then `data` at 0x80.
+    fn image_with_data(prog: &[u32], data: &[u8]) -> Vec<u8> {
+        let mut img = words(prog);
+        assert!(img.len() <= 0x80);
+        img.resize(0x80, 0);
+        img.extend_from_slice(data);
+        img
+    }
+    fn run_img2(img: &[u8], caps: Cap, max_out: u32) -> EnclaveResult {
+        BilVm::new_v2(img, 0, ResourceBudget::new(64, max_out, 1), caps)
+            .expect("new_v2")
+            .run()
+    }
+
+    #[test]
+    fn bil_out_buf_copies_exact_bytes() {
+        let img = image_with_data(
+            &[addi(1, 0, 0x80), addi(2, 0, 3), bil_out_buf(1, 2), bil_weaken(1), EBREAK],
+            b"OK\n",
+        );
+        let res = run_img2(&img, Cap::IoOutBounded, 8);
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert_eq!(res.out, b"OK\n");
+        assert_eq!(res.out_digest, sha256(b"OK\n"));
+    }
+
+    #[test]
+    fn bil_out_buf_len_zero_is_noop() {
+        // Even an out-of-range ptr is fine for len = 0.
+        let img = image_with_data(&[lui(1, 0xfffff), bil_out_buf(1, 0), EBREAK], b"");
+        let res = run_img2(&img, Cap::IoOutBounded, 0);
+        assert_eq!(res.exit, ExitReason::Halt);
+        assert!(res.out.is_empty());
+    }
+
+    #[test]
+    fn bil_out_buf_needs_io_cap() {
+        let img = image_with_data(
+            &[addi(1, 0, 0x80), addi(2, 0, 1), bil_out_buf(1, 2), EBREAK],
+            b"x",
+        );
+        let res = run_img2(&img, Cap::Compute, 8);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::MissingCap));
+        assert!(res.out.is_empty());
+    }
+
+    #[test]
+    fn bil_out_buf_overflow_is_all_or_nothing() {
+        // 3 bytes fit (max 4); the second 3-byte copy overflows and appends nothing.
+        let img = image_with_data(
+            &[
+                addi(1, 0, 0x80),
+                addi(2, 0, 3),
+                bil_out_buf(1, 2),
+                bil_out_buf(1, 2),
+                EBREAK,
+            ],
+            b"abc",
+        );
+        let res = run_img2(&img, Cap::IoOutBounded, 4);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::OutOverflow));
+        assert_eq!(res.out, b"abc");
+        // Single copy larger than the whole budget appends nothing at all.
+        let img = image_with_data(
+            &[addi(1, 0, 0x80), addi(2, 0, 3), bil_out_buf(1, 2), EBREAK],
+            b"abc",
+        );
+        let res = run_img2(&img, Cap::IoOutBounded, 2);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::OutOverflow));
+        assert!(res.out.is_empty());
+    }
+
+    #[test]
+    fn bil_out_buf_oob_is_mem_oob_and_appends_nothing() {
+        // ptr = 4095, len = 2 straddles the 1-page arena end.
+        let img = image_with_data(
+            &[lui(1, 1), addi(1, 1, -1), addi(2, 0, 2), bil_out_buf(1, 2), EBREAK],
+            b"",
+        );
+        let res = run_img2(&img, Cap::IoOutBounded, 8);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::MemOob));
+        assert!(res.out.is_empty());
+        // Huge len: charge fails first → OutOverflow (charge-first ordering).
+        let img = image_with_data(
+            &[addi(1, 0, 0x80), addi(2, 0, -1), bil_out_buf(1, 2), EBREAK],
+            b"",
+        );
+        let res = run_img2(&img, Cap::IoOutBounded, 8);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::OutOverflow));
+    }
+
+    #[test]
+    fn custom3_illegal_funct7_funct3_rd_and_operand_fields() {
+        let bad = [
+            (4u32 << 25) | OP_CUSTOM3,            // unknown funct7
+            (0x7f << 25) | OP_CUSTOM3,            // unknown funct7
+            bil_out(0) | (1 << 12),               // funct3 != 0
+            bil_out(0) | (1 << 7),                // rd != x0
+            bil_weaken(1) | (1 << 7),             // rd != x0
+            bil_weaken(1) | (1 << 15),            // weaken with rs1 != x0
+            bil_out(5) | (1 << 20),               // out with rs2 != x0
+            (0 << 25) | OP_CUSTOM3,               // funct7 = 0
+        ];
+        for w in bad {
+            let (_, res) = run2(&[w, EBREAK], Cap::IoOutBounded);
+            assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)), "{w:08x}");
+        }
+    }
+
+    #[test]
+    fn crucible_workload_shape_out_weaken_ebreak() {
+        // Idiomatic sealed-job tail: emit, drop to Compute, EBREAK; ceiling Compute ratifies.
+        let (_, res) = run2(
+            &[addi(5, 0, 0x2a), bil_out(5), bil_weaken(1), EBREAK],
+            Cap::IoOutBounded,
+        );
+        let spec = RatifySpec {
+            allowed_exits: &[ExitReason::Halt],
+            max_cycles: 16,
+            max_out_bytes: 8,
+            required_caps_ceiling: Cap::Compute,
+            out_predicate: OutPred::ExactBytes(b"\x2a"),
+        };
+        assert!(matches!(
+            crate::chamber::chamber_ratify(&res, &spec),
+            crate::chamber::ChamberDecision::Ratified { .. }
+        ));
+        // Forgetting to weaken violates the Compute ceiling.
+        let (_, res) = run2(&[addi(5, 0, 0x2a), bil_out(5), EBREAK], Cap::IoOutBounded);
+        assert!(matches!(
+            crate::chamber::chamber_ratify(&res, &spec),
+            crate::chamber::ChamberDecision::Reject { .. }
+        ));
+    }
+
+    #[test]
+    fn bil1_header_word_is_not_an_instruction() {
+        // Documents the future-image-magic rule (bilisa-rv32i.md §3): `BIL1` can never execute.
+        let hdr = u32::from_le_bytes(*b"BIL1");
+        assert_eq!(hdr, 0x314c_4942);
+        assert_eq!(
+            run_fault(&[hdr, EBREAK]),
+            ExitReason::Fault(FaultKind::IllegalOpcode(0x42))
+        );
+        let (_, res) = run2(&[hdr, EBREAK], Cap::Compute);
+        assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(hdr)));
     }
 }

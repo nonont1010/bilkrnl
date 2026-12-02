@@ -1,5 +1,7 @@
 //! Serial CLI surface — demo banner + opt-in interactive monitor.
 
+use bilkrnl_core::bilisa::digest::{bilisa_artifact_digest, bilisa_ratify};
+use bilkrnl_core::bilisa::workloads::{v2_budget, v2_workload};
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
@@ -62,33 +64,45 @@ fn job_image(name: &str) -> Option<(u32, alloc::vec::Vec<u8>, ResourceBudget)> {
 
 fn do_bilisa_addi42(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_addi42_ebreak();
-    do_bilisa(entry, code, policy, log);
+    do_bilisa(entry, code, policy, log, false);
 }
 
 fn do_bilisa_pack8(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_pack8_ebreak();
-    do_bilisa(entry, code, policy, log);
+    do_bilisa(entry, code, policy, log, false);
 }
 
 fn do_bilisa_dotpack(policy: PolicyEntry, log: Option<&mut bilkrnl_core::AttestationLog>) {
     let (entry, code) = fixture_dotpack_ebreak();
-    do_bilisa(entry, code, policy, log);
+    do_bilisa(entry, code, policy, log, false);
 }
 
+/// `v2 = false`: V1 `bilisa` (legacy digest). `v2 = true`: `bilisa/2` (`BKART2` digest,
+/// `IoOutBounded` start, standard workload budget).
 fn do_bilisa(
     entry: u32,
     code: alloc::vec::Vec<u8>,
     policy: PolicyEntry,
     mut log: Option<&mut bilkrnl_core::AttestationLog>,
+    v2: bool,
 ) {
-    let Ok(mut vm) = BilVm::new(&code, entry, ResourceBudget::new(64, 8, 1), Cap::Compute) else {
+    let vm = if v2 {
+        BilVm::new_v2(&code, entry, v2_budget(), Cap::IoOutBounded)
+    } else {
+        BilVm::new(&code, entry, ResourceBudget::new(64, 8, 1), Cap::Compute)
+    };
+    let Ok(mut vm) = vm else {
         serial::write_str("cli: ERROR\r\n");
         return;
     };
     let result = vm.run();
     vm.zeroize();
 
-    let decision = chamber_ratify(&result, &policy.spec);
+    let decision = if v2 {
+        bilisa_ratify(&result, &policy.spec)
+    } else {
+        chamber_ratify(&result, &policy.spec)
+    };
     if let Some(log) = log.as_mut() {
         let att_decision = match &decision {
             ChamberDecision::Ratified { .. } => bilkrnl_core::AttestationDecision::Ratified,
@@ -96,6 +110,7 @@ fn do_bilisa(
         };
         let artifact = match &decision {
             ChamberDecision::Ratified { artifact_digest } => *artifact_digest,
+            ChamberDecision::Reject { .. } if v2 => bilisa_artifact_digest(&result),
             ChamberDecision::Reject { .. } => artifact_digest(&result),
         };
         let _ = log.append(bilkrnl_core::AttestationRecord {
@@ -120,7 +135,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
         serial::write_str(
-            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack)\r\n",
+            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2)\r\n",
         );
         return;
     };
@@ -134,6 +149,11 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     }
     if job == "bilisa_dotpack" {
         do_bilisa_dotpack(policy, log);
+        return;
+    }
+    if let Some(w) = v2_workload(job) {
+        let (entry, code) = (w.pass)();
+        do_bilisa(entry, code, policy, log, true);
         return;
     }
     let Some((entry, code, budget)) = job_image(job) else {
@@ -230,7 +250,7 @@ pub fn run_monitor() {
                     "  blast [job] — named fixture → chamber_ratify (default: policy)\r\n",
                 );
                 serial::write_str(
-                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack\r\n",
+                    "    jobs: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2\r\n",
                 );
                 serial::write_str("  jobs  — list registered JobHandle names\r\n");
                 serial::write_str("  log   — print attestation log entries\r\n");

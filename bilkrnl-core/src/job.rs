@@ -3,6 +3,7 @@
 //! Handles name sealed fixtures; running a job still goes through
 //! dispose→[`crate::chamber::chamber_ratify`] — never a trust bypass.
 
+use crate::bilisa::workloads::V2_WORKLOADS;
 use crate::bilisa::{fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak};
 use crate::digest::sha256;
 use crate::isa::{
@@ -24,8 +25,8 @@ fn digest_of_code(code: &[u8]) -> [u8; 32] {
     sha256(code)
 }
 
-/// Registered L1 jobs in stable id order (SoftISA then BilISA).
-pub fn job_list() -> [JobHandle; 10] {
+/// Registered L1 jobs in stable id order (SoftISA, BilISA V1, then `bilisa/2` ports).
+pub fn job_list() -> [JobHandle; 17] {
     let (_, policy) = fixture_policy_pass_program();
     let (_, rev4) = fixture_rev4_pass_program();
     let (_, rot4) = fixture_rot4_pass_program();
@@ -36,7 +37,7 @@ pub fn job_list() -> [JobHandle; 10] {
     let (_, bilisa_addi42) = fixture_addi42_ebreak();
     let (_, bilisa_pack8) = fixture_pack8_ebreak();
     let (_, bilisa_dotpack) = fixture_dotpack_ebreak();
-    [
+    let base: [JobHandle; 10] = [
         JobHandle {
             id: 0,
             name: "policy",
@@ -87,7 +88,19 @@ pub fn job_list() -> [JobHandle; 10] {
             name: "bilisa_dotpack",
             image_digest: digest_of_code(&bilisa_dotpack),
         },
-    ]
+    ];
+    let mut jobs = [base[0]; 17];
+    jobs[..10].copy_from_slice(&base);
+    // ids 10..17: `bilisa/2` workload ports, same order as `V2_WORKLOADS`.
+    for (i, w) in V2_WORKLOADS.iter().enumerate() {
+        let (_, code) = (w.pass)();
+        jobs[10 + i] = JobHandle {
+            id: (10 + i) as u32,
+            name: w.job,
+            image_digest: digest_of_code(&code),
+        };
+    }
+    jobs
 }
 
 /// Lookup a job by name.
@@ -101,9 +114,9 @@ mod tests {
     use crate::policy_store::PolicyStore;
 
     #[test]
-    fn list_has_ten_named_jobs() {
+    fn list_has_seventeen_named_jobs() {
         let jobs = job_list();
-        assert_eq!(jobs.len(), 10);
+        assert_eq!(jobs.len(), 17);
         assert_eq!(jobs[0].name, "policy");
         assert_eq!(jobs[1].name, "rev4");
         assert_eq!(jobs[2].name, "rot4");
@@ -114,6 +127,18 @@ mod tests {
         assert_eq!(jobs[7].name, "bilisa_addi42");
         assert_eq!(jobs[8].name, "bilisa_pack8");
         assert_eq!(jobs[9].name, "bilisa_dotpack");
+        let v2 = [
+            "bilisa2_policy",
+            "bilisa2_rev4",
+            "bilisa2_rot4",
+            "bilisa2_sum4",
+            "bilisa2_cmp4",
+            "bilisa2_lenN",
+            "bilisa2_pack2",
+        ];
+        for (i, n) in v2.iter().enumerate() {
+            assert_eq!(jobs[10 + i].name, *n);
+        }
         for (i, j) in jobs.iter().enumerate() {
             assert_eq!(j.id, i as u32);
             assert_ne!(j.image_digest, [0u8; 32]);

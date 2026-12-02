@@ -39,6 +39,62 @@ Unit tests: `cargo test -p bilkrnl-core --lib bilisa::`.
 
 **M0 anchors:** Architectural tariff time — [`ADR-0002`](../adr/0002-architectural-time-tariff.md) (Accepted). V1 **strict-decode** profile (undefined SYSTEM incl. `pause`, noncanonical encodings) → `IllegalOpcode`; charge order and tariff wording in [`bilisa-rv32i.md`](bilisa-rv32i.md). **custom-1** stays **illegal and unallocated** (draft AME opcode collision on `0x2B`; GFX growth on custom-0 `funct7` or future custom-3, not custom-1).
 
+## `bilisa/2` (3A M1) — path-tagged sibling
+
+New work lives under **`PATH_TAG_V2 = "bilisa/2"`** (`bilkrnl_core::bilisa::PATH_TAG_V2`); the V1 rows and `tests/bilisa/golden/{addi42,pack8,dotpack}_*` above are **frozen**. Spec: [`bilisa-rv32i.md`](bilisa-rv32i.md) §7.1 (custom-3) and §8.1 (`BKART2`).
+
+| Behavior | V1 `bilisa` | `bilisa/2` |
+|----------|-------------|------------|
+| Entry point | `BilVm::new` | `BilVm::new_v2` (same image bytes; separate path) |
+| `ECALL` (`0x00000073`) | `Halt` (stub) | fault **`EnvCall`** |
+| `EBREAK` (`0x00100073`) | `Halt` | `Halt` |
+| custom-3 (`0x7B`) | `IllegalOpcode(0x7b)` | `bil.weaken` (`funct7=1`), `bil.out` (`2`), `bil.out_buf` (`3`); rest illegal |
+| custom-1 (`0x2B`) | illegal | illegal |
+| Illegal encoding | `IllegalOpcode(opcode)` | **`IllegalInsn(word)`** |
+| Tariff | flat 1 | flat 1 (`tariff_id = 1`) |
+| Artifact digest | legacy `artifact_bytes` | **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) |
+
+### SoftISA workload ports (acceptance suite)
+
+Seven SoftISA workloads ported to idiomatic RV32I + `bil.out*` + `bil.weaken Compute` + `ebreak`; **same sealed payloads and `ExactBytes`** as SoftISA, same fail twins (mutated sealed payload only). Cycles / `code_digest` / `artifact_digest` **differ from SoftISA by design** (different ISA, BKART2 framing). Registry names `bilisa2_<name>`; goldens `tests/bilisa/golden/v2_<name>_pass.*`; host check `cargo test -p bilkrnl-tests --test test_bilisa2_workloads`.
+
+| Job | `ExactBytes` | Fail twin (sealed mutation) → out |
+|-----|--------------|------------------------------------|
+| `bilisa2_policy` | `PASS\n` | candidate `0x00` → `FAIL\n` |
+| `bilisa2_rev4` | `!LIB` | `XXXX` → `XXXX` |
+| `bilisa2_rot4` | `IL1B` | `XXXX` → `XXXX` |
+| `bilisa2_sum4` | `\x10` | zeros → `\x00` |
+| `bilisa2_cmp4` | `\x01` | `B[0]=0` → `\x00` |
+| `bilisa2_lenN` | `ABC` | `N=2` → `AB` |
+| `bilisa2_pack2` | `\xab` | `lo=0` → `\xa0` |
+
+| Job | pass cycles / fail cycles | pass `code_digest` | pass `artifact_digest` (BKART2) |
+|-----|---------------------------|--------------------|-------------------------------|
+| `bilisa2_policy` | 9 / 14 | `fbb9c29a183e1dbdd7fb4f73249c0b97c7a008447600350b5e1e4fcb0ce6e24f` | `bb9270c9032dd5cd020222b64d7becb6d3083e877b92c6856a684ee374e396ee` |
+| `bilisa2_rev4` | 11 / 11 | `9bc7477a02058daf9701dba2ce161a0e85f8894f8a463e151ffac760d792281d` | `8873d7675375fd6f9ddf33263020c7d25063ae94a7c133e381b7690807e7cdad` |
+| `bilisa2_rot4` | 8 / 8 | `b15da4c073ad0f82f2761fe84393e7d1265d8df45d49c5bd9c6d025ebff0c21d` | `0360365ea0b0417f0190a6afc39d492dacf49059c3b96c01780376084b3657ef` |
+| `bilisa2_sum4` | 23 / 23 | `25f7d4223792d8d1ff656211db69d063f5d141313c068d81f19d6cb437267692` | `514ab7b32d3a851b567e827737ebb8e0dd5571b479cdce278fa26e1d099fac46` |
+| `bilisa2_cmp4` | 33 / 10 | `32cb07d762dacfd80b44222a7e43fee63380de2a7c7a45506af047dde841ce4f` | `b79a04014e091144aeb9e66ee4d6ce284faf43c85563e9698c9866556eefcabe` |
+| `bilisa2_lenN` | 6 / 6 | `d342bbd61292e10ac87c0dc15a6138febcdb2c30d539b338f2e5a34e88329175` | `4b011373e2f11d51f3b6d919035f7f0616b0ba0c6b908cc1104f045c44f3fd94` |
+| `bilisa2_pack2` | 8 / 8 | `937171abf67a30d092024dbca56bd123614732939810dba8bb053da0b693dfe4` | `ac0b0baba2d3dbb8dd1d0a8797b68153749f02f6f419c09a5b01d3045d77c628` |
+
+Fail-twin digests (`v2_<name>_fail.*`) and exit-path fixtures are pinned alongside in `tests/bilisa/golden/`.
+
+### Exit-path fixtures (`bilisa/2`)
+
+Each is run under `bilisa/2`, pinned (`v2_fixture_<name>.*`), and rejected by a Halt-only spec (`ExitNotAllowed`).
+
+| Fixture | Exit | BKART2 `exit_tag` / `fault_kind` |
+|---------|------|----------------------------------|
+| `budget_exceeded` (`jal x0,0` spin, 16-cycle budget) | `BudgetExceeded` | `1` / `0` |
+| `ecall` (host-escape analog) | `Fault(EnvCall)` | `2` / `7` |
+| `illegal_custom3` (custom-3 `funct7=4`) | `Fault(IllegalInsn(word))` | `2` / `8` |
+| `missing_cap` (`bil.out` after `bil.weaken Compute`) | `Fault(MissingCap)` | `2` / `5` |
+| `out_overflow` (3× `bil.out`, `max_out_bytes=2`) | `Fault(OutOverflow)` | `2` / `6` |
+| `out_buf_oob` (`bil.out_buf` straddling the arena end) | `Fault(MemOob)` | `2` / `3` |
+
+SoftISA `host-escape` (`0xE0..0xEF`) has no BilISA analog; `ECALL → EnvCall` is the stand-in.
+
 ## Fixture `addi42`
 
 Instructions: `addi x1, x0, 42` ; `ebreak` (Halt).

@@ -78,3 +78,7 @@ path = "bilisa/test_pack8_golden.rs"
 [[test]]
 name = "test_dotpack_golden"
 path = "bilisa/test_dotpack_golden.rs"
+
+[[test]]
+name = "test_bilisa2_workloads"
+path = "bilisa/test_bilisa2_workloads.rs"

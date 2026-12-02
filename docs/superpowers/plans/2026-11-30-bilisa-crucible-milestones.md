@@ -35,8 +35,8 @@
 
 - [x] **M0.1** Accept ADR-0002; update `bilisa-rv32i.md` charge-order + architectural-time wording  
 - [x] **M0.2** Doc freezes list in 3A M0 (ECALL, madd4, custom-1 reserve, RVM30 naming)  
-- [ ] **M1.1** Spec custom-3 `bil.weaken` / `bil.out` encodings  
-- [ ] **M1.2** `BKART2` + tariff_id + SoftISA workload ports as BilISA acceptance suite  
+- [x] **M1.1** Spec custom-3 `bil.weaken` / `bil.out` encodings (`bilisa-rv32i.md` §7.1; plan [`2026-12-01-bilisa-m1-crucible-contract.md`](2026-12-01-bilisa-m1-crucible-contract.md))  
+- [x] **M1.2** `BKART2` + tariff_id + SoftISA workload ports as BilISA acceptance suite (`bilisa2_*`, `tests/bilisa/golden/v2_*`)  
 
 ---
 

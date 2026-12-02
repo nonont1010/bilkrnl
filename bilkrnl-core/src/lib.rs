@@ -37,7 +37,7 @@ pub use enclave::{
 pub use image::{BytecodeImage, ImageError, IMAGE_MAGIC};
 pub use bilisa::{
     fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilVm,
-    PATH_TAG as BILISA_PATH_TAG,
+    PATH_TAG as BILISA_PATH_TAG, PATH_TAG_V2 as BILISA_PATH_TAG_V2,
 };
 pub use isa::{EnclaveResult, ExitReason, FaultKind, Vm, PAGE_SIZE};
 pub use job::{job_by_name, job_list, JobHandle};
