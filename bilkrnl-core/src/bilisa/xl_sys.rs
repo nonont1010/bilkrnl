@@ -8,7 +8,7 @@ const CFG_TILE: u32 = 0b1000001;
 const PULSE_MAC: u32 = 0b1000100;
 const DRAIN_ACC: u32 = 0b1000101;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct XlSysState {
     pub m: u16,
     pub n: u16,

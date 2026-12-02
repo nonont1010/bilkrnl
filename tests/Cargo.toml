@@ -56,6 +56,10 @@ name = "test_zeroization"
 path = "integration/test_zeroization.rs"
 
 [[test]]
+name = "test_bilisa_dispose"
+path = "integration/test_bilisa_dispose.rs"
+
+[[test]]
 name = "test_e2e_harness"
 path = "system/test_e2e_harness.rs"
 

@@ -13,6 +13,7 @@
 //! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
 pub mod digest;
+pub mod slot;
 mod xl_ctrl;
 mod xl_gfx;
 mod xl_sys;

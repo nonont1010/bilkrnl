@@ -16,7 +16,8 @@ use crate::cap::Cap;
 use crate::chamber::{OutPred, RatifySpec};
 use crate::isa::{EnclaveResult, ExitReason, FaultKind};
 
-use super::BilVm;
+use super::slot::{bil_blast, BilBlastError, BilIsaEnclaveSlot, BilLoadError};
+use super::BilPath;
 
 /// Guest address of the sealed data block in every ported image.
 pub const DATA: u32 = 0x100;
@@ -463,8 +464,9 @@ pub fn v2_workload(job: &str) -> Option<&'static V2Workload> {
     V2_WORKLOADS.iter().find(|w| w.job == job)
 }
 
-/// Run a `bilisa/2` image under the standard workload budget with `IoOutBounded`, then zeroize
-/// (dispose) before returning the result for ratification.
+/// Run a `bilisa/2` image under the standard workload budget with `IoOutBounded` through the
+/// typed [`BilIsaEnclaveSlot`] lifecycle (load → run → dispose) and return the result for
+/// ratification.
 pub fn run_v2(entry: u32, code: &[u8]) -> Result<EnclaveResult, FaultKind> {
     run_v2_with(entry, code, v2_budget(), Cap::IoOutBounded)
 }
@@ -476,10 +478,13 @@ pub fn run_v2_with(
     budget: ResourceBudget,
     caps: Cap,
 ) -> Result<EnclaveResult, FaultKind> {
-    let mut vm = BilVm::new_v2(code, entry, budget, caps)?;
-    let result = vm.run();
-    vm.zeroize();
-    Ok(result)
+    let mut slot = BilIsaEnclaveSlot::new();
+    match bil_blast(&mut slot, BilPath::V2, code, entry, budget, caps) {
+        Ok(result) => Ok(result),
+        Err(BilBlastError::Load(BilLoadError::Init(kind))) => Err(kind),
+        // A fresh slot cannot be busy; run/dispose only fail on id mismatch.
+        Err(other) => unreachable!("fresh BilIsaEnclaveSlot blast failed: {other:?}"),
+    }
 }
 
 #[cfg(test)]
