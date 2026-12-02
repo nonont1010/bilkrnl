@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 841" width="1230" height="841">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00E5A3"/>
+    </marker>
+    <marker id="arrow-tail" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 1 L 0 5 L 10 9 z" fill="#00E5A3"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="#181B20"/>
+  <g id="shape_1" filter="url(#shadow)">
+    <rect x="40" y="50" width="1150" height="218" rx="8" fill="#22262E" stroke="#4CC9F0" stroke-width="1.2" />
+    <text x="615" y="68.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">RV32I base (V1, strict decode): major opcode inst[6:0]</text>
+  </g>
+  <g id="shape_11" filter="url(#shadow)">
+    <rect x="40" y="300" width="1150" height="262" rx="8" fill="#22262E" stroke="#00E5A3" stroke-width="1.2" />
+    <text x="615" y="318.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Custom opcode quadrants (frozen table, bilisa-rv32i.md §7)</text>
+  </g>
+  <g id="shape_18" filter="url(#shadow)">
+    <rect x="40" y="594" width="1150" height="150" rx="8" fill="#22262E" stroke="#FFC857" stroke-width="1.2" />
+    <text x="615" y="612.27" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" text-anchor="middle">Two bodies, two path tags (digests never alias)</text>
+  </g>
+  <g id="shape_2" filter="url(#shadow)">
+    <rect x="60" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="125" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">LUI / AUIPC</text>
+    <text x="125" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x37 · 0x17</text>
+  </g>
+  <g id="shape_3" filter="url(#shadow)">
+    <rect x="200" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="265" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">JAL / JALR</text>
+    <text x="265" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x6F · 0x67</text>
+  </g>
+  <g id="shape_4" filter="url(#shadow)">
+    <rect x="340" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="405" y="129.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">BRANCH</text>
+    <text x="405" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x63</text>
+    <text x="405" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">BEQ BNE BLT</text>
+    <text x="405" y="169.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">BGE BLTU BGEU</text>
+  </g>
+  <g id="shape_5" filter="url(#shadow)">
+    <rect x="480" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="545" y="129.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">LOAD</text>
+    <text x="545" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x03</text>
+    <text x="545" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">LB LH LW</text>
+    <text x="545" y="169.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">LBU LHU</text>
+  </g>
+  <g id="shape_6" filter="url(#shadow)">
+    <rect x="620" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="685" y="136.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">STORE</text>
+    <text x="685" y="149.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x23</text>
+    <text x="685" y="162.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">SB SH SW</text>
+  </g>
+  <g id="shape_7" filter="url(#shadow)">
+    <rect x="760" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="825" y="129.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">OP-IMM</text>
+    <text x="825" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x13</text>
+    <text x="825" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">ADDI..ANDI</text>
+    <text x="825" y="169.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">SLLI SRLI SRAI</text>
+  </g>
+  <g id="shape_8" filter="url(#shadow)">
+    <rect x="900" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="965" y="123.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">OP (R-type)</text>
+    <text x="965" y="136.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x33</text>
+    <text x="965" y="149.78" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">ADD SUB SLL SLT</text>
+    <text x="965" y="162.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">SLTU XOR SRL SRA</text>
+    <text x="965" y="176.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">OR AND</text>
+  </g>
+  <g id="shape_9" filter="url(#shadow)">
+    <rect x="1040" y="96" width="130" height="100" rx="6" fill="#2B313B" stroke="#4CC9F0" stroke-width="1.5" />
+    <text x="1105" y="129.98" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">MISC-MEM / SYSTEM</text>
+    <text x="1105" y="143.18" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x0F FENCE (nop)</text>
+    <text x="1105" y="156.38" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">0x73 ECALL/EBREAK</text>
+    <text x="1105" y="169.58" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" text-anchor="middle">= Halt in V1 stub</text>
+  </g>
+  <g id="shape_10" filter="url(#shadow)">
+    <rect x="60" y="210" width="1110" height="44" rx="6" fill="#2B313B" stroke="#FF5D9E" stroke-width="1.5" stroke-dasharray="6,4" />
+    <text x="283.19" y="235.78" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" textLength="165.98" lengthAdjust="spacingAndGlyphs">Everything else = IllegalOpcode</text>
+    <text x="449.16" y="235.78" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500" textLength="497.65" lengthAdjust="spacingAndGlyphs"> · no M A F D C V · no Zicsr/Zifencei · no RV64/H/B/K/P · no pause, fence.tso, fence.i · no 16-bit insns</text>
+  </g>
+  <g id="shape_12" filter="url(#shadow)">
+    <rect x="60" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="194" y="383.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-0 · 0x0B</text>
+    <text x="152.32" y="398.33" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="46.68" lengthAdjust="spacingAndGlyphs">XL_GFX</text>
+    <text x="199" y="398.33" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="36.68" lengthAdjust="spacingAndGlyphs"> · LIVE</text>
+    <text x="194" y="412.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">dot4 funct7=0000001</text>
+    <text x="194" y="427.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">madd4 funct7=0000010</text>
+    <text x="194" y="441.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">pack_rgba8 funct7=0000101</text>
+    <text x="194" y="455.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">needs caps &gt;= Compute</text>
+    <text x="194" y="470.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">other funct7 -&gt; illegal</text>
+  </g>
+  <g id="shape_13" filter="url(#shadow)">
+    <rect x="340" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" stroke-dasharray="6,4" />
+    <text x="474" y="391.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-1 · 0x2B</text>
+    <text x="474" y="405.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">AME collision reserve</text>
+    <text x="474" y="419.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">RESERVED · illegal in V1</text>
+    <text x="474" y="434.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">draft AME also uses 0x2B</text>
+    <text x="474" y="448.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">intentionally empty;</text>
+    <text x="474" y="463.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">never XL_GFX overflow</text>
+  </g>
+  <g id="shape_14" filter="url(#shadow)">
+    <rect x="620" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="754" y="383.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-2 · 0x5B</text>
+    <text x="712.65" y="398.33" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="46.02" lengthAdjust="spacingAndGlyphs">XL_SYS</text>
+    <text x="758.67" y="398.33" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="36.68" lengthAdjust="spacingAndGlyphs"> · LIVE</text>
+    <text x="754" y="412.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">cfg_tile funct7=1000001</text>
+    <text x="754" y="427.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">pulse_mac funct7=1000100</text>
+    <text x="754" y="441.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">drain_acc funct7=1000101</text>
+    <text x="754" y="455.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(drain needs IoOutBounded)</text>
+    <text x="754" y="470.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">other funct7 -&gt; illegal</text>
+  </g>
+  <g id="shape_15" filter="url(#shadow)">
+    <rect x="900" y="348" width="268" height="150" rx="6" fill="#2B313B" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="2,4" />
+    <text x="1034" y="391.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">custom-3 · 0x7B</text>
+    <text x="1034" y="405.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Crucible control reserve</text>
+    <text x="1034" y="419.93" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">FUTURE · illegal in V1</text>
+    <text x="1034" y="434.33" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">M1 / bilisa/2 targets:</text>
+    <text x="1034" y="448.73" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">bil.weaken, bil.out</text>
+    <text x="1034" y="463.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">(not shipped)</text>
+  </g>
+  <g id="text_16">
+    <text x="60" y="535.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">solid green = decoded by BilVm today · dashed amber = reserved/empty · dotted grey = future (M1) · all other funct fields: IllegalOpcode</text>
+  </g>
+  <g id="text_17">
+    <text x="60" y="553.78" fill="#8A93A3" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" text-anchor="start">all XL operands are u32 arena offsets (16 B GFX descriptors / 16 B tile cfg); funct3 = 000 for every XL op</text>
+  </g>
+  <g id="shape_19" filter="url(#shadow)">
+    <rect x="60" y="640" width="400" height="84" rx="6" fill="#2B313B" stroke="#FFC857" stroke-width="1.5" />
+    <text x="195.31" y="671.73" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="43.33" lengthAdjust="spacingAndGlyphs">SoftISA</text>
+    <text x="238.64" y="671.73" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="86.05" lengthAdjust="spacingAndGlyphs"> (sealed default)</text>
+    <text x="260" y="686.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">ACC u8 · 11 opcodes + Weaken · BIL1 image</text>
+    <text x="260" y="700.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">goldens: softisa/ (softcpu/PARITY.md)</text>
+  </g>
+  <g id="shape_20" filter="url(#shadow)">
+    <rect x="770" y="640" width="400" height="84" rx="6" fill="#2B313B" stroke="#00E5A3" stroke-width="1.5" />
+    <text x="890.64" y="671.73" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" textLength="53.35" lengthAdjust="spacingAndGlyphs">BilISA V1</text>
+    <text x="943.99" y="671.73" xml:space="preserve" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" textLength="105.36" lengthAdjust="spacingAndGlyphs"> (research Crucible)</text>
+    <text x="970" y="686.13" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">x0-x31 u32 · RV32I + XL customs</text>
+    <text x="970" y="700.53" fill="#F0F3F6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" text-anchor="middle">PATH_TAG=bilisa · goldens: bilisa/ (isa/PARITY.md)</text>
+  </g>
+  <g id="shape_21" filter="url(#shadow)">
+    <rect x="475" y="640" width="280" height="84" rx="6" fill="#1C2027" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="2,4" />
+    <text x="615" y="672.58" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="500"><tspan x="615" dy="0">shared framing: code_digest</tspan> <tspan x="615" dy="13.2">· out_digest · artifact_digest</tspan> <tspan x="615" dy="13.2">same trust order: load &gt; run &gt; dispose &gt; ratify</tspan></text>
+  </g>
+  <g id="caption_22">
+    <text x="159.09" y="786.53" xml:space="preserve" fill="#F0F3F6" font-family="'STIX Two Text', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" textLength="911.81" lengthAdjust="spacingAndGlyphs">STRICT DECODE: UNDEFINED ENCODINGS ARE NEVER NOPS · SOFTISA STAYS THE SEALED DEFAULT UNTIL PARITY-CLASS</text>
+  </g>
+</svg>

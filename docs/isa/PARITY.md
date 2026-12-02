@@ -2,6 +2,10 @@
 
 Sibling to [`softcpu/PARITY.md`](../../softcpu/PARITY.md). SoftISA rows stay on the stock verify path; BilISA fixtures use **`PATH_TAG=bilisa`** (`bilkrnl_core::bilisa::PATH_TAG`) so goldens never alias SoftISA digests.
 
+![BilISA architecture: monitor, PolicyStore, BilVm, chamber_ratify, digests, SoftISA sibling path](../assets/examples/bilisa-architecture.svg)
+
+*BilISA kernel path today: `BilVm::run` → `zeroize` → `chamber_ratify` (no `EnclaveSlot` yet). Path tag `bilisa` keeps goldens apart from `softisa`. More figures: [BILISA-GRAPHICS.md](BILISA-GRAPHICS.md).*
+
 | API | Role |
 |-----|------|
 | `bilkrnl_core::bilisa::BilVm` | RV32I host interpreter |

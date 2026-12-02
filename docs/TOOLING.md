@@ -19,7 +19,11 @@ Architecture / workflow figures under `docs/assets/examples/` are produced by
 - Source scripts: [`docs/diagrams/`](diagrams/) — see [`diagrams/README.md`](diagrams/README.md)
 - Orchestrator: [`scripts/render-graphics.py`](../scripts/render-graphics.py)
 - Theme: `cyber_slate` (dark HUD; closest kit palette to the neon-grid docs site)
-- Figures: `architecture`, `blast-chamber`, `verify-tiers`, `cap-ratchet`, `softisa`
+- Figures: `architecture`, `blast-chamber`, `verify-tiers`, `cap-ratchet`, `softisa`,
+  `bilisa-cpu-model`, `bilisa-isa-map`, `bilisa-architecture`, `bilisa-microarchitecture`
+  (BilISA gallery: [`isa/BILISA-GRAPHICS.md`](isa/BILISA-GRAPHICS.md))
+- PNG rasterization uses `resvg-py` (installed into `.venv-docs` by `render-graphics.py`);
+  the inkscape/ImageMagick fallbacks drop shapes that use `feDropShadow`
 - Also checked in: Mermaid (`.mmd`), draw.io (`.drawio`), ASCII (`ascii_architecture.txt`)
 - Regenerated at the end of `scripts/verify.sh` (`refresh_docs`)
 

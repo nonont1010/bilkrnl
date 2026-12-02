@@ -25,7 +25,7 @@ def ensure_venv() -> Path:
     if VENV_PY.is_file():
         # Fast path: already importable?
         probe = subprocess.run(
-            [str(VENV_PY), "-c", "import diagrams_as_code"],
+            [str(VENV_PY), "-c", "import diagrams_as_code, resvg_py"],
             cwd=ROOT,
             capture_output=True,
         )
@@ -37,7 +37,8 @@ def ensure_venv() -> Path:
     if not VENV.exists():
         subprocess.check_call([uv, "venv", str(VENV)], cwd=ROOT)
     subprocess.check_call(
-        [uv, "pip", "install", "--python", str(VENV_PY), DAC_GIT],
+        # resvg-py: pure-Python-wheel PNG backend that honours feDropShadow (inkscape drops shapes).
+        [uv, "pip", "install", "--python", str(VENV_PY), DAC_GIT, "resvg-py"],
         cwd=ROOT,
     )
     return VENV_PY
@@ -58,7 +59,17 @@ def main() -> int:
     # Run renderer body inside the docs venv so imports resolve.
     body = r"""
 from pathlib import Path
-from docs.diagrams import architecture, blast_chamber, verify_tiers, cap_ratchet, softisa
+from docs.diagrams import (
+    architecture,
+    bilisa_architecture,
+    bilisa_cpu_model,
+    bilisa_isa_map,
+    bilisa_microarchitecture,
+    blast_chamber,
+    cap_ratchet,
+    softisa,
+    verify_tiers,
+)
 from docs.diagrams.brand_tron_corn import render_brand
 
 ROOT = Path(%r)
@@ -76,6 +87,10 @@ blast_chamber.render(EXAMPLES, "blast-chamber")
 verify_tiers.render(EXAMPLES, "verify-tiers")
 cap_ratchet.render(EXAMPLES, "cap-ratchet")
 softisa.render(EXAMPLES, "softisa")
+bilisa_cpu_model.render(EXAMPLES, "bilisa-cpu-model")
+bilisa_isa_map.render(EXAMPLES, "bilisa-isa-map")
+bilisa_architecture.render(EXAMPLES, "bilisa-architecture")
+bilisa_microarchitecture.render(EXAMPLES, "bilisa-microarchitecture")
 
 # TRON neon techno-corn brand (custom SVG; not diagrams-as-code shapes)
 render_brand(ASSETS, ROOT_ASSETS, ICONS)

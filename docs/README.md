@@ -15,11 +15,13 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [SOFTISA-GUIDE.md](SOFTISA-GUIDE.md) | SoftISA programmer guide |
 | [glossary/CRUCIBLE.md](glossary/CRUCIBLE.md) | Crucible / BilISA naming (blast chamber alias) |
 | [isa/bilisa-rv32i.md](isa/bilisa-rv32i.md) | BilISA V1 RV32I-compatible base |
+| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA figure gallery (CPU model, ISA map, architecture, target µarch) |
 | [isa/PARITY.md](isa/PARITY.md) | BilISA path-tagged digest parity (`addi42`) |
 | [isa/xl-gfx.md](isa/xl-gfx.md) | XL_GFX graphics/math extension sketch |
 | [isa/xl-sys.md](isa/xl-sys.md) | XL_SYS systolic / mem-compute sketch |
 | [adr/0001-bilisa-rv-crucible.md](adr/0001-bilisa-rv-crucible.md) | ADR: BilISA + Crucible (Accepted) |
-| [adr/0002-architectural-time-tariff.md](adr/0002-architectural-time-tariff.md) | ADR: architectural tariff `cycles` (Proposed) |
+| [adr/0002-architectural-time-tariff.md](adr/0002-architectural-time-tariff.md) | ADR: architectural tariff `cycles` (Accepted) |
+| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA diagrams-as-code gallery (CPU / ISA / arch / µarch) |
 | [roadmap/2a-bilisa-crucible.md](roadmap/2a-bilisa-crucible.md) | BilISA / Crucible 2A roadmap (complete) |
 | [roadmap/3a-bilisa-crucible-evolution.md](roadmap/3a-bilisa-crucible-evolution.md) | 3A evolution: RV32/64, XL/RVV, Crucible contract, µarch |
 | [research/2026-11-30-bilisa-crucible-isa-microarch.md](research/2026-11-30-bilisa-crucible-isa-microarch.md) | Research synthesis behind 3A |
