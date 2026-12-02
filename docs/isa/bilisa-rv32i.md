@@ -61,9 +61,28 @@ Direct, sequential execution: one architectural commit per instruction retire (n
 
 **Endianness:** all multi-byte quantities in RAM and instruction immediates are **little-endian** (RISC-V default).
 
-**Image container (V1 demos and `bilisa/2` M1):** BilISA fixtures are **raw RV32I bytes** loaded directly by `BilVm::new` / `BilVm::new_v2` (entry 4-byte-aligned; no SoftISA `BIL1` header). `code_digest` is SHA-256 of those raw bytes.
+**Image container:** BilISA supports two load shapes:
 
-**Future BilISA image magic (design note only — not implemented in M1):** a later milestone may add a BilISA-specific image magic distinct from `BIL1` with **zero-checked reserved header bytes** (non-zero reserved ⇒ load error). Constraint recorded now so it cannot collide: the first little-endian word of a `BIL1` header (`"BIL1"` = `0x314c4942`, low opcode bits `0x42`) is **not** a valid `bilisa/2` instruction, so a `BIL1` blob mistakenly fed to `BilVm` faults as illegal rather than executing (host-tested in `bilisa::tests`). No second loader is added in M1.
+1. **Raw RV32I blob** (legacy fixtures): bytes passed directly to `BilVm::new` / `BilVm::new_v2` (entry 4-byte-aligned; no header). `code_digest` is SHA-256 of those raw bytes only.
+2. **Sealed `BI32` image** (`bilkrnl-core::bilisa::image::BilIsaImage`): 32-byte header + code. Reserved and pad bytes are **zero-checked** (non-zero ⇒ `BilIsaImageError::ReservedNonZero`). SoftISA `BIL1` is **not** accepted (`BadMagic`). Use [`BilIsaEnclaveSlot::load_sealed`] or decode then `load`.
+
+**`BI32` header layout (`BILISA_HEADER_LEN = 32`, max code **64 KiB**):**
+
+| Off | Size | Field |
+|-----|------|-------|
+| 0 | 4 | magic `BI32` |
+| 4 | 4 | `entry` LE `u32` |
+| 8 | 4 | `code_len` LE `u32` |
+| 12 | 1 | `path_tag` (`0` = `bilisa`, `1` = `bilisa/2`) |
+| 13 | 1 | `initial_caps` (`0/1/2`) |
+| 14 | 2 | reserved (must be `0`) |
+| 16 | 8 | `max_cycles` LE `u64` |
+| 24 | 4 | `max_out_bytes` LE `u32` |
+| 28 | 2 | `max_mem_pages` LE `u16` |
+| 30 | 2 | pad (must be `0`) |
+| 32… | `code_len` | RV32I code |
+
+**Collision note:** the first little-endian word of a `BIL1` header (`"BIL1"` = `0x314c4942`) and of `BI32` (`0x32334942`) are **not** valid RV32I opcodes under strict decode, so a mistaken SoftISA or sealed blob fed as raw RV32I faults as illegal rather than executing (host-tested in `bilisa::tests`).
 
 ---
 
@@ -242,7 +261,7 @@ Total length = 7 + 4 + 2 + 2 + 2 + 1 + 8 + 4 + `out_len` + 32 + 32 = `94 + out_l
 
 ### 8.2 Dispose lifecycle and zeroize manifest (M2)
 
-BilISA has the same single-flight lifecycle as the SoftISA `EnclaveSlot`, as a separate type so SoftISA behaviour is untouched: `bilisa::slot::BilIsaEnclaveSlot` — phases `Loaded` → `Ran` → `Disposed`. Second `load` while not disposed → `BilLoadError::Busy`; a bad image → `BilLoadError::Init(FaultKind)`; `run` twice → `RunError::AlreadyRan`; `run` after dispose → `RunError::Disposed`; `dispose` is idempotent and also valid straight from `Loaded`. `bil_blast(slot, path, code, entry, budget, caps)` = load → run → dispose. **The caller ratifies only after dispose** (`bilisa_ratify` for `bilisa/2`, `chamber_ratify` for V1). Unlike SoftISA's slot (which zeroes a memory clone), `dispose` calls the real `BilVm::zeroize` on the live VM and then snapshots every manifest field into a `BilResidue` (`disposed_residue(id)`, TC-14 probe).
+BilISA has the same single-flight lifecycle as the SoftISA `EnclaveSlot`, as a separate type so SoftISA behaviour is untouched: `bilisa::slot::BilIsaEnclaveSlot` — phases `Loaded` → `Ran` → `Disposed`. Second `load` while not disposed → `BilLoadError::Busy`; a bad sealed header → `BilLoadError::Image`; a bad raw image → `BilLoadError::Init(FaultKind)`; `run` twice → `RunError::AlreadyRan`; `run` after dispose → `RunError::Disposed`; `dispose` is idempotent and also valid straight from `Loaded`. `bil_blast(slot, path, code, entry, budget, caps)` = load → run → dispose. **The caller ratifies only after dispose** (`bilisa_ratify` for `bilisa/2`, `chamber_ratify` for V1). Unlike SoftISA's slot (which zeroes a memory clone), `dispose` calls the real `BilVm::zeroize` on the live VM and then snapshots every manifest field into a `BilResidue` (`disposed_residue(id)`, TC-14 probe).
 
 **Normative zeroize manifest** — a conforming second body (e.g. C `bil_bilisa.c`) must clear exactly these on dispose:
 
