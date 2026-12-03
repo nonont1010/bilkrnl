@@ -9,6 +9,7 @@ the BilISA C oracle (`bil_bilisa.c`) with Spike `--log-commits`.
 | :--- | :--- | :--- | :--- |
 | Prologue (default) | — | RV32I bytes up to first custom/`SYSTEM` | `EBREAK` or `jal` spin |
 | Sealed | `BILISA_SPIKE_SEALED=1` | Full `v2_*_pass` image; custom-3 → `addi x0,x0,0` for Spike; BilISA keeps real `bil.*` | `EBREAK` / spin at same PC |
+| Native | `BILISA_SPIKE_NATIVE=1` | Host interceptor (`bilisa_native_diff.c`) executes real `bil.*`; compares regs/PC/out/state/BKART2 vs `bil_bilisa.c` + Rust manifest/golden; no Spike needed ([`cases_native.txt`](cases_native.txt)) | `EBREAK` / fault / budget |
 
 Successful `bil.weaken` / `bil.out` / `bil.out_buf` do not mutate architectural `x[]` or guest mem, so the NOP shim is a sound arch-state differential — not a fake green. Cycles/`out`/BKART2 are not compared.
 

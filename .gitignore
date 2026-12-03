@@ -17,6 +17,7 @@ softcpu/qemu/.ready-for-qemu-integrate
 /reports/
 softcpu/qemu/test_bil_bilisa
 softcpu/qemu/spike_diff/bilisa_spike_diff
+softcpu/qemu/spike_diff/bilisa_native_diff
 softcpu/qemu/spike_diff/payload.bin
 softcpu/qemu/spike_diff/payload.elf
 softcpu/qemu/qemu_diff/bilisa_qemu_diff
