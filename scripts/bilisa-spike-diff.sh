@@ -47,13 +47,35 @@ if [[ -d "$ROOT/.tools/dtc-deb/usr/bin" ]]; then
   export PATH="$ROOT/.tools/dtc-deb/usr/bin:$PATH"
 fi
 
+# User-local (no sudo) toolchain, no root needed (Ubuntu's `spike` apt package is the unrelated
+# SPIFFE secrets tool, NOT riscv-isa-sim — see is_riscv_spike below):
+#   * gcc/binutils: `apt-get download gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+#     device-tree-compiler`, `dpkg -x` each into $BILISA_TOOLS_DIR/root
+#   * Spike: build riscv-isa-sim from source with --prefix=$BILISA_TOOLS_DIR/spike
+# $BILISA_TOOLS_DIR defaults to ~/tools/bilisa-spike (see softcpu/qemu/spike_diff/README.md).
+USER_TOOLS="${BILISA_TOOLS_DIR:-$HOME/tools/bilisa-spike}"
+for d in "$USER_TOOLS/spike/bin" "$USER_TOOLS/root/usr/bin"; do
+  if [[ -d "$d" ]]; then
+    export PATH="$PATH:$d"
+  fi
+done
+
+# True iff $1 is the RISC-V ISA simulator (not an unrelated binary also named `spike`).
+is_riscv_spike() {
+  local banner
+  banner="$(timeout 5 "$1" 2>&1 </dev/null || true)"
+  grep -q "RISC-V ISA Simulator" <<<"$banner"
+}
+
 SPIKE=""
 GCC=""
-if command -v spike >/dev/null 2>&1; then
-  SPIKE="$(command -v spike)"
-elif [[ -x "$ROOT/.tools/spike/bin/spike" ]]; then
-  SPIKE="$ROOT/.tools/spike/bin/spike"
-fi
+for cand in "$(command -v spike 2>/dev/null || true)" "$ROOT/.tools/spike/bin/spike" \
+            "$USER_TOOLS/spike/bin/spike"; do
+  if [[ -n "$cand" && -x "$cand" ]] && is_riscv_spike "$cand"; then
+    SPIKE="$cand"
+    break
+  fi
+done
 for c in riscv32-unknown-elf-gcc riscv64-unknown-elf-gcc; do
   if command -v "$c" >/dev/null 2>&1; then
     GCC="$(command -v "$c")"
@@ -209,13 +231,14 @@ SKIP: bilisa Spike differential (missing: ${missing[*]})
 
 Install (Debian/Ubuntu example):
   sudo apt install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
-  # Spike is not packaged as riscv-isa-sim; build from source:
+  # Ubuntu's `spike` package is NOT riscv-isa-sim (it is SPIFFE SPIKE); build from source:
   git clone https://github.com/riscv-software-src/riscv-isa-sim.git
   cd riscv-isa-sim && git submodule update --init
   mkdir build && cd build && ../configure --prefix=\$PREFIX && make -j\$(nproc) install
 
 Optional: export PATH so \`spike\` and \`riscv64-unknown-elf-gcc\` are found, or unpack tools under
-$ROOT/.tools/spike and $ROOT/.tools/riscv-deb (see softcpu/qemu/spike_diff/README.md).
+$ROOT/.tools/spike and $ROOT/.tools/riscv-deb, or user-local under \$BILISA_TOOLS_DIR
+(default ~/tools/bilisa-spike: spike/bin + root/usr/bin; see softcpu/qemu/spike_diff/README.md).
 
 Sealed full (custom-3 NOP shim): BILISA_SPIKE_SEALED=1 $0
 QEMU RAM@0 path: scripts/bilisa-qemu-diff.sh (separate opt-in).
