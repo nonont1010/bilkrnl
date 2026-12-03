@@ -61,9 +61,17 @@ run_one() {
     return 3
   fi
   echo "bilisa-spike-diff: case $label (Spike + $GCC)"
-  if "$HARNESS" "$SPIKE" "$GCC" "$DIFF_DIR" "$fixture" "$caps" "$max_cycles" "$max_out" "$pages"; then
+  set +e
+  "$HARNESS" "$SPIKE" "$GCC" "$DIFF_DIR" "$fixture" "$caps" "$max_cycles" "$max_out" "$pages"
+  local hrc=$?
+  set -e
+  if [[ "$hrc" -eq 0 ]]; then
     echo "PASS: $label"
     return 0
+  fi
+  if [[ "$hrc" -eq 3 ]]; then
+    echo "SKIP: $label — unsupported prologue (CFG escape / no prefix); see docs/isa/PARITY.md" >&2
+    return 3
   fi
   echo "FAIL: $label" >&2
   return 2
@@ -122,7 +130,7 @@ Install (Debian/Ubuntu example):
 Optional: export PATH so \`spike\` and \`riscv64-unknown-elf-gcc\` are found, or unpack tools under
 $ROOT/.tools/spike and $ROOT/.tools/riscv-deb (see softcpu/qemu/spike_diff/README.md).
 
-QEMU: optional future path (qemu-system-riscv); this script uses Spike only today.
+QEMU RAM@0 path: scripts/bilisa-qemu-diff.sh (separate opt-in).
 Probe without tools: BILISA_SPIKE_PROBE=1 BILISA_SPIKE_ALL=1 $0
 EOF
   exit 0
@@ -151,7 +159,7 @@ if [[ "${BILISA_SPIKE_ALL:-}" == "1" || "${BILISA_SPIKE_PROBE:-}" == "1" ]]; the
     exit 2
   fi
   if [[ "${BILISA_SPIKE_PROBE:-}" == "1" ]]; then
-    echo "PROBE complete ($pass Spike-eligible, $unsupported need RAM@0 or full image / QEMU path)."
+    echo "PROBE complete ($pass Spike-eligible, $unsupported unsupported CFG-escape / no prefix)."
   fi
   exit 0
 fi
@@ -175,7 +183,7 @@ if [[ "$rc" == "0" ]]; then
   exit 0
 fi
 if [[ "$rc" == "3" ]]; then
-  echo "FAIL: prefix unsupported for stock Spike (try BILISA_SPIKE_ALL=1 or a file: case in cases.txt)." >&2
+  echo "FAIL: prefix unsupported (CFG escape or no RV32I prefix); try another case or BILISA_SPIKE_ALL=1." >&2
   exit 2
 fi
 exit 2

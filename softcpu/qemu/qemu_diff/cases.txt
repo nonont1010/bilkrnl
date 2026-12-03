@@ -1,0 +1,10 @@
+# QEMU differential case list (BILISA_QEMU_ALL=1).
+# manifest — resolve budget from tests/bilisa/fixtures/manifest.txt
+
+manifest	v2_rot4_pass
+manifest	v2_sum4_pass
+manifest	v2_rev4_pass
+manifest	v2_pack2_pass
+manifest	v2_policy_pass
+manifest	v2_cmp4_pass
+manifest	v2_lenN_pass
