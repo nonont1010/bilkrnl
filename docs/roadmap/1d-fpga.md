@@ -1,7 +1,7 @@
 # Milestone 1D — SoftISA FPGA / RTL (out-of-tree)
 
-**Status:** Phase A sim **and** Phase B open-tools synth **green** out-of-tree (2026-12-02). No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
-**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — Verilator PARITY (PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)); Yosys + nextpnr-ice40 synth + gate-level parity (PR [#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)). Not part of stock `verify.sh`. Next: board bring-up (Phase C) / bus wrap / `VERSION` freeze.
+**Status:** Phase A sim **and** Phase B open-tools synth **green** out-of-tree (2026-12-02). Phase C **planning** landed (docs + pin stub + bus sketch; no physical board yet) — sibling PR [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3). No HDL in bilkrnl. **1C SoftCPU live closed** — opt-in `SOFTCPU=1` greps all **seven** sealed chamber jobs (`policy` … `pack2`); see [`1c-softcpu.md`](1c-softcpu.md) and Phase 1 in [`next-arc.md`](next-arc.md).
+**Sibling:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) — Verilator PARITY (PR [#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)); Yosys + nextpnr-ice40 synth + gate-level parity (PR [#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)); Phase C board docs / pin scaffold (PR [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3)). Not part of stock `verify.sh`. Next: physical board bring-up / bus wrap / `VERSION` freeze.
 **Depends on:** 1C SoftISA contracts — [`1c-softcpu.md`](1c-softcpu.md), [`softcpu/DEVICE.md`](../../softcpu/DEVICE.md), [`softcpu/PARITY.md`](../../softcpu/PARITY.md), [`docs/SOFTISA.md`](../SOFTISA.md).
 **Also:** [`next-arc.md`](next-arc.md) Phase 4 · **BilISA RTL later** — [`3a-bilisa-crucible-evolution.md`](3a-bilisa-crucible-evolution.md) **M4** (in-order RV32I BilISA + retire accounting) and **M5** (FPGA board) are a separate out-of-tree arc; **this milestone (1D) ports SoftISA + MMIO first** from `bil_isa.c`, not BilISA/`bil_bilisa.c`.
 
@@ -37,10 +37,12 @@ Provide a hardware SoftISA + MMIO body that publishes the same digests as `bil_i
 
 ### C — Board bring-up
 
-1. Choose SoC/FPGA + bus (open — see below).
+1. Choose SoC/FPGA + bus (open — see below). **Planning:** provisional HX8K + registered-request bridge sketch in sibling `docs/board-bringup.md` / `docs/bus-registered-request.md` (PR [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3)); fabric choice still TBD.
 2. Map aperture so guest MAGIC (`0x314C4942`) probe works (base may differ from QEMU `0x0c000000`; document + DTB/property).
 3. Load → run → read digests → zeroize; only then wire bilkrnl.efi / host driver.
 4. Keep opt-in like `SOFTCPU=1`.
+
+**Planning exit (docs-only):** pin stub + acceptance checklist C1–C8 in sibling; parity/synth still green. **Physical exit** still open.
 
 ## Open decisions (record here when chosen)
 
@@ -64,7 +66,8 @@ Per [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) PR [#1](htt
 | Smoke | `make -C sim smoke` — Verilator MMIO probe (`MAGIC`/`VERSION`/`HW_CAPS`, `STATUS==Idle`) |
 | PARITY | `make -C sim parity` — chamber seven + unit rows; digests vs `PARITY.md`; ZERO_VERIFIED after dispose |
 | Synth | `make -C synth` — sv2v → Yosys `synth_ice40` → nextpnr HX8K (`MAX_PAGES=2`); ECP5 size via `ecp5-stat`; see `docs/synth-status.md` |
-| Open | Bus wait-state / pin constraints; board bring-up; DPI co-sim; `VERSION` freeze; fail twins |
+| Phase C docs | Board bring-up plan, pin stub, bus sketch — sibling PR [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3) (2026-12-02) |
+| Open | Physical board bring-up; bus fabric choice; DPI co-sim; `VERSION` freeze; fail twins |
 
 ## Layout (sibling repo)
 
@@ -86,7 +89,8 @@ bil-softcpu-rtl/
 3. [x] Sim plan written; smoke TB path documented in sibling README
 4. [x] PARITY chamber vectors green out-of-tree (seven jobs + agreed unit rows) — sibling PR #1 (2026-12-01)
 5. [x] No bilkrnl stock-verify dependency on RTL
-6. [x] Open-tools synth clean + same sim vectors still green — sibling PR #2 (2026-12-02); board bring-up still open
+6. [x] Open-tools synth clean + same sim vectors still green — sibling PR #2 (2026-12-02)
+7. [x] Phase C planning (board docs + pin stub + bus sketch) — sibling PR #3 (2026-12-02); physical board still open
 
 ## Explicit non-goals
 
