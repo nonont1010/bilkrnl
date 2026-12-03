@@ -11,11 +11,11 @@ use crate::bilisa::BilVm;
 use crate::budget::BudgetError;
 use crate::isa::{ExitReason, FaultKind};
 
-const CFG_TILE: u32 = 0b1000001;
-const LOAD_ROW_A: u32 = 0b1000010;
-const LOAD_COL_B: u32 = 0b1000011;
-const PULSE_MAC: u32 = 0b1000100;
-const STORE_SLICE_C: u32 = 0b1000110;
+pub(super) const CFG_TILE: u32 = 0b1000001;
+pub(super) const LOAD_ROW_A: u32 = 0b1000010;
+pub(super) const LOAD_COL_B: u32 = 0b1000011;
+pub(super) const PULSE_MAC: u32 = 0b1000100;
+pub(super) const STORE_SLICE_C: u32 = 0b1000110;
 
 /// Tile dimension limits (`M`, `N` ≤ 16; `K` ≤ 64 ⇒ `|acc| ≤ 2^20`, i32 cannot overflow).
 pub const M_MAX: u16 = 16;
@@ -54,12 +54,12 @@ pub const fn epoch_cycles(m: u16, n: u16, k: u16) -> u64 {
         + (1 + store_surcharge(m, n))
 }
 
-fn illegal() -> FaultKind {
+pub(super) fn illegal() -> FaultKind {
     FaultKind::IllegalOpcode(OP_CUSTOM2)
 }
 
 /// Charge `extra` cycles; `Some(BudgetExceeded)` if that overruns `max_cycles`.
-fn surcharge(vm: &mut BilVm, extra: u64) -> Option<ExitReason> {
+pub(super) fn surcharge(vm: &mut BilVm, extra: u64) -> Option<ExitReason> {
     if extra == 0 {
         return None;
     }
@@ -70,15 +70,15 @@ fn surcharge(vm: &mut BilVm, extra: u64) -> Option<ExitReason> {
     }
 }
 
-struct Desc {
-    base: u32,
-    len_elems: u32,
-    stride_bytes: u32,
-    width_bytes: u32,
+pub(super) struct Desc {
+    pub(super) base: u32,
+    pub(super) len_elems: u32,
+    pub(super) stride_bytes: u32,
+    pub(super) width_bytes: u32,
 }
 
 /// Four LE word loads at `d+0, d+4, d+8, d+12` (the RV32I `LW` path).
-fn read_desc(vm: &mut BilVm, d: u32) -> Result<Desc, FaultKind> {
+pub(super) fn read_desc(vm: &mut BilVm, d: u32) -> Result<Desc, FaultKind> {
     let mut w = [0u32; 4];
     for (i, slot) in w.iter_mut().enumerate() {
         let a = d.checked_add(4 * i as u32).ok_or(FaultKind::MemOob)?;
@@ -92,7 +92,7 @@ fn read_desc(vm: &mut BilVm, d: u32) -> Result<Desc, FaultKind> {
     })
 }
 
-fn elem_addr(base: u32, i: u32, stride: u32) -> Result<u32, FaultKind> {
+pub(super) fn elem_addr(base: u32, i: u32, stride: u32) -> Result<u32, FaultKind> {
     i.checked_mul(stride)
         .and_then(|o| base.checked_add(o))
         .ok_or(FaultKind::MemOob)
@@ -190,8 +190,14 @@ fn pulse_mac(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
     if let Some(exit) = surcharge(vm, pulse_surcharge(m, n)) {
         return Ok(Some(exit));
     }
-    let st = &mut vm.xl_sys;
-    let (m, n, k, kk) = (m as usize, n as usize, st.k as usize, st.k_ctr as usize);
+    mac_one(&mut vm.xl_sys);
+    Ok(None)
+}
+
+/// One `k` slice of the MAC array (`k = k_ctr`), then `k_ctr += 1`. Shared with the DRAFT
+/// `sys.pulse_run`; preconditions and the surcharge are the caller's.
+pub(super) fn mac_one(st: &mut super::XlSysState) {
+    let (m, n, k, kk) = (st.m as usize, st.n as usize, st.k as usize, st.k_ctr as usize);
     for mi in 0..m {
         let a = st.a_stage[mi * k + kk] as i32;
         for ni in 0..n {
@@ -202,7 +208,6 @@ fn pulse_mac(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
     }
     st.k_ctr += 1;
     st.pulse_ctr = st.k_ctr as u64;
-    Ok(None)
 }
 
 fn store_slice_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {

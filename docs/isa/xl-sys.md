@@ -229,6 +229,29 @@ T(M,N,K) = 1 + (M + N)·(1 + ⌈K/4⌉) + K·(1 + ⌈M·N/16⌉) + (1 + ⌈M·N/
 
 Tensors are checked with **`OutPred::Sha256Eq`** over the disposed `out`: the guest `store_slice_c`s the tile and emits it with `bil.out_buf`, so the digest is over the honest LE i32 row-major bytes (`4·M·N`). The expected digest is derived from an independent host matmul, never from a VM run.
 
+## DRAFT — systolic extension profile (`bilisa/2`, `tariff_id = 0xD002`)
+
+> **DRAFT / UNSEALED.** Nothing in this section is frozen or golden-pinned. It may change (funct7s, preconditions, surcharges, fault mapping, the id itself) **without a version bump**. It never touches sealed `tariff_id = 1`/`2`, V1 `bilisa`, SoftISA or any `v2_*` digest, and **does not allocate custom-1** (stays unallocated; collides with the draft AME opcode). Roadmap: [Soft-emu tracks](../roadmap/3a-bilisa-crucible-evolution.md#soft-emu-tracks-unsealed-may-proceed-now).
+
+A VM runs the draft only if built explicitly (`BilVm::new_v2_xl_draft`, Rust; `bil_bilisa_init_tariff(.., BILISA_TARIFF_XL_DRAFT)`, C). BKART2 binds `tariff_id = 0xD002` (`0xD…` = unsealed range), so a draft artifact can never alias a sealed one for the same bytes. The profile is a strict **superset of `tariff_id = 2`**: every tile-v2 op (`cfg_tile`, `load_row_a`, `load_col_b`, `pulse_mac`, `store_slice_c`) is delegated unchanged — same semantics, same surcharges, same `drain_acc` ⇒ illegal. It decodes five extra `funct7`s (all `custom-2`, `funct3 = 0`; all illegal under tariffs 1/2):
+
+| Mnemonic | funct7 | Preconditions (else `IllegalOpcode(0x5b)`, base cycle only) | Surcharge `S` | Effect |
+|----------|--------|---|---|---|
+| `sys.sync_tile` | `0b1000111` | configured | `0` | `sync_gen += 1` (single-tile barrier ⇒ counted no-op) |
+| `sys.zero_tile` | `0b1001000` | configured | `0` | `acc ← 0`, `k_ctr = pulse_ctr = 0`; **staging, dims, `rows`/`cols` retained** ⇒ pulses can be re-run |
+| `sys.halt_tile` | `0b1001001` | configured | `0` | latch `halted`; every XL_SYS op except `cfg_tile` is then illegal; `cfg_tile` (fresh epoch) clears it |
+| `sys.atomic_add_c` | `0b1001010` | configured; `k_ctr == K` | `2·⌈M·N/4⌉` | `rs1` = i32 destination descriptor (as `store_slice_c`: `len == M·N`, `width == 4`, else `MemOob`); for `i` in order `C[i] ← C[i] +₃₂ acc[i]` (4-byte load, then 4-byte store) |
+| `sys.pulse_run` | `0b1001011` (op id 11, **new**) | as `pulse_mac` | `r·(1+⌈M·N/16⌉) − 1`, `r = K − k_ctr` | performs all `r` remaining pulses |
+
+Notes:
+
+- **K-tiling.** `atomic_add_c` makes `K > 64` expressible: run several `K ≤ 64` epochs and accumulate each into the same guest `C` (`C = C₀ + A·B`). The unit test `atomic_add_c_accumulates_into_ram_and_k_tiles_past_k_max` does `K = 96` as two `K = 48` epochs against an independent host matmul.
+- **`pulse_run` ≡ `r` × `pulse_mac`** in final state and total cycles (`r·(1+⌈M·N/16⌉)`: the base cycle plus `S`). On a budget overrun it ends `BudgetExceeded` with **no** pulse performed and `pc` unchanged, whereas separate pulses would have completed a prefix.
+- `sync_tile`/`zero_tile`/`halt_tile` fill the three `TBD` rows of the table above with a minimal single-tile meaning and no register binding (`rs1` unused); `atomic_add_c` binds `rs1` to a descriptor. Multi-tile barriers, `sync_group` and the cap gate (`SysCompute`) stay open.
+- All draft ops need only `caps ≥ Compute`; none touch `out`. Dispose zeroes `halted`/`sync_gen` with the rest of row 7.
+
+**Soft-emu status:** Rust `bilkrnl-core/src/bilisa/xl_sys/draft.rs` (15 unit tests, incl. sealed-tariff-stays-illegal, superset equivalence with tariff 2, K-tiling vs host matmul); C twin in `softcpu/qemu/bil_bilisa.c` (tariff `3`). Lockstep: `tests/bilisa/test_bilisa_xl_draft_c.rs` writes `tests/bilisa/fixtures/corpus_xl_draft.txt` (400 randomly planned epochs + mutations + cycle-ceiling sweeps; clean epochs cross-checked against an independent host matmul read back from guest RAM) and `make -C softcpu/qemu test-bilisa` replays it. `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_xl_draft_c` regenerates.
+
 ## Faults
 
 | Condition | Result |
