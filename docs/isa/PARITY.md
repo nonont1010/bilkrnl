@@ -112,18 +112,22 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 
 ### Spike / QEMU differential (3A M2 Task 5)
 
-**Landed (partial):** [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) runs an optional Spike RV32I **prologue** check via [`softcpu/qemu/spike_diff/`](../../softcpu/qemu/spike_diff/) (`make -C softcpu/qemu spike-diff`). Default case `v2_rot4_pass` (`BILISA_SPIKE_CASE`); `BILISA_SPIKE_ALL=1` walks [`spike_diff/cases.txt`](../../softcpu/qemu/spike_diff/cases.txt) (all seven `v2_*_pass` images plus committed register-only `prefixes/*.bin` slices). Budget/caps come from [`manifest.txt`](../../tests/bilisa/fixtures/manifest.txt) or the case file. The harness extracts the leading RV32I-only insn bytes, appends `EBREAK`, runs the BilISA C oracle and Spike `--log-commits` at RAM base `0x8000`, and compares `x0..x31` plus PC (PC may differ by one retired insn at halt). `BILISA_SPIKE_PROBE=1` (no toolchain required) reports which cases have an extractable prefix without running Spike. Not compared: cycles, `out`, BKART2, full `state_digest`/mem, custom-3, `ECALL`, misaligned loads/stores.
+**Landed (partial, expanded):** two opt-in host differentials — neither is in `verify.sh --quick`.
 
-**Exit codes:** `0` = SKIP when `spike` / `riscv*-unknown-elf-gcc` are missing (install hints on stdout) **or** differential passed / `SPIKE_ALL` summary with no hard failures; `2` = tools present but failed / single-case unsupported prefix; never wired into `verify.sh --quick`.
+**Spike** — [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) / [`softcpu/qemu/spike_diff/`](../../softcpu/qemu/spike_diff/) (`make -C softcpu/qemu spike-diff`). Default `v2_rot4_pass`; `BILISA_SPIKE_ALL=1` walks [`cases.txt`](../../softcpu/qemu/spike_diff/cases.txt). Register-only prefixes still use stock Spike at RAM `0x8000` + `EBREAK`. Memory-bearing prefixes (`DATA@0x100`, etc.) use **RAM@0** with `--no-dm --disable-dtb` (debug module otherwise owns `[0,0x1000)`), fixture page preserved, Spike image ends in a `jal x0,0` spin + `--instructions=N`; BilISA still sees `EBREAK→Halt`. Taken-path CFG escape past the first custom/`SYSTEM` site (today: `v2_policy_pass`) is honest `SKIP`/unsupported, not faked green. `BILISA_SPIKE_PROBE=1` works without tools.
 
-**Install (Debian/Ubuntu):** `gcc-riscv64-unknown-elf`, `binutils-riscv64-unknown-elf`; build [riscv-isa-sim](https://github.com/riscv-software-src/riscv-isa-sim) for `spike`. Optional vendored trees: `$REPO/.tools/spike`, `$REPO/.tools/riscv-deb`.
+**QEMU** — [`scripts/bilisa-qemu-diff.sh`](../../scripts/bilisa-qemu-diff.sh) / [`softcpu/qemu/qemu_diff/`](../../softcpu/qemu/qemu_diff/) (`make -C softcpu/qemu qemu-diff`). `qemu-system-riscv32 -machine none,memory-backend=…` + loader at `addr=0` compares BilISA vs QEMU `-d cpu` end regs/PC on the same ebreak/spin-truncated fixture page (default `v2_sum4_pass`; `BILISA_QEMU_ALL=1` for all seven pass rows). Missing `qemu-system-riscv32` → honest `SKIP`. Not compared on either path: cycles, `out`, BKART2, full `state_digest`/mem dumps, custom-3 / sealed full pass.
+
+**Exit codes (both):** `0` = SKIP (missing tools) or summary with no hard failures; `2` = tools present but compare failed; unsupported prologues count as unsupported in `*_ALL` summaries (not failures).
+
+**Install (Debian/Ubuntu):** `gcc-riscv64-unknown-elf`, `binutils-riscv64-unknown-elf`; build [riscv-isa-sim](https://github.com/riscv-software-src/riscv-isa-sim) for `spike`; `qemu-system-misc` for `qemu-system-riscv32`. Optional vendored trees: `$REPO/.tools/spike`, `$REPO/.tools/riscv-deb`, `$REPO/.tools/qemu-riscv-deb`.
 
 **Still open (acceptance backlog):**
 
-1. Full pass images with `bil.out*` / custom-3 (trap shim or Spike extension), not just RV32I prologues.
-2. `ECALL` / memory-bearing prologues with absolute loads below the Spike RAM base (needs RAM\@0 or a trap handler).
+1. Full pass images with `bil.out*` / custom-3 (trap shim or Spike/QEMU extension), not just RV32I prologues.
+2. Taken-path CFG that branches *over* the first custom op (`v2_policy_pass`) — needs a richer cut or trap shim.
 3. Misaligned `lh/lw/sh/sw` vs Spike `--misaligned` per [`bilisa-rv32i.md` §3](bilisa-rv32i.md).
-4. `qemu-system-riscv32` path (not implemented; Spike-only today).
+4. QEMU mem-dump / `state_digest` compare; icount-bounded runs without `timeout`.
 
 ## `bilisa/2` `tariff_id = 2` — XL pulse tariff + int8 tile (3A M3)
 

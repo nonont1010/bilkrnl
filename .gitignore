@@ -19,4 +19,7 @@ softcpu/qemu/test_bil_bilisa
 softcpu/qemu/spike_diff/bilisa_spike_diff
 softcpu/qemu/spike_diff/payload.bin
 softcpu/qemu/spike_diff/payload.elf
+softcpu/qemu/qemu_diff/bilisa_qemu_diff
+softcpu/qemu/qemu_diff/payload.bin
+softcpu/qemu/qemu_diff/qemu.log
 .tools/

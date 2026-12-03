@@ -11,11 +11,14 @@ C SoftISA + SysBus MMIO device for optional forked QEMU.
 | `bil_softcpu_regs.h` | MMIO offsets (keeps design-only `include/bil_softcpu.h` uncompiled) |
 | `test_bil_isa.c` | PARITY harness |
 | `test_bil_bilisa.c` | `bilisa/2` C unit checks + lockstep vs Rust fixtures/goldens |
+| `spike_diff/` | Opt-in Spike RV32I prologue differential (see `scripts/bilisa-spike-diff.sh`) |
+| `qemu_diff/` | Opt-in `qemu-system-riscv32` RAM@0 prologue differential (see `scripts/bilisa-qemu-diff.sh`) |
 | `meson.build.snippet` / `Kconfig.snippet` / `patches/` | Upstream glue |
 
 ```bash
 make -C softcpu/qemu test-isa
 make -C softcpu/qemu test-bilisa
+make -C softcpu/qemu spike-diff qemu-diff   # host harnesses only
 ../../scripts/build-qemu-bil-softcpu.sh
 SOFTCPU=1 ../../scripts/run-qemu.sh
 ```
