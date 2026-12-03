@@ -24,3 +24,4 @@ softcpu/qemu/qemu_diff/bilisa_qemu_diff
 softcpu/qemu/qemu_diff/payload.bin
 softcpu/qemu/qemu_diff/qemu.log
 .tools/
+softcpu/qemu/test_bil_bilisa64
