@@ -10,6 +10,8 @@
 #   BILISA_QEMU_ALL=1  — run softcpu/qemu/qemu_diff/cases.txt
 #   BILISA_QEMU_SEALED=1 — full sealed mode (custom-3 NOP shim)
 #   BILISA_QEMU_PROBE=1 — without QEMU: probe cases for eligibility only
+#   BILISA_QEMU_DIR    — user-local install root (default ~/tools/bilisa-qemu)
+#   BILISA_QEMU_BIN    — explicit qemu-system-riscv32 path
 #
 # Exit codes:
 #   0 — SKIP (missing qemu) or differential passed / ALL summary with no hard failures
@@ -26,24 +28,51 @@ SEALED="${BILISA_QEMU_SEALED:-0}"
 
 CASE_NAME="${BILISA_QEMU_CASE:-v2_sum4_pass}"
 
-if [[ -d "$ROOT/.tools/qemu-riscv-deb/usr/bin" ]]; then
-  export PATH="$ROOT/.tools/qemu-riscv-deb/usr/bin:$PATH"
-fi
-if [[ -d "$ROOT/.tools/qemu-deb/usr/bin" ]]; then
-  export PATH="$ROOT/.tools/qemu-deb/usr/bin:$PATH"
-fi
+# User-local (no sudo) install, mirrors bilisa-spike-diff.sh. Ubuntu/Debian ship riscv in the
+# separate `qemu-system-riscv` package (NOT qemu-system-misc). Without root:
+#   apt-get download qemu-system-riscv && dpkg -x qemu-system-riscv_*.deb $BILISA_QEMU_DIR/root
+# $BILISA_QEMU_DIR defaults to ~/tools/bilisa-qemu (see softcpu/qemu/qemu_diff/README.md).
+# Also honoured: $BILISA_QEMU_BIN (explicit path), then ~/tools/bilisa-spike/root, PATH, .tools/.
+USER_QEMU="${BILISA_QEMU_DIR:-$HOME/tools/bilisa-qemu}"
+
+# True iff $1 is a real QEMU system emulator that can model RV32 (not an unrelated binary that
+# happens to share the name, e.g. a wrapper or the riscv64-only build).
+is_qemu_riscv32() {
+  local v
+  [[ -x "$1" ]] || return 1
+  v="$(timeout 10 "$1" --version 2>&1 </dev/null || true)"
+  grep -q "QEMU emulator version" <<<"$v" || return 1
+  timeout 10 "$1" -cpu help 2>&1 </dev/null | grep -qi "rv32"
+}
 
 QEMU=""
-if command -v qemu-system-riscv32 >/dev/null 2>&1; then
-  QEMU="$(command -v qemu-system-riscv32)"
-elif [[ -x "$ROOT/.tools/qemu-riscv-deb/usr/bin/qemu-system-riscv32" ]]; then
-  QEMU="$ROOT/.tools/qemu-riscv-deb/usr/bin/qemu-system-riscv32"
-elif [[ -x "$ROOT/.tools/qemu-deb/usr/bin/qemu-system-riscv32" ]]; then
-  QEMU="$ROOT/.tools/qemu-deb/usr/bin/qemu-system-riscv32"
+QEMU_REJECTED=()
+for cand in "${BILISA_QEMU_BIN:-}" \
+            "$USER_QEMU/root/usr/bin/qemu-system-riscv32" \
+            "$HOME/tools/bilisa-spike/root/usr/bin/qemu-system-riscv32" \
+            "$(command -v qemu-system-riscv32 2>/dev/null || true)" \
+            "$ROOT/.tools/qemu-riscv-deb/usr/bin/qemu-system-riscv32" \
+            "$ROOT/.tools/qemu-deb/usr/bin/qemu-system-riscv32"; do
+  [[ -n "$cand" && -x "$cand" ]] || continue
+  if is_qemu_riscv32 "$cand"; then
+    QEMU="$cand"
+    break
+  fi
+  QEMU_REJECTED+=("$cand")
+done
+if [[ -n "$QEMU" ]]; then
+  # Debs extracted without root: let the loader find bundled data/libs if present.
+  qroot="${QEMU%/usr/bin/qemu-system-riscv32}"
+  if [[ "$qroot" != "$QEMU" && -d "$qroot/usr/lib/x86_64-linux-gnu" ]]; then
+    export LD_LIBRARY_PATH="$qroot/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
 fi
 
 missing=()
 [[ -n "${QEMU:-}" ]] || missing+=(qemu-system-riscv32)
+if [[ ${#QEMU_REJECTED[@]} -gt 0 && -z "$QEMU" ]]; then
+  echo "bilisa-qemu-diff: ignoring non-RV32 / non-QEMU binary: ${QEMU_REJECTED[*]}" >&2
+fi
 
 if ! make -C "$ROOT/softcpu/qemu" qemu-diff >/dev/null 2>&1; then
   echo "bilisa-qemu-diff: failed to build host harness" >&2
@@ -125,9 +154,11 @@ if [[ ${#missing[@]} -gt 0 && "${BILISA_QEMU_PROBE:-}" != "1" ]]; then
   cat <<EOF
 SKIP: bilisa QEMU differential (missing: ${missing[*]})
 
-Install (Debian/Ubuntu example):
-  sudo apt install qemu-system-misc
-  # or unpack qemu-system-riscv32 under $ROOT/.tools/qemu-riscv-deb
+Install without sudo (Debian/Ubuntu):
+  mkdir -p ~/tools/bilisa-qemu/debs ~/tools/bilisa-qemu/root && cd ~/tools/bilisa-qemu/debs
+  apt-get download qemu-system-riscv && dpkg -x qemu-system-riscv_*.deb ../root
+  # -> ~/tools/bilisa-qemu/root/usr/bin/qemu-system-riscv32 (auto-detected; or set BILISA_QEMU_BIN)
+Or system-wide: sudo apt install qemu-system-riscv
 
 Sealed full (custom-3 NOP shim): BILISA_QEMU_SEALED=1 $0
 Probe without QEMU: BILISA_QEMU_PROBE=1 BILISA_QEMU_ALL=1 $0
