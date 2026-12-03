@@ -9,9 +9,13 @@
 //!   `EnvCall`, custom-3 decodes `bil.weaken` / `bil.out` / `bil.out_buf`, illegal encodings report
 //!   `IllegalInsn(word)`; digests use `BKART2` framing (`digest::bilisa_artifact_digest`).
 //!
+//! **DRAFT** `bilisa64/draft` ([`bilisa64::PATH_TAG_V64`], [`bilisa64::BilVm64`]) is an unsealed RV64I
+//! soft-emu sibling with its own `BKART64D` framing; it never aliases the sealed paths above.
+//!
 //! V1 RV32I base is complete per `docs/isa/bilisa-rv32i.md` §4. Misaligned loads/stores are
 //! allowed (little-endian); only out-of-range accesses fault (`MemOob`).
 
+pub mod bilisa64;
 pub mod digest;
 pub mod image;
 pub mod slot;
