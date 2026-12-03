@@ -1,12 +1,12 @@
 ---
-status: 3A M4 Done (partial) — out-of-tree BilISA RTL sim green on tariff_id=1 v2_* digests; XL_SYS / tariff_id=2 RTL deferred
-next: 3A M5 (FPGA, opt-in) / leftovers (RTL XL_SYS/tariff_id=2, SoftISA board, full sealed Spike/QEMU)
+status: 3A M4 Done (partial+) — tariff_id=1 + XL tariff_id=2 RTL (sibling #5); SoftISA Phase C bridge (sibling #6); Spike RAM@0 + QEMU none prologue
+next: 3A M5 (FPGA, opt-in) / SoftISA physical board / sealed full Spike·QEMU (custom-3)
 depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-12-02
 
-**Status:** 3A **M0–M4** landed (M4 honest partial — sim-only, tariff 1) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M5** (FPGA, opt-in) or leftovers · **Branch:** `main`
+**Status:** 3A **M0–M4** landed (M4 sim + XL `v2t2_*` in sibling) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M5** or physical SoftISA board · **Branch:** `main`
 
 ## Goal (this arc)
 
@@ -36,7 +36,8 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | **3A M3 large math v2** | `tariff_id=2` (`BilTariff::XlPulse`); int8×int8→i32 tile; `bilisa2_xl_tile_{small,large}` + `Sha256Eq` via `bil.out_buf`; goldens `v2t2_*`; C XL_SYS tile lockstep; SoftISA/V1/`v2_*` (tariff_id=1) frozen |
 | **XL_GFX → C** | `exec_xl_gfx` in `bil_bilisa.c`; `v2g_*` lockstep + `test_bilisa_xl_gfx_c` |
 | **Multi-page C lockstep** | `v2_fixture_multipage_{ok,oob}` + goldens |
-| **3A M4 BilISA RTL sim (out of tree)** | Sibling [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4): `bil_bilisa_{core,acct,top}.sv` + `make -C sim bilisa-parity` (3719 checks; 20 `v2_*` + corpus); SoftISA parity/synth unchanged; stock `verify.sh` untouched. **Partial:** no XL_SYS / `tariff_id=2` / DPI retire lockstep; sim-only memory (not in synth) |
+| **3A M4 BilISA RTL sim (out of tree)** | Sibling [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4): tariff-1 `v2_*` parity. **XL follow-on** [bil-softcpu-rtl#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5): `tariff_id=2` XL_SYS tile + `v2t2_*`. SoftISA suites unchanged; stock `verify.sh` untouched. **Still open:** DPI retire lockstep; BilISA not in synth |
+| **SoftISA Phase C bus bridge** | Sibling [bil-softcpu-rtl#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6): registered-request bridge + `bridge-parity` / `synth bridge`; **no** on-silicon claim |
 
 ## Durable decisions
 
@@ -55,9 +56,9 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M5** (opt-in FPGA) or leftovers — M4 sim Done (partial) via [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4). Open: RTL XL_SYS / `tariff_id=2`; SoftISA physical board; full Spike/QEMU workloads. ~~XL_GFX→C~~ / Spike expand / multipage C landed.
-   - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue diffs landed (opt-in); full sealed workload / custom-3 still open; `v2_policy_pass` CFG-escape backlog. Retire-trace hook (doc only). Multi-page C lockstep (`manifest_multipage.txt`) landed.
-2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A PARITY ([bil-softcpu-rtl#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)) + Phase B synth ([bil-softcpu-rtl#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)) **green**; Phase C planning ([bil-softcpu-rtl#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3)) landed — next physical board / bus wrap — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
+1. **3A M5** (opt-in FPGA) or leftovers — M4 + XL via [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4)/[#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5). Open: SoftISA **physical** board; sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~RTL XL/`tariff_id=2`~~ / ~~XL_GFX→C~~ / ~~prologue Spike·QEMU~~ / multipage C landed.
+   - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue diffs landed (opt-in); full sealed workload / custom-3 still open; `v2_policy_pass` CFG-escape backlog. Retire-trace hook (doc only).
+2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A–B green ([#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)/[#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)); Phase C planning [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3) + registered-request bridge [#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6) — next **physical** board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
 ## Resume
 

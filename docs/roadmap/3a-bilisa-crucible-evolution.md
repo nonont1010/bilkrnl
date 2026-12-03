@@ -27,7 +27,7 @@
 | **M1 — `bilisa/2` Crucible contract** | `bil.weaken` + `bil.out`/`out_buf` on custom-3; `ECALL`→fault; additive faults; `BKART2` framing (`isa_id`/`tariff_id`/fault); versioned tariff; new image magic; pinned f32 rules | **Done** — seven SoftISA workloads ratify on BilISA `bilisa/2` with same `ExactBytes` (+ fail twins); budget/`ECALL`(host-escape analog)/illegal-funct/cap/out fixtures pinned; V1 + SoftISA goldens unchanged; commits `173d6a9..97ac219` ([`PARITY.md`](../isa/PARITY.md), [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §7.1/§8.1) |
 | **M2 — Lifecycle + second body** | BilISA `EnclaveSlot` (dispose lifecycle); state manifest; C `bil_bilisa.c`; Spike/QEMU differential on RV32I subset; retire traces | C↔Rust digest agreement on `bilisa/2`; TC-14-style residue for BilISA | **Done (partial)** — `BilIsaEnclaveSlot` + TC-14 residue ([`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §8.2 manifest); C `bil_bilisa.c` agrees on all 20 `v2_*` goldens (seven pass workloads + fail twins + exit fixtures) and a 256-case random corpus incl. end-state; **Spike/QEMU differential and retire traces deferred** (no toolchain; stub + acceptance criteria in [`PARITY.md`](../isa/PARITY.md)); commits `2be802c..` on `sdd/bilisa-m2` |
 | **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies | **Done (partial)** — descriptors frozen ([`xl-gfx.md`](../isa/xl-gfx.md), [`xl-sys.md`](../isa/xl-sys.md) M3); `tariff_id = 2` XL pulse tariff + int8 tile (`BilVm::new_v2_tariff2`); `bilisa2_xl_tile_{small,large}` ratify with `Sha256Eq` via `bil.out_buf` on the Rust oracle **and** C `bil_bilisa.c` (4 named + 552-case corpus, all digests/end-state agree); `v2_*`/V1/SoftISA goldens unchanged; **post-M3:** XL_GFX→C + Spike expand landed; full Spike/QEMU still open; commits `4c61142..` on `sdd/bilisa-m3` ([`PARITY.md`](../isa/PARITY.md)) |
-| **M4 — RTL simulation** (out of tree) | In-order RV32I BilISA + retire accounting + streaming SHA + scalar XL_SYS stub; DPI lockstep vs C | **Done (partial)** — sibling [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4): `make -C sim bilisa-parity` green (20 `v2_*` + corpus; digests/exit/fault/cycles/zeroize); SoftISA parity/synth unchanged; **no** XL_SYS / `tariff_id=2` / DPI per-retire lockstep; sim-only (not in synth) |
+| **M4 — RTL simulation** (out of tree) | In-order RV32I BilISA + retire accounting + streaming SHA + scalar XL_SYS stub; DPI lockstep vs C | **Done (partial+)** — [#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4) tariff-1 `v2_*`; [#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5) `tariff_id=2` XL_SYS + `v2t2_*`; SoftISA suites unchanged; **still open:** DPI per-retire lockstep; BilISA sim-only (not in synth) |
 | **M5 — FPGA** (opt-in) | Banked BRAM, base-and-bound, dirty-page zeroize, LiteX host, small weight-stationary XL_SYS array | Same vectors on board; goldens/tariff unchanged; `ZERO_VERIFIED` covers non-arch state |
 | **M6 — 2027 gate review** (~2027-Q3) | Go/no-go ADR: `bilisa+rvv`, `bilisa64/`, AME encoding re-check after IME/P/AME/RVM30 milestones | Written ADRs |
 | **M7 — ASIC-class** | Dual-issue in-order; post-commit XL_GFX; MICRORESET of non-arch flops; parallel zeroize; OoO only with dispose fence + own path tag | Formal/lockstep ≡ tariff model |
@@ -60,7 +60,7 @@
 | BilISA RTL core + retire accounting + streaming SHA (shared SoftISA SHA) | Landed out-of-tree (`bil_bilisa_{core,acct,top}.sv`); SoftISA RTL untouched |
 | `make -C sim bilisa-parity` vs bilkrnl `v2_*` goldens + corpus | Green (end-state digests / exit / fault / cycles / zeroize); vectors pinned to bilkrnl tip at generation |
 | SoftISA `parity` / `synth` | Still green |
-| XL_SYS scalar stub / `tariff_id=2` / custom-0·2 | Not in RTL (`begin` rejects tariff 2; custom-2/0 illegal) — matches tariff-1 C body |
+| XL_SYS / `tariff_id=2` | Landed in sibling [#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5) (`v2t2_*`); XL_GFX still illegal in RTL |
 | DPI / per-retire lockstep vs `bil_bilisa.c` | Deferred (end-state digests only) |
 | Synth / board for BilISA | Deferred (M5); sim memory not BRAM-mapped |
 
@@ -73,7 +73,7 @@
 | C `bil_bilisa.c` (RV32I + custom-3 + EnvCall + BKART2) lockstep | Landed; `make -C softcpu/qemu test-bilisa` in `verify.sh --quick` |
 | XL_GFX / XL_SYS in C | M3: XL_SYS int8 tile **ported** (tariff 2); post-M3: XL_GFX **ported** (`v2g_*`); tariff-1 scalar XL_SYS stub still `IllegalInsn` in C |
 | NaN canonicalisation in the Rust oracle | Still deferred (separate track) |
-| Spike/QEMU differential | Opt-in prologue expand landed; full workload / QEMU still open |
+| Spike/QEMU differential | Opt-in Spike RAM@0 + QEMU `-machine none` prologue landed; sealed full / custom-3 still open |
 | Retire traces | **Deferred** — doc hook only |
 
 ## Non-goals (this arc)
@@ -89,10 +89,10 @@
 1. ~~**M3** — large math v2.~~ **Done (partial)** — see M3 row.  
 2. ~~**M2** — BilISA `EnclaveSlot` lifecycle + state manifest + C second body.~~ **Done (partial)** — Spike/QEMU differential deferred (see M2 scope notes).  
 3. ~~SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).~~ **Done** (2026-12-01) — all seven SoftISA chamber workloads green under opt-in `softcpu-qemu`; see [`CHECKPOINT.md`](../CHECKPOINT.md).
-4. SoftISA board bring-up (Track D Phase C physical) — [`1d-fpga.md`](1d-fpga.md) / [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl).
-5. Leftovers: RTL XL_SYS / `tariff_id=2`; SoftISA physical board; full Spike/QEMU. ~~XL_GFX→C~~ / Spike expand landed.
+4. SoftISA **physical** board bring-up (Track D) — bus bridge sim/synth via [bil-softcpu-rtl#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6); see [`1d-fpga.md`](1d-fpga.md).
+5. Leftovers: sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~RTL XL/`tariff_id=2`~~ / ~~XL_GFX→C~~ / prologue Spike·QEMU landed.
 
-**Default:** **M5** (opt-in FPGA) when ready, or land open leftovers first; SoftISA stays product default (ADR-0003).
+**Default:** **M5** (opt-in FPGA) when ready, or SoftISA physical board; SoftISA stays product default (ADR-0003).
 
 ## See also
 
