@@ -31,3 +31,24 @@ Invoked by [`scripts/bilisa-spike-diff.sh`](../../../scripts/bilisa-spike-diff.s
 for sealed eligibility).
 
 **QEMU:** see [`../qemu_diff/`](../qemu_diff/) / `scripts/bilisa-qemu-diff.sh` (`BILISA_QEMU_SEALED=1`).
+
+## User-local toolchain (no sudo)
+
+`scripts/bilisa-spike-diff.sh` looks (after `PATH` and `$REPO/.tools`) in `$BILISA_TOOLS_DIR`
+(default `~/tools/bilisa-spike`): `spike/bin` and `root/usr/bin`. Recipe used on Ubuntu 26.04:
+
+```sh
+T=~/tools/bilisa-spike; mkdir -p $T/debs $T/root && cd $T/debs
+apt-get download gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf device-tree-compiler
+for d in *.deb; do dpkg -x $d ../root; done        # gcc + dtc (spike needs dtc at run time)
+# NOT `apt-get download spike`: Ubuntu's `spike` is the unrelated SPIFFE secrets tool.
+git clone --depth 1 https://github.com/riscv-software-src/riscv-isa-sim.git $T/src
+cd $T/src && git submodule update --init --depth 1 && mkdir build && cd build
+../configure --prefix=$T/spike && make -j$(nproc) && make install   # Spike 1.1.1-dev, g++ 15 ok
+```
+
+The script checks the candidate prints `RISC-V ISA Simulator` before using it (so the SPIFFE
+`spike` is never picked up by mistake). With these installed: `BILISA_SPIKE_ALL=1` ⇒ 8 prologue
+cases pass (1 honest unsupported CFG-escape), `BILISA_SPIKE_SEALED=1 BILISA_SPIKE_ALL=1` ⇒ 7/7
+sealed full images pass vs real Spike, and `BILISA_SPIKE_NATIVE=1 BILISA_SPIKE_ALL=1` ⇒ 20/20 native
+rows pass **and** the Spike sealed cross-check runs automatically.
