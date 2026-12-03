@@ -1,0 +1,82 @@
+/*
+ * **DRAFT / UNSEALED** `bilisa64/draft` C body — sibling of bil_bilisa.c (which is `bilisa/2`,
+ * RV32). C port of bilkrnl-core::bilisa::bilisa64::BilVm64 (RV64I only).
+ *
+ * Nothing here is frozen: encodings, fault mapping and the BKART64D framing may change without a
+ * version bump. It never aliases a sealed artifact: distinct path tag ("bilisa64/draft"), distinct
+ * magic ("BKART64D"), isa_id = 3, isa_version = 0 (draft), xlen = 64. Sealed `bilisa`/`bilisa/2`,
+ * SoftISA and all v2_* goldens are untouched; this file does not include bil_bilisa.h.
+ *
+ * Scope (mirror of the Rust draft): RV64I base, `*W` ops, LWU/LD/SD, 6-bit shamt. No custom
+ * opcodes (custom-0/1/2/3 all IllegalInsn(word); custom-1 stays unallocated), no M/A/C, no XL, no
+ * out channel (`out` is always empty). ECALL -> EnvCall, EBREAK -> Halt. Flat tariff
+ * (tariff_id = 1, 1 cycle / retire).
+ *
+ * Lockstep: tests/bilisa/test_bilisa64_c_fixtures.rs (Rust oracle) writes tests/bilisa64/fixtures/;
+ * `make -C softcpu/qemu test-bilisa64` replays them here.
+ */
+#ifndef BIL_BILISA64_H
+#define BIL_BILISA64_H
+
+#include "bil_isa.h"
+
+/* Same fault_kind_u16 numbering as BKART2 (digest.rs fault_kind_code). */
+#define BILISA64_FAULT_NONE 0u
+#define BILISA64_FAULT_PC_OOB 2u
+#define BILISA64_FAULT_MEM_OOB 3u
+#define BILISA64_FAULT_MISSING_CAP 5u
+#define BILISA64_FAULT_ENV_CALL 7u
+#define BILISA64_FAULT_ILLEGAL_INSN 8u
+
+#define BILISA64_ID 3u
+#define BILISA64_VERSION_DRAFT 0u
+#define BILISA64_XLEN 64u
+#define BILISA64_TARIFF_FLAT1 1u
+#define BKART64D_HEADER_LEN 33u
+
+typedef struct BilVm64 {
+    uint64_t x[32];
+    uint64_t pc;
+    uint8_t *mem;
+    uint32_t mem_bytes;
+    BilAccount account;
+    BilBudget budget;
+    uint8_t caps;
+    uint8_t code_digest[32];
+    uint32_t code_len;
+} BilVm64;
+
+typedef struct BilVm64Result {
+    uint32_t exit_kind;     /* BIL_EXIT_* */
+    uint16_t fault_kind;    /* BILISA64_FAULT_* (0 unless exit_kind == BIL_EXIT_FAULT) */
+    uint32_t fault_payload; /* IllegalInsn word; 0 otherwise (not bound by BKART64D) */
+    uint64_t cycles;
+    uint16_t mem_high_water;
+    uint8_t caps_at_exit;
+    uint8_t code_digest[32];
+    uint8_t out_digest[32]; /* SHA-256 of the (always empty) out */
+} BilVm64Result;
+
+/*
+ * Mirror of BilVm64::new. 0 on success; BILISA64_FAULT_{MEM_OOB,PC_OOB} for a bad image /
+ * budget; -1 on allocation failure / bad caps. `entry` is 64-bit as in the Rust draft.
+ */
+int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
+                      BilBudget budget, uint8_t caps);
+void bil_bilisa64_free(BilVm64 *vm);
+
+/* One retire. BIL_STEP_CONTINUE / BIL_STEP_EXIT / BIL_STEP_FAULT. pc unchanged on fault. */
+int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res);
+void bil_bilisa64_run(BilVm64 *vm, BilVm64Result *result);
+
+/*
+ * Architectural end-state digest (not part of BKART64D):
+ *   SHA-256( x[0..32] as u64 LE x32 || pc u64 LE || SHA-256(mem) )
+ * Rust twin: bilisa64::state_digest64.
+ */
+void bil_bilisa64_state_digest(const BilVm64 *vm, uint8_t out[32]);
+
+/* BKART64D bytes (33-byte header ++ code_digest ++ out_digest; out is empty) and its digest. */
+void bil_bilisa64_artifact_digest(const BilVm64Result *result, uint8_t out[32]);
+
+#endif /* BIL_BILISA64_H */

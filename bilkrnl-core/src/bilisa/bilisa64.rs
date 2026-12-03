@@ -364,6 +364,18 @@ pub fn bilisa64_artifact_digest(r: &EnclaveResult) -> [u8; 32] {
     sha256(&bilisa64_artifact_bytes(r))
 }
 
+/// DRAFT architectural end-state digest for differential testing (not part of `BKART64D`):
+/// `SHA-256( x[0..32] u64 LE ‖ pc u64 LE ‖ SHA-256(mem) )`. C twin: `bil_bilisa64_state_digest`.
+pub fn state_digest64(vm: &BilVm64) -> [u8; 32] {
+    let mut b = Vec::with_capacity(32 * 8 + 8 + 32);
+    for r in vm.x {
+        b.extend_from_slice(&r.to_le_bytes());
+    }
+    b.extend_from_slice(&vm.pc.to_le_bytes());
+    b.extend_from_slice(&sha256(&vm.mem));
+    sha256(&b)
+}
+
 /// RV64 smoke program (8 instructions, entry 0). Its first word is byte-identical to the RV32
 /// `fixture_addi42_ebreak` first word (`addi x1, x0, 42`).
 ///
