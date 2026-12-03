@@ -162,6 +162,12 @@ fn run_asm(build: impl FnOnce(&mut Asm), budget: ResourceBudget, caps: Cap) -> E
     run_v2_with(0, &a.finish(), budget, caps).expect("new_v2")
 }
 
+/// Pin a Halt fixture (multipage coverage): golden digests only.
+fn pin_fixture_halt(name: &str, res: &EnclaveResult) {
+    assert_eq!(res.exit, ExitReason::Halt, "{name}");
+    golden_result(&format!("v2_fixture_{name}"), res);
+}
+
 /// Pin an exit-path fixture: exit/fault, BKART2 exit tag + fault code, golden digests, and
 /// a Reject from the Halt-only spec (so a faulted run can never be ratified as a pass).
 fn check_fixture(
@@ -265,6 +271,42 @@ fn fixture_out_overflow() {
     );
     assert_eq!(res.out, [0, 0]);
     check_fixture("out_overflow", res, ExitReason::Fault(FaultKind::OutOverflow), 2, 6);
+}
+
+#[test]
+fn fixture_multipage_store_ok() {
+    let res = run_asm(
+        |a| {
+            a.lui(6, 1); // 0x1000
+            a.addi(7, 0, 0x42);
+            a.sb(7, 6, 0);
+            a.ebreak();
+        },
+        ResourceBudget::new(64, 8, 2),
+        Cap::Compute,
+    );
+    pin_fixture_halt("multipage_ok", &res);
+}
+
+#[test]
+fn fixture_multipage_store_oob() {
+    let res = run_asm(
+        |a| {
+            a.lui(6, 1); // 0x1000 — page 1 with a 1-page budget
+            a.addi(7, 0, 0x42);
+            a.sb(7, 6, 0);
+            a.ebreak();
+        },
+        v2_budget(),
+        Cap::Compute,
+    );
+    check_fixture(
+        "multipage_oob",
+        res,
+        ExitReason::Fault(FaultKind::MemOob),
+        2,
+        3,
+    );
 }
 
 #[test]

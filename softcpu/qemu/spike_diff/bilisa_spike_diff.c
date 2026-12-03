@@ -52,31 +52,51 @@ static uint32_t rv32i_prefix_len(const uint8_t *code, uint32_t n)
     return off;
 }
 
+static int32_t i_imm(uint32_t w)
+{
+    int32_t imm = (int32_t)(w >> 20);
+    if ((imm & 0x800) != 0) {
+        imm |= (int32_t)0xfffff000;
+    }
+    return imm;
+}
+
+/* Walk the RV32I prefix with a lui/addi-only reg model; reject loads below spike_base. */
 static int prefix_has_abs_load(const uint8_t *code, uint32_t prefix_len, uint32_t spike_base)
 {
+    uint32_t reg[32];
+    uint8_t known[32];
+    memset(reg, 0, sizeof(reg));
+    memset(known, 0, sizeof(known));
+    known[0] = 1;
+
     uint32_t off = 0;
     while (off + 4u <= prefix_len) {
         uint32_t w;
         memcpy(&w, code + off, 4);
         uint8_t op = (uint8_t)(w & 0x7fu);
-        if (op != 0x03) {
-            off += 4u;
-            continue;
-        }
-        uint8_t f3 = (uint8_t)((w >> 12) & 7u);
-        if (f3 == 0) { /* lb */
-            int32_t imm = (int32_t)(w >> 20);
-            if (imm < 0) {
+        uint8_t rd = (uint8_t)((w >> 7) & 0x1fu);
+        uint8_t rs1 = (uint8_t)((w >> 15) & 0x1fu);
+
+        if (op == 0x37) { /* lui */
+            reg[rd] = w & 0xfffff000u;
+            known[rd] = 1;
+        } else if (op == 0x13 && ((w >> 12) & 7u) == 0) { /* addi */
+            uint32_t base = known[rs1] ? reg[rs1] : 0;
+            if (rs1 != 0 && !known[rs1]) {
+                known[rd] = 0;
+            } else {
+                reg[rd] = base + (uint32_t)i_imm(w);
+                known[rd] = 1;
+            }
+        } else if (op == 0x03) {
+            uint32_t base = (rs1 == 0 || known[rs1]) ? (rs1 == 0 ? 0u : reg[rs1]) : 0xffffffffu;
+            uint32_t eff = base + (uint32_t)i_imm(w);
+            if (rs1 != 0 && !known[rs1]) {
+                /* Unknown base may point at guest RAM below spike_base (e.g. DATA@0x100). */
                 return 1;
             }
-            if ((uint32_t)imm < spike_base) {
-                return 1;
-            }
-        }
-        if (f3 == 1 || f3 == 2) { /* lh / lw */
-            int32_t imm = (int32_t)(w >> 20);
-            uint8_t rs1 = (uint8_t)((w >> 15) & 0x1fu);
-            if (rs1 == 0 && (uint32_t)imm < spike_base) {
+            if (eff < spike_base) {
                 return 1;
             }
         }
@@ -226,13 +246,51 @@ static int compare_reg_pc(const uint32_t bx[32], uint32_t b_pc, uint32_t b_entry
     return ok ? 0 : -1;
 }
 
+/* Returns 0 if an RV32I prefix is extractable for Spike@0x8000; 2 if not. */
+static int probe_fixture(const char *fixture)
+{
+    uint8_t raw[MAX_CODE];
+    FILE *f = fopen(fixture, "rb");
+    if (f == NULL) {
+        perror(fixture);
+        return 2;
+    }
+    size_t nread = fread(raw, 1, sizeof(raw), f);
+    fclose(f);
+    if (nread < 4 || nread > MAX_CODE) {
+        fprintf(stderr, "fixture size %zu out of range\n", nread);
+        return 2;
+    }
+    uint32_t code_len = (uint32_t)nread;
+    while (code_len > 0 && raw[code_len - 1] == 0) {
+        code_len--;
+    }
+    uint32_t prefix = rv32i_prefix_len(raw, code_len);
+    if (prefix == 0 || prefix > code_len) {
+        fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+        return 2;
+    }
+    if (prefix_has_abs_load(raw, prefix, BILISA_SPIKE_RAM_BASE)) {
+        fprintf(stderr, "prefix needs RAM below 0x%x: %s\n", BILISA_SPIKE_RAM_BASE, fixture);
+        return 2;
+    }
+    const char *tag = strrchr(fixture, '/');
+    tag = tag ? tag + 1 : fixture;
+    printf("PROBE_OK %s RV32I prefix %u bytes\n", tag, prefix);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "--probe-only") == 0) {
+        return probe_fixture(argv[2]);
+    }
     if (argc < 9) {
         fprintf(stderr,
-                "usage: %s <spike> <riscv-gcc> <spike_diff_dir> <fixture.bin> <caps> <max_cycles> <max_out> "
-                "<pages>\n",
-                argv[0]);
+                "usage: %s --probe-only <fixture.bin>\n"
+                "   or %s <spike> <riscv-gcc> <spike_diff_dir> <fixture.bin> <caps> <max_cycles> "
+                "<max_out> <pages>\n",
+                argv[0], argv[0]);
         return 2;
     }
     const char *spike = argv[1];

@@ -1,0 +1,13 @@
+# Spike differential case list (BILISA_SPIKE_ALL=1).
+# manifest — resolve budget from tests/bilisa/fixtures/manifest.txt
+# file:<path> <caps> <max_cycles> <max_out> <pages> — standalone RV32I slice (repo-relative)
+
+manifest	v2_rot4_pass
+manifest	v2_sum4_pass
+manifest	v2_rev4_pass
+manifest	v2_pack2_pass
+manifest	v2_policy_pass
+manifest	v2_cmp4_pass
+manifest	v2_lenN_pass
+file:softcpu/qemu/spike_diff/prefixes/sum4_seed.bin	2	64	8	1
+file:softcpu/qemu/spike_diff/prefixes/cmp4_seed.bin	2	64	8	1
