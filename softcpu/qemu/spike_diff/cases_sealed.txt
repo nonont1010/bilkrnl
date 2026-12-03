@@ -1,0 +1,10 @@
+# Sealed full Spike differential (BILISA_SPIKE_SEALED=1 BILISA_SPIKE_ALL=1).
+# custom-3 NOP-shim vs bil_bilisa on full v2_*_pass images (regs+PC at EBREAK).
+
+manifest	v2_rot4_pass
+manifest	v2_sum4_pass
+manifest	v2_rev4_pass
+manifest	v2_pack2_pass
+manifest	v2_policy_pass
+manifest	v2_cmp4_pass
+manifest	v2_lenN_pass

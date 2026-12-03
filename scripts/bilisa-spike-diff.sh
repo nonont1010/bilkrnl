@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# BilISA /2 — optional Spike RV32I prologue differential (3A M2 Task 5). Not part of verify.sh.
+# BilISA /2 — optional Spike differential (3A M2 Task 5). Not part of verify.sh.
 #
-# Compares the C second body (bil_bilisa) with Spike on the RV32I prefix of a bilisa/2 pass
-# workload, plus EBREAK (Spike halts on EBREAK; BilISA treats it as Halt). Cycles/out/BKART2 and
-# custom-3 semantics are out of scope. Misaligned load/store is not covered by the default case.
+# Default: RV32I prologue vs bil_bilisa (EBREAK). Cycles/out/BKART2 not compared.
+# Sealed (BILISA_SPIKE_SEALED=1): full v2_*_pass image; Spike runs custom-3 as NOP
+# (arch-NOP on pass paths); BilISA executes real bil.weaken / bil.out / bil.out_buf;
+# compare regs+PC at EBREAK.
 #
 # Env:
 #   BILISA_SPIKE_CASE   — single manifest case (default v2_rot4_pass)
 #   BILISA_SPIKE_ALL=1  — run softcpu/qemu/spike_diff/cases.txt (PASS/SKIP unsupported quietly)
-#   BILISA_SPIKE_PROBE=1 — without Spike/gcc: probe cases.txt for extractable prefixes only
+#   BILISA_SPIKE_SEALED=1 — full sealed mode (custom-3 NOP shim); uses cases_sealed.txt with ALL
+#   BILISA_SPIKE_PROBE=1 — without Spike/gcc: probe cases for eligibility only
 #
 # Exit codes:
 #   0 — SKIP (missing toolchain) or differential passed (or ALL summary with no hard failures)
@@ -20,9 +22,25 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FIXTURE_DIR="$ROOT/tests/bilisa/fixtures"
 DIFF_DIR="$ROOT/softcpu/qemu/spike_diff"
 HARNESS="$ROOT/softcpu/qemu/spike_diff/bilisa_spike_diff"
-CASES_FILE="$DIFF_DIR/cases.txt"
+SEALED="${BILISA_SPIKE_SEALED:-0}"
+if [[ "$SEALED" == "1" ]]; then
+  CASES_FILE="$DIFF_DIR/cases_sealed.txt"
+else
+  CASES_FILE="$DIFF_DIR/cases.txt"
+fi
 
 CASE_NAME="${BILISA_SPIKE_CASE:-v2_rot4_pass}"
+
+# Vendored tool trees (dtc often required next to spike).
+if [[ -d "$ROOT/.tools/spike/bin" ]]; then
+  export PATH="$ROOT/.tools/spike/bin:$PATH"
+fi
+if [[ -d "$ROOT/.tools/riscv-deb/usr/bin" ]]; then
+  export PATH="$ROOT/.tools/riscv-deb/usr/bin:$PATH"
+fi
+if [[ -d "$ROOT/.tools/dtc-deb/usr/bin" ]]; then
+  export PATH="$ROOT/.tools/dtc-deb/usr/bin:$PATH"
+fi
 
 SPIKE=""
 GCC=""
@@ -50,19 +68,36 @@ if ! make -C "$ROOT/softcpu/qemu" spike-diff >/dev/null 2>&1; then
   exit 1
 fi
 
+HARNESS_FLAGS=()
+if [[ "$SEALED" == "1" ]]; then
+  HARNESS_FLAGS+=(--sealed)
+fi
+
 run_one() {
   local fixture="$1" caps="$2" max_cycles="$3" max_out="$4" pages="$5" label="$6"
   if [[ "${BILISA_SPIKE_PROBE:-}" == "1" || ${#missing[@]} -gt 0 ]]; then
-    if "$HARNESS" --probe-only "$fixture"; then
-      echo "PROBE: $label — Spike-eligible RV32I prefix"
+    if "$HARNESS" "${HARNESS_FLAGS[@]}" --probe-only "$fixture"; then
+      if [[ "$SEALED" == "1" ]]; then
+        echo "PROBE: $label — Spike-eligible sealed full (custom-3 NOP-shim)"
+      else
+        echo "PROBE: $label — Spike-eligible RV32I prefix"
+      fi
       return 0
     fi
-    echo "PROBE: $label — unsupported for stock Spike@0x8000 (see docs/isa/PARITY.md)" >&2
+    if [[ "$SEALED" == "1" ]]; then
+      echo "PROBE: $label — unsupported sealed (no EBREAK/custom-3); see docs/isa/PARITY.md" >&2
+    else
+      echo "PROBE: $label — unsupported for stock Spike@0x8000 (see docs/isa/PARITY.md)" >&2
+    fi
     return 3
   fi
-  echo "bilisa-spike-diff: case $label (Spike + $GCC)"
+  if [[ "$SEALED" == "1" ]]; then
+    echo "bilisa-spike-diff: sealed $label (Spike + $GCC)"
+  else
+    echo "bilisa-spike-diff: case $label (Spike + $GCC)"
+  fi
   set +e
-  "$HARNESS" "$SPIKE" "$GCC" "$DIFF_DIR" "$fixture" "$caps" "$max_cycles" "$max_out" "$pages"
+  "$HARNESS" "${HARNESS_FLAGS[@]}" "$SPIKE" "$GCC" "$DIFF_DIR" "$fixture" "$caps" "$max_cycles" "$max_out" "$pages"
   local hrc=$?
   set -e
   if [[ "$hrc" -eq 0 ]]; then
@@ -70,7 +105,11 @@ run_one() {
     return 0
   fi
   if [[ "$hrc" -eq 3 ]]; then
-    echo "SKIP: $label — unsupported prologue (CFG escape / no prefix); see docs/isa/PARITY.md" >&2
+    if [[ "$SEALED" == "1" ]]; then
+      echo "SKIP: $label — unsupported sealed image; see docs/isa/PARITY.md" >&2
+    else
+      echo "SKIP: $label — unsupported prologue (CFG escape / no prefix); see docs/isa/PARITY.md" >&2
+    fi
     return 3
   fi
   echo "FAIL: $label" >&2
@@ -98,6 +137,10 @@ resolve_case() {
     fixture="$FIXTURE_DIR/${arg}.bin"
     label="$arg"
   elif [[ "$kind" == file:* ]]; then
+    if [[ "$SEALED" == "1" ]]; then
+      echo "bilisa-spike-diff: sealed mode skips standalone file: prefixes" >&2
+      return 3
+    fi
     arg="${kind#file:}"
     caps="$(awk '{print $2}' <<<"$line")"
     cycles="$(awk '{print $3}' <<<"$line")"
@@ -130,6 +173,7 @@ Install (Debian/Ubuntu example):
 Optional: export PATH so \`spike\` and \`riscv64-unknown-elf-gcc\` are found, or unpack tools under
 $ROOT/.tools/spike and $ROOT/.tools/riscv-deb (see softcpu/qemu/spike_diff/README.md).
 
+Sealed full (custom-3 NOP shim): BILISA_SPIKE_SEALED=1 $0
 QEMU RAM@0 path: scripts/bilisa-qemu-diff.sh (separate opt-in).
 Probe without tools: BILISA_SPIKE_PROBE=1 BILISA_SPIKE_ALL=1 $0
 EOF
@@ -159,7 +203,11 @@ if [[ "${BILISA_SPIKE_ALL:-}" == "1" || "${BILISA_SPIKE_PROBE:-}" == "1" ]]; the
     exit 2
   fi
   if [[ "${BILISA_SPIKE_PROBE:-}" == "1" ]]; then
-    echo "PROBE complete ($pass Spike-eligible, $unsupported unsupported CFG-escape / no prefix)."
+    if [[ "$SEALED" == "1" ]]; then
+      echo "PROBE complete ($pass sealed-eligible, $unsupported unsupported)."
+    else
+      echo "PROBE complete ($pass Spike-eligible, $unsupported unsupported CFG-escape / no prefix)."
+    fi
   fi
   exit 0
 fi
@@ -179,11 +227,19 @@ fi
 rc=0
 run_one "$fixture" "$caps" "$max_cycles" "$max_out" "$pages" "$CASE_NAME" || rc=$?
 if [[ "$rc" == "0" ]]; then
-  echo "PASS: BilISA C oracle matches Spike on RV32I prologue (see docs/isa/PARITY.md)."
+  if [[ "$SEALED" == "1" ]]; then
+    echo "PASS: BilISA C oracle matches Spike on sealed full image (see docs/isa/PARITY.md)."
+  else
+    echo "PASS: BilISA C oracle matches Spike on RV32I prologue (see docs/isa/PARITY.md)."
+  fi
   exit 0
 fi
 if [[ "$rc" == "3" ]]; then
-  echo "FAIL: prefix unsupported (CFG escape or no RV32I prefix); try another case or BILISA_SPIKE_ALL=1." >&2
+  if [[ "$SEALED" == "1" ]]; then
+    echo "FAIL: sealed image unsupported; try another case or BILISA_SPIKE_ALL=1." >&2
+  else
+    echo "FAIL: prefix unsupported (CFG escape or no RV32I prefix); try another case or BILISA_SPIKE_ALL=1." >&2
+  fi
   exit 2
 fi
 exit 2

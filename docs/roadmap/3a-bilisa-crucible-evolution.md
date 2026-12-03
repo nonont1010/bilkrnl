@@ -73,7 +73,7 @@
 | C `bil_bilisa.c` (RV32I + custom-3 + EnvCall + BKART2) lockstep | Landed; `make -C softcpu/qemu test-bilisa` in `verify.sh --quick` |
 | XL_GFX / XL_SYS in C | M3: XL_SYS int8 tile **ported** (tariff 2); post-M3: XL_GFX **ported** (`v2g_*`); tariff-1 scalar XL_SYS stub still `IllegalInsn` in C |
 | NaN canonicalisation in the Rust oracle | Still deferred (separate track) |
-| Spike/QEMU differential | Opt-in Spike RAM@0 + QEMU `-machine none` prologue landed; sealed full / custom-3 still open |
+| Spike/QEMU differential | Opt-in Spike RAM@0 + QEMU `-machine none` prologue + sealed custom-3 NOP-shim (7/7 SoftISA-port pass, regs/PC) landed; native custom-3 execute / `out` compare optional |
 | Retire traces | **Deferred** — doc hook only |
 
 ## Non-goals (this arc)
@@ -90,7 +90,7 @@
 2. ~~**M2** — BilISA `EnclaveSlot` lifecycle + state manifest + C second body.~~ **Done (partial)** — Spike/QEMU differential deferred (see M2 scope notes).  
 3. ~~SoftCPU live `SOFTCPU=1` for existing SoftISA jobs (orthogonal Track D).~~ **Done** (2026-12-01) — all seven SoftISA chamber workloads green under opt-in `softcpu-qemu`; see [`CHECKPOINT.md`](../CHECKPOINT.md).
 4. SoftISA **physical** board bring-up (Track D) — bus bridge sim/synth via [bil-softcpu-rtl#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6); see [`1d-fpga.md`](1d-fpga.md).
-5. Leftovers: sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~RTL XL/`tariff_id=2`~~ / ~~XL_GFX→C~~ / prologue Spike·QEMU landed.
+5. Leftovers: native Spike/QEMU custom-3 extension (optional); DPI retire lockstep. ~~RTL XL/`tariff_id=2`~~ / ~~XL_GFX→C~~ / ~~prologue + sealed NOP-shim Spike·QEMU~~ landed.
 
 **Default:** **M5** (opt-in FPGA) when ready, or SoftISA physical board; SoftISA stays product default (ADR-0003).
 

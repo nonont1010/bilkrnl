@@ -1,10 +1,17 @@
-/* Host harness: BilISA C oracle vs Spike log-commits on an RV32I prologue slice.
+/* Host harness: BilISA C oracle vs Spike log-commits.
  *
- * Two memory maps:
+ * Modes:
+ *   - Prologue (default): RV32I prefix up to first custom/SYSTEM; EBREAK or JAL spin.
+ *   - Sealed (--sealed): full v2_*_pass image; custom-3 → NOP shim for Spike (successful
+ *     bil.weaken / bil.out / bil.out_buf are architectural NOPs on x[]/mem); BilISA runs the
+ *     real custom-3 image. Compare regs + PC at EBREAK.
+ *
+ * Two memory maps (prologue):
  *   - High (default): RAM @ 0x8000 for register-only prefixes (stock Spike + DM / EBREAK).
  *   - Low: RAM @ 0 with --no-dm --disable-dtb for prefixes that load guest DATA below 0x8000
  *     (debug-module occupies [0,0x1000) otherwise). Spike ELF ends in a JAL spin; --instructions
  *     caps the run. BilISA still sees EBREAK→Halt on the same architectural state.
+ * Sealed mode always uses RAM@0 (DATA@0x100).
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
@@ -12,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <limits.h>
 
 #include "../bil_bilisa.h"
 
@@ -22,6 +30,10 @@
 #define MAX_CODE 4096u
 #define MAX_LOG (512u * 1024u)
 #define LOW_RAM_SIZE 0x10000u
+#define OP_CUSTOM3 0x7bu
+#define EBREAK_WORD 0x00100073u
+#define NOP_WORD 0x00000013u
+#define SEALED_CODE_LIMIT 0x100u
 
 static int is_rv32i_opcode(uint8_t op)
 {
@@ -487,30 +499,93 @@ static int load_fixture(const char *fixture, uint8_t *raw, uint32_t *code_len_ou
     return 0;
 }
 
-/* Returns 0 if an RV32I prefix is extractable (high or low map); 2 if not. */
-static int probe_fixture(const char *fixture)
+static uint32_t find_ebreak_pc(const uint8_t *img, uint32_t n)
+{
+    uint32_t lim = n < SEALED_CODE_LIMIT ? n : SEALED_CODE_LIMIT;
+    uint32_t off;
+    for (off = 0; off + 4u <= lim; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if (w == EBREAK_WORD) {
+            return off;
+        }
+    }
+    return UINT32_MAX;
+}
+
+static int count_custom3(const uint8_t *img, uint32_t halt_pc)
+{
+    int n = 0;
+    uint32_t off;
+    for (off = 0; off + 4u <= halt_pc; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if ((w & 0x7fu) == OP_CUSTOM3) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* Replace custom-3 words before halt with addi x0,x0,0 (arch-NOP for pass paths). */
+static int shim_custom3_nops(uint8_t *img, uint32_t halt_pc)
+{
+    int n = 0;
+    uint32_t off;
+    for (off = 0; off + 4u <= halt_pc; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if ((w & 0x7fu) == OP_CUSTOM3) {
+            uint32_t nop = NOP_WORD;
+            memcpy(img + off, &nop, 4);
+            n++;
+        }
+    }
+    return n;
+}
+
+/* Returns 0 if an RV32I prefix is extractable (high or low map); 3 if not.
+ * With sealed=1: requires EBREAK + ≥1 custom-3 before it. */
+static int probe_fixture(const char *fixture, int sealed)
 {
     uint8_t raw[MAX_CODE];
     uint32_t code_len = 0;
+    const char *tag;
     if (load_fixture(fixture, raw, &code_len) != 0) {
         return 2;
     }
-    uint32_t prefix = rv32i_prefix_len(raw, code_len);
-    if (prefix == 0 || prefix > code_len) {
-        fprintf(stderr, "no RV32I prefix in %s\n", fixture);
-        return 3;
-    }
-    if (prefix_exec_escapes(raw, code_len < MAX_CODE ? code_len : MAX_CODE, prefix, 4096)) {
-        fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM: %s\n", fixture);
-        return 3;
-    }
-    int low = prefix_has_abs_load(raw, prefix, BILISA_SPIKE_RAM_BASE);
-    const char *tag = strrchr(fixture, '/');
+    tag = strrchr(fixture, '/');
     tag = tag ? tag + 1 : fixture;
-    if (low) {
-        printf("PROBE_OK %s RV32I prefix %u bytes (Spike RAM@0 --no-dm)\n", tag, prefix);
-    } else {
-        printf("PROBE_OK %s RV32I prefix %u bytes (Spike RAM@0x%x)\n", tag, prefix, BILISA_SPIKE_RAM_BASE);
+    if (sealed) {
+        uint32_t halt = find_ebreak_pc(raw, code_len);
+        int c3;
+        if (halt == UINT32_MAX) {
+            fprintf(stderr, "no EBREAK in sealed code window: %s\n", fixture);
+            return 3;
+        }
+        c3 = count_custom3(raw, halt);
+        if (c3 < 1) {
+            fprintf(stderr, "no custom-3 before EBREAK: %s\n", fixture);
+            return 3;
+        }
+        printf("PROBE_OK %s sealed full (halt@0x%x, %d custom-3, Spike RAM@0 NOP-shim)\n", tag, halt, c3);
+        return 0;
+    }
+    {
+        uint32_t prefix = rv32i_prefix_len(raw, code_len);
+        if (prefix == 0 || prefix > code_len) {
+            fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+            return 3;
+        }
+        if (prefix_exec_escapes(raw, code_len < MAX_CODE ? code_len : MAX_CODE, prefix, 4096)) {
+            fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM: %s\n", fixture);
+            return 3;
+        }
+        if (prefix_has_abs_load(raw, prefix, BILISA_SPIKE_RAM_BASE)) {
+            printf("PROBE_OK %s RV32I prefix %u bytes (Spike RAM@0 --no-dm)\n", tag, prefix);
+        } else {
+            printf("PROBE_OK %s RV32I prefix %u bytes (Spike RAM@0x%x)\n", tag, prefix, BILISA_SPIKE_RAM_BASE);
+        }
     }
     return 0;
 }
@@ -547,165 +622,286 @@ static int run_spike_capture(const char *cmd, uint32_t ram_base, uint32_t ram_en
     return 0;
 }
 
-int main(int argc, char **argv)
+static int run_sealed(const char *spike, const char *gcc, const char *diff_dir, const char *fixture,
+                      uint8_t caps, BilBudget budget)
 {
-    if (argc >= 3 && strcmp(argv[1], "--probe-only") == 0) {
-        return probe_fixture(argv[2]);
-    }
-    if (argc < 9) {
-        fprintf(stderr,
-                "usage: %s --probe-only <fixture.bin>\n"
-                "   or %s <spike> <riscv-gcc> <spike_diff_dir> <fixture.bin> <caps> <max_cycles> "
-                "<max_out> <pages>\n",
-                argv[0], argv[0]);
-        return 2;
-    }
-    const char *spike = argv[1];
-    const char *gcc = argv[2];
-    const char *diff_dir = argv[3];
-    const char *fixture = argv[4];
-    uint8_t caps = (uint8_t)strtoul(argv[5], NULL, 10);
-    BilBudget budget;
-    memset(&budget, 0, sizeof(budget));
-    budget.max_cycles = strtoull(argv[6], NULL, 10);
-    budget.max_out_bytes = (uint32_t)strtoul(argv[7], NULL, 10);
-    budget.max_mem_pages = (uint32_t)strtoul(argv[8], NULL, 10);
-
     uint8_t raw[MAX_CODE];
     uint32_t code_len = 0;
+    uint32_t halt;
+    int c3;
+    uint8_t prog_bil[MAX_CODE];
+    uint8_t prog_spike[MAX_CODE];
+    uint32_t bil_len;
+    uint32_t x_bil[32];
+    uint32_t pc_bil = 0;
+    char payload_path[512];
+    char elf_path[512];
+    char cmd[4096];
+    unsigned long insn_cap;
+    spike_regset sr;
+    const char *tag;
+    int shim_n;
+
     if (load_fixture(fixture, raw, &code_len) != 0) {
         return 2;
     }
-
-    uint32_t prefix = rv32i_prefix_len(raw, code_len);
-    if (prefix == 0 || prefix > code_len) {
-        fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+    halt = find_ebreak_pc(raw, code_len);
+    if (halt == UINT32_MAX) {
+        fprintf(stderr, "sealed: no EBREAK in code window: %s\n", fixture);
         return 3;
     }
-    if (prefix_exec_escapes(raw, code_len < MAX_CODE ? code_len : MAX_CODE, prefix, budget.max_cycles ? budget.max_cycles : 4096)) {
-        fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM (unsupported): %s\n", fixture);
+    c3 = count_custom3(raw, halt);
+    if (c3 < 1) {
+        fprintf(stderr, "sealed: no custom-3 before EBREAK: %s\n", fixture);
         return 3;
     }
-    int low_ram = prefix_has_abs_load(raw, prefix, BILISA_SPIKE_RAM_BASE);
 
-    /* BilISA image: preserve fixture bytes (DATA@0x100 etc.), EBREAK at prefix end. */
-    uint8_t prog_bil[MAX_CODE];
-    uint32_t bil_len;
-    if (low_ram) {
-        memset(prog_bil, 0, sizeof(prog_bil));
-        memcpy(prog_bil, raw, code_len);
-        bil_len = code_len < prefix + 4u ? prefix + 4u : code_len;
-        if (bil_len > MAX_CODE) {
-            bil_len = MAX_CODE;
-        }
-        prog_bil[prefix + 0] = 0x73;
-        prog_bil[prefix + 1] = 0x00;
-        prog_bil[prefix + 2] = 0x10;
-        prog_bil[prefix + 3] = 0x00;
-    } else {
-        memcpy(prog_bil, raw, prefix);
-        prog_bil[prefix + 0] = 0x73;
-        prog_bil[prefix + 1] = 0x00;
-        prog_bil[prefix + 2] = 0x10;
-        prog_bil[prefix + 3] = 0x00;
-        bil_len = prefix + 4u;
-    }
-
-    uint32_t x_bil[32];
-    uint32_t pc_bil = 0;
+    /* BilISA: full fixture including real custom-3 + EBREAK + DATA@0x100. */
+    memset(prog_bil, 0, sizeof(prog_bil));
+    memcpy(prog_bil, raw, code_len);
+    bil_len = code_len;
     if (bil_run(prog_bil, bil_len, 0, budget, caps, x_bil, &pc_bil) != 0) {
         fprintf(stderr, "bil_bilisa oracle failed\n");
         return 2;
     }
+    if (pc_bil != halt) {
+        fprintf(stderr, "sealed: oracle pc 0x%x != EBREAK 0x%x (fault/early exit?)\n", pc_bil, halt);
+        return 2;
+    }
 
-    char payload_path[512];
-    char elf_path[512];
+    /* Spike: NOP-shim custom-3; JAL spin at halt (no DM). */
+    memset(prog_spike, 0, sizeof(prog_spike));
+    memcpy(prog_spike, raw, code_len);
+    shim_n = shim_custom3_nops(prog_spike, halt);
+    prog_spike[halt + 0] = 0x6f;
+    prog_spike[halt + 1] = 0x00;
+    prog_spike[halt + 2] = 0x00;
+    prog_spike[halt + 3] = 0x00;
+
     snprintf(payload_path, sizeof(payload_path), "%s/payload.bin", diff_dir);
     snprintf(elf_path, sizeof(elf_path), "%s/payload.elf", diff_dir);
-
-    char cmd[4096];
-    uint32_t spike_base;
-    uint32_t spike_end;
-    const char *map_tag;
-
-    if (low_ram) {
-        /* Spike image: same guest layout, JAL x0,0 spin (EBREAK restarts at 0 without DM). */
-        uint8_t prog_spike[MAX_CODE];
-        memset(prog_spike, 0, sizeof(prog_spike));
-        memcpy(prog_spike, raw, code_len);
-        uint32_t spike_len = code_len < prefix + 4u ? prefix + 4u : code_len;
-        if (spike_len > MAX_CODE) {
-            spike_len = MAX_CODE;
-        }
-        /* jal x0, 0 */
-        prog_spike[prefix + 0] = 0x6f;
-        prog_spike[prefix + 1] = 0x00;
-        prog_spike[prefix + 2] = 0x00;
-        prog_spike[prefix + 3] = 0x00;
-        if (write_payload_bin(payload_path, prog_spike, spike_len) != 0) {
-            return 2;
-        }
-        snprintf(cmd, sizeof(cmd),
-                 "cd '%s' && '%s' -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -T link_low.ld "
-                 "embed_code.S -o payload.elf",
-                 diff_dir, gcc);
-        if (system(cmd) != 0) {
-            fprintf(stderr, "riscv gcc failed (embed ELF @0)\n");
-            return 2;
-        }
-        unsigned long insn_cap = (unsigned long)budget.max_cycles;
-        if (insn_cap < 32ul) {
-            insn_cap = 32ul;
-        }
-        if (insn_cap > 100000ul) {
-            insn_cap = 100000ul;
-        }
-        snprintf(cmd, sizeof(cmd),
-                 "timeout 8 '%s' --no-dm --disable-dtb --log-commits --isa=RV32I "
-                 "-m0x0:0x%lx --pc=0x0 --instructions=%lu '%s' 2>&1",
-                 spike, (unsigned long)LOW_RAM_SIZE, insn_cap, elf_path);
-        spike_base = 0;
-        spike_end = LOW_RAM_SIZE;
-        map_tag = "RAM@0/--no-dm";
-    } else {
-        uint8_t prog_spike[MAX_CODE + 4u];
-        memcpy(prog_spike, raw, prefix);
-        prog_spike[prefix + 0] = 0x73;
-        prog_spike[prefix + 1] = 0x00;
-        prog_spike[prefix + 2] = 0x10;
-        prog_spike[prefix + 3] = 0x00;
-        uint32_t spike_len = prefix + 4u;
-        if (write_payload_bin(payload_path, prog_spike, spike_len) != 0) {
-            return 2;
-        }
-        snprintf(cmd, sizeof(cmd),
-                 "cd '%s' && '%s' -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -T link_spike.ld "
-                 "embed_code.S -o payload.elf",
-                 diff_dir, gcc);
-        if (system(cmd) != 0) {
-            fprintf(stderr, "riscv gcc failed (embed ELF)\n");
-            return 2;
-        }
-        snprintf(cmd, sizeof(cmd),
-                 "timeout 5 '%s' --log-commits --isa=RV32I -m0x%lx:0x10000 --pc=0x%lx '%s' 2>&1", spike,
-                 (unsigned long)BILISA_SPIKE_RAM_BASE, (unsigned long)BILISA_SPIKE_RAM_BASE, elf_path);
-        spike_base = BILISA_SPIKE_RAM_BASE;
-        spike_end = BILISA_SPIKE_RAM_BASE + 0x10000u;
-        map_tag = "RAM@0x8000";
+    if (write_payload_bin(payload_path, prog_spike, code_len) != 0) {
+        return 2;
     }
-
-    spike_regset sr;
-    if (run_spike_capture(cmd, spike_base, spike_end, &sr) != 0) {
+    snprintf(cmd, sizeof(cmd),
+             "cd '%s' && '%s' -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -T link_low.ld "
+             "embed_code.S -o payload.elf",
+             diff_dir, gcc);
+    if (system(cmd) != 0) {
+        fprintf(stderr, "riscv gcc failed (sealed embed ELF @0)\n");
+        return 2;
+    }
+    insn_cap = (unsigned long)budget.max_cycles;
+    if (insn_cap < 32ul) {
+        insn_cap = 32ul;
+    }
+    if (insn_cap > 100000ul) {
+        insn_cap = 100000ul;
+    }
+    /* Budget enough NOPs + RV32I; spin burns remaining instructions. */
+    insn_cap += (unsigned long)shim_n + 8ul;
+    snprintf(cmd, sizeof(cmd),
+             "timeout 8 '%s' --no-dm --disable-dtb --log-commits --isa=RV32I "
+             "-m0x0:0x%lx --pc=0x0 --instructions=%lu '%s' 2>&1",
+             spike, (unsigned long)LOW_RAM_SIZE, insn_cap, elf_path);
+    if (run_spike_capture(cmd, 0, LOW_RAM_SIZE, &sr) != 0) {
         return 2;
     }
 
-    const char *tag = strrchr(fixture, '/');
+    tag = strrchr(fixture, '/');
     tag = tag ? tag + 1 : fixture;
-    if (compare_reg_pc(x_bil, pc_bil, 0, &sr, spike_base, tag) != 0) {
+    if (compare_reg_pc(x_bil, pc_bil, 0, &sr, 0, tag) != 0) {
         return 2;
     }
-
-    printf("OK %s RV32I prefix %u bytes [%s]: bil vs spike x[0..31]/pc rel match\n", tag, prefix,
-           map_tag);
+    printf("OK %s sealed full halt@0x%x (%d custom-3 NOP-shim) [RAM@0/--no-dm]: bil vs spike "
+           "x[0..31]/pc rel match\n",
+           tag, halt, shim_n);
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    int sealed = 0;
+    int argi = 1;
+    const char *spike;
+    const char *gcc;
+    const char *diff_dir;
+    const char *fixture;
+    uint8_t caps;
+    BilBudget budget;
+
+    if (argi < argc && strcmp(argv[argi], "--sealed") == 0) {
+        sealed = 1;
+        argi++;
+    }
+    if (argi + 1 < argc && strcmp(argv[argi], "--probe-only") == 0) {
+        return probe_fixture(argv[argi + 1], sealed);
+    }
+    if (argc - argi < 8) {
+        fprintf(stderr,
+                "usage: %s [--sealed] --probe-only <fixture.bin>\n"
+                "   or %s [--sealed] <spike> <riscv-gcc> <spike_diff_dir> <fixture.bin> <caps> "
+                "<max_cycles> <max_out> <pages>\n",
+                argv[0], argv[0]);
+        return 2;
+    }
+    spike = argv[argi];
+    gcc = argv[argi + 1];
+    diff_dir = argv[argi + 2];
+    fixture = argv[argi + 3];
+    caps = (uint8_t)strtoul(argv[argi + 4], NULL, 10);
+    memset(&budget, 0, sizeof(budget));
+    budget.max_cycles = strtoull(argv[argi + 5], NULL, 10);
+    budget.max_out_bytes = (uint32_t)strtoul(argv[argi + 6], NULL, 10);
+    budget.max_mem_pages = (uint32_t)strtoul(argv[argi + 7], NULL, 10);
+
+    if (sealed) {
+        return run_sealed(spike, gcc, diff_dir, fixture, caps, budget);
+    }
+
+    {
+        uint8_t raw[MAX_CODE];
+        uint32_t code_len = 0;
+        uint32_t prefix;
+        int low_ram;
+        uint8_t prog_bil[MAX_CODE];
+        uint32_t bil_len;
+        uint32_t x_bil[32];
+        uint32_t pc_bil = 0;
+        char payload_path[512];
+        char elf_path[512];
+        char cmd[4096];
+        uint32_t spike_base;
+        uint32_t spike_end;
+        const char *map_tag;
+        spike_regset sr;
+        const char *tag;
+
+        if (load_fixture(fixture, raw, &code_len) != 0) {
+            return 2;
+        }
+
+        prefix = rv32i_prefix_len(raw, code_len);
+        if (prefix == 0 || prefix > code_len) {
+            fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+            return 3;
+        }
+        if (prefix_exec_escapes(raw, code_len < MAX_CODE ? code_len : MAX_CODE, prefix,
+                                budget.max_cycles ? budget.max_cycles : 4096)) {
+            fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM (unsupported): %s\n",
+                    fixture);
+            return 3;
+        }
+        low_ram = prefix_has_abs_load(raw, prefix, BILISA_SPIKE_RAM_BASE);
+
+        /* BilISA image: preserve fixture bytes (DATA@0x100 etc.), EBREAK at prefix end. */
+        if (low_ram) {
+            memset(prog_bil, 0, sizeof(prog_bil));
+            memcpy(prog_bil, raw, code_len);
+            bil_len = code_len < prefix + 4u ? prefix + 4u : code_len;
+            if (bil_len > MAX_CODE) {
+                bil_len = MAX_CODE;
+            }
+            prog_bil[prefix + 0] = 0x73;
+            prog_bil[prefix + 1] = 0x00;
+            prog_bil[prefix + 2] = 0x10;
+            prog_bil[prefix + 3] = 0x00;
+        } else {
+            memcpy(prog_bil, raw, prefix);
+            prog_bil[prefix + 0] = 0x73;
+            prog_bil[prefix + 1] = 0x00;
+            prog_bil[prefix + 2] = 0x10;
+            prog_bil[prefix + 3] = 0x00;
+            bil_len = prefix + 4u;
+        }
+
+        if (bil_run(prog_bil, bil_len, 0, budget, caps, x_bil, &pc_bil) != 0) {
+            fprintf(stderr, "bil_bilisa oracle failed\n");
+            return 2;
+        }
+
+        snprintf(payload_path, sizeof(payload_path), "%s/payload.bin", diff_dir);
+        snprintf(elf_path, sizeof(elf_path), "%s/payload.elf", diff_dir);
+
+        if (low_ram) {
+            uint8_t prog_spike[MAX_CODE];
+            uint32_t spike_len;
+            unsigned long insn_cap;
+            memset(prog_spike, 0, sizeof(prog_spike));
+            memcpy(prog_spike, raw, code_len);
+            spike_len = code_len < prefix + 4u ? prefix + 4u : code_len;
+            if (spike_len > MAX_CODE) {
+                spike_len = MAX_CODE;
+            }
+            prog_spike[prefix + 0] = 0x6f;
+            prog_spike[prefix + 1] = 0x00;
+            prog_spike[prefix + 2] = 0x00;
+            prog_spike[prefix + 3] = 0x00;
+            if (write_payload_bin(payload_path, prog_spike, spike_len) != 0) {
+                return 2;
+            }
+            snprintf(cmd, sizeof(cmd),
+                     "cd '%s' && '%s' -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -T link_low.ld "
+                     "embed_code.S -o payload.elf",
+                     diff_dir, gcc);
+            if (system(cmd) != 0) {
+                fprintf(stderr, "riscv gcc failed (embed ELF @0)\n");
+                return 2;
+            }
+            insn_cap = (unsigned long)budget.max_cycles;
+            if (insn_cap < 32ul) {
+                insn_cap = 32ul;
+            }
+            if (insn_cap > 100000ul) {
+                insn_cap = 100000ul;
+            }
+            snprintf(cmd, sizeof(cmd),
+                     "timeout 8 '%s' --no-dm --disable-dtb --log-commits --isa=RV32I "
+                     "-m0x0:0x%lx --pc=0x0 --instructions=%lu '%s' 2>&1",
+                     spike, (unsigned long)LOW_RAM_SIZE, insn_cap, elf_path);
+            spike_base = 0;
+            spike_end = LOW_RAM_SIZE;
+            map_tag = "RAM@0/--no-dm";
+        } else {
+            uint8_t prog_spike[MAX_CODE + 4u];
+            uint32_t spike_len;
+            memcpy(prog_spike, raw, prefix);
+            prog_spike[prefix + 0] = 0x73;
+            prog_spike[prefix + 1] = 0x00;
+            prog_spike[prefix + 2] = 0x10;
+            prog_spike[prefix + 3] = 0x00;
+            spike_len = prefix + 4u;
+            if (write_payload_bin(payload_path, prog_spike, spike_len) != 0) {
+                return 2;
+            }
+            snprintf(cmd, sizeof(cmd),
+                     "cd '%s' && '%s' -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -T link_spike.ld "
+                     "embed_code.S -o payload.elf",
+                     diff_dir, gcc);
+            if (system(cmd) != 0) {
+                fprintf(stderr, "riscv gcc failed (embed ELF)\n");
+                return 2;
+            }
+            snprintf(cmd, sizeof(cmd),
+                     "timeout 5 '%s' --log-commits --isa=RV32I -m0x%lx:0x10000 --pc=0x%lx '%s' 2>&1", spike,
+                     (unsigned long)BILISA_SPIKE_RAM_BASE, (unsigned long)BILISA_SPIKE_RAM_BASE, elf_path);
+            spike_base = BILISA_SPIKE_RAM_BASE;
+            spike_end = BILISA_SPIKE_RAM_BASE + 0x10000u;
+            map_tag = "RAM@0x8000";
+        }
+
+        if (run_spike_capture(cmd, spike_base, spike_end, &sr) != 0) {
+            return 2;
+        }
+
+        tag = strrchr(fixture, '/');
+        tag = tag ? tag + 1 : fixture;
+        if (compare_reg_pc(x_bil, pc_bil, 0, &sr, spike_base, tag) != 0) {
+            return 2;
+        }
+
+        printf("OK %s RV32I prefix %u bytes [%s]: bil vs spike x[0..31]/pc rel match\n", tag, prefix,
+               map_tag);
+        return 0;
+    }
 }

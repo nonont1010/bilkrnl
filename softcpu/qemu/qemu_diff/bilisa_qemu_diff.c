@@ -1,7 +1,11 @@
 /* Host harness: BilISA C oracle vs qemu-system-riscv32 (-machine none, RAM@0).
  *
- * Fixture page preserved for DATA@0x100. BilISA sees EBREAK→Halt; QEMU ELF/image ends in a
- * JAL spin so -d cpu stays at the halt PC. Compares x1..x31 and PC. Not in verify --quick.
+ * Modes:
+ *   - Prologue (default): RV32I prefix; JAL spin at first custom/SYSTEM.
+ *   - Sealed (--sealed): full v2_*_pass; custom-3 → NOP for QEMU; BilISA runs real custom-3;
+ *     compare x1..x31 + PC at EBREAK.
+ *
+ * Fixture page preserved for DATA@0x100. Not in verify --quick.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
@@ -10,11 +14,16 @@
 #include <string.h>
 #include <ctype.h>
 #include <unistd.h>
+#include <limits.h>
 
 #include "../bil_bilisa.h"
 
 #define MAX_CODE 4096u
 #define MAX_LOG (2u * 1024u * 1024u)
+#define OP_CUSTOM3 0x7bu
+#define EBREAK_WORD 0x00100073u
+#define NOP_WORD 0x00000013u
+#define SEALED_CODE_LIMIT 0x100u
 
 static int is_rv32i_opcode(uint8_t op)
 {
@@ -394,124 +403,149 @@ static int write_bin(const char *path, const uint8_t *img, uint32_t n)
     return 0;
 }
 
-static int probe_fixture(const char *fixture)
+static uint32_t find_ebreak_pc(const uint8_t *img, uint32_t n)
 {
-    uint8_t raw[MAX_CODE];
+    uint32_t lim = n < SEALED_CODE_LIMIT ? n : SEALED_CODE_LIMIT;
+    uint32_t off;
+    for (off = 0; off + 4u <= lim; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if (w == EBREAK_WORD) {
+            return off;
+        }
+    }
+    return UINT32_MAX;
+}
+
+static int count_custom3(const uint8_t *img, uint32_t halt_pc)
+{
+    int n = 0;
+    uint32_t off;
+    for (off = 0; off + 4u <= halt_pc; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if ((w & 0x7fu) == OP_CUSTOM3) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static int shim_custom3_nops(uint8_t *img, uint32_t halt_pc)
+{
+    int n = 0;
+    uint32_t off;
+    for (off = 0; off + 4u <= halt_pc; off += 4u) {
+        uint32_t w;
+        memcpy(&w, img + off, 4);
+        if ((w & 0x7fu) == OP_CUSTOM3) {
+            uint32_t nop = NOP_WORD;
+            memcpy(img + off, &nop, 4);
+            n++;
+        }
+    }
+    return n;
+}
+
+static int load_raw(const char *fixture, uint8_t *raw, size_t cap, uint32_t *code_len_out, size_t *nread_out)
+{
     FILE *f = fopen(fixture, "rb");
+    size_t nread;
+    uint32_t code_len;
     if (f == NULL) {
         perror(fixture);
-        return 3;
+        return -1;
     }
-    size_t nread = fread(raw, 1, sizeof(raw), f);
+    nread = fread(raw, 1, cap, f);
     fclose(f);
-    if (nread < 4) {
-        return 3;
+    if (nread < 4 || nread > cap) {
+        fprintf(stderr, "fixture size %zu out of range\n", nread);
+        return -1;
     }
-    uint32_t code_len = (uint32_t)nread;
+    code_len = (uint32_t)nread;
     while (code_len > 0 && raw[code_len - 1] == 0) {
         code_len--;
     }
-    uint32_t prefix = rv32i_prefix_len(raw, code_len);
-    if (prefix == 0) {
-        fprintf(stderr, "no RV32I prefix in %s\n", fixture);
-        return 3;
+    *code_len_out = code_len;
+    if (nread_out) {
+        *nread_out = nread;
     }
-    if (prefix_exec_escapes(raw, (uint32_t)(code_len < MAX_CODE ? code_len : MAX_CODE), prefix, 4096)) {
-        fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM: %s\n", fixture);
-        return 3;
-    }
-    const char *tag = strrchr(fixture, '/');
-    tag = tag ? tag + 1 : fixture;
-    printf("PROBE_OK %s RV32I prefix %u bytes (QEMU RAM@0)\n", tag, prefix);
     return 0;
 }
 
-int main(int argc, char **argv)
+static int probe_fixture(const char *fixture, int sealed)
 {
-    if (argc >= 3 && strcmp(argv[1], "--probe-only") == 0) {
-        return probe_fixture(argv[2]);
-    }
-    if (argc < 8) {
-        fprintf(stderr,
-                "usage: %s --probe-only <fixture.bin>\n"
-                "   or %s <qemu-system-riscv32> <qemu_diff_dir> <fixture.bin> <caps> <max_cycles> "
-                "<max_out> <pages>\n",
-                argv[0], argv[0]);
-        return 2;
-    }
-    const char *qemu = argv[1];
-    const char *diff_dir = argv[2];
-    const char *fixture = argv[3];
-    uint8_t caps = (uint8_t)strtoul(argv[4], NULL, 10);
-    BilBudget budget;
-    memset(&budget, 0, sizeof(budget));
-    budget.max_cycles = strtoull(argv[5], NULL, 10);
-    budget.max_out_bytes = (uint32_t)strtoul(argv[6], NULL, 10);
-    budget.max_mem_pages = (uint32_t)strtoul(argv[7], NULL, 10);
-
     uint8_t raw[MAX_CODE];
-    FILE *f = fopen(fixture, "rb");
-    if (f == NULL) {
-        perror(fixture);
-        return 2;
-    }
-    size_t nread = fread(raw, 1, sizeof(raw), f);
-    fclose(f);
-    if (nread < 4 || nread > MAX_CODE) {
-        fprintf(stderr, "fixture size %zu out of range\n", nread);
-        return 2;
-    }
-    uint32_t code_len = (uint32_t)nread;
-    while (code_len > 0 && raw[code_len - 1] == 0) {
-        code_len--;
-    }
-    uint32_t prefix = rv32i_prefix_len(raw, code_len);
-    if (prefix == 0 || prefix + 4u > MAX_CODE) {
-        fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+    uint32_t code_len = 0;
+    const char *tag;
+    if (load_raw(fixture, raw, sizeof(raw), &code_len, NULL) != 0) {
         return 3;
     }
-    if (prefix_exec_escapes(raw, (uint32_t)(code_len < MAX_CODE ? code_len : MAX_CODE), prefix, budget.max_cycles ? budget.max_cycles : 4096)) {
-        fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM (unsupported): %s\n", fixture);
-        return 3;
+    tag = strrchr(fixture, '/');
+    tag = tag ? tag + 1 : fixture;
+    if (sealed) {
+        uint32_t halt = find_ebreak_pc(raw, code_len);
+        int c3;
+        if (halt == UINT32_MAX) {
+            fprintf(stderr, "no EBREAK in sealed code window: %s\n", fixture);
+            return 3;
+        }
+        c3 = count_custom3(raw, halt);
+        if (c3 < 1) {
+            fprintf(stderr, "no custom-3 before EBREAK: %s\n", fixture);
+            return 3;
+        }
+        printf("PROBE_OK %s sealed full (halt@0x%x, %d custom-3, QEMU RAM@0 NOP-shim)\n", tag, halt, c3);
+        return 0;
     }
-
-    uint8_t prog_bil[MAX_CODE];
-    memset(prog_bil, 0, sizeof(prog_bil));
-    memcpy(prog_bil, raw, code_len);
-    uint32_t bil_len = code_len < prefix + 4u ? prefix + 4u : code_len;
-    prog_bil[prefix + 0] = 0x73;
-    prog_bil[prefix + 1] = 0x00;
-    prog_bil[prefix + 2] = 0x10;
-    prog_bil[prefix + 3] = 0x00;
-
-    uint32_t x_bil[32];
-    uint32_t pc_bil = 0;
-    if (bil_run(prog_bil, bil_len, budget, caps, x_bil, &pc_bil) != 0) {
-        fprintf(stderr, "bil_bilisa oracle failed\n");
-        return 2;
+    {
+        uint32_t prefix = rv32i_prefix_len(raw, code_len);
+        if (prefix == 0) {
+            fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+            return 3;
+        }
+        if (prefix_exec_escapes(raw, (uint32_t)(code_len < MAX_CODE ? code_len : MAX_CODE), prefix, 4096)) {
+            fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM: %s\n", fixture);
+            return 3;
+        }
+        printf("PROBE_OK %s RV32I prefix %u bytes (QEMU RAM@0)\n", tag, prefix);
     }
+    return 0;
+}
 
+static int run_qemu_compare(const char *qemu, const char *diff_dir, const char *fixture, const uint8_t *raw,
+                            size_t nread, uint32_t halt_pc, const uint32_t x_bil[32], uint32_t pc_bil,
+                            int shim_n, int sealed)
+{
     char img_path[512];
     char log_path[512];
+    char cmd[4096];
+    uint8_t page[4096];
+    FILE *f;
+    char *log;
+    size_t total;
+    qemu_regset qr;
+    const char *tag;
+    int ok = 1;
+    int i;
+
     snprintf(img_path, sizeof(img_path), "%s/payload.bin", diff_dir);
     snprintf(log_path, sizeof(log_path), "%s/qemu.log", diff_dir);
-    {
-        uint8_t page[4096];
-        memset(page, 0, sizeof(page));
-        memcpy(page, raw, nread > sizeof(page) ? sizeof(page) : nread);
-        /* jal x0, 0 — spin so QEMU stays at halt PC without ebreak storm */
-        page[prefix + 0] = 0x6f;
-        page[prefix + 1] = 0x00;
-        page[prefix + 2] = 0x00;
-        page[prefix + 3] = 0x00;
-        if (write_bin(img_path, page, sizeof(page)) != 0) {
-            return 2;
-        }
+    memset(page, 0, sizeof(page));
+    memcpy(page, raw, nread > sizeof(page) ? sizeof(page) : nread);
+    if (sealed) {
+        (void)shim_custom3_nops(page, halt_pc);
+    }
+    /* jal x0, 0 — spin so QEMU stays at halt PC without ebreak storm */
+    page[halt_pc + 0] = 0x6f;
+    page[halt_pc + 1] = 0x00;
+    page[halt_pc + 2] = 0x00;
+    page[halt_pc + 3] = 0x00;
+    if (write_bin(img_path, page, sizeof(page)) != 0) {
+        return 2;
     }
 
     unlink(log_path);
-    char cmd[4096];
-    /* -monitor none: don't eat stdin from the ALL case loop; short timeout; quiet stderr */
     snprintf(cmd, sizeof(cmd),
              "timeout 1 '%s' -monitor none -display none -serial none "
              "-object memory-backend-ram,id=ram,size=1M "
@@ -528,39 +562,144 @@ int main(int argc, char **argv)
         perror(log_path);
         return 2;
     }
-    char *log = (char *)malloc(MAX_LOG);
+    log = (char *)malloc(MAX_LOG);
     if (log == NULL) {
         fclose(f);
         return 2;
     }
-    size_t total = fread(log, 1, MAX_LOG - 1, f);
+    total = fread(log, 1, MAX_LOG - 1, f);
     fclose(f);
     log[total] = '\0';
 
-    qemu_regset qr;
-    if (parse_qemu_halt_regs(log, prefix, &qr) != 0) {
-        fprintf(stderr, "qemu log: no CPU dump at halt pc 0x%x\n", prefix);
+    if (parse_qemu_halt_regs(log, halt_pc, &qr) != 0) {
+        fprintf(stderr, "qemu log: no CPU dump at halt pc 0x%x\n", halt_pc);
         free(log);
         return 2;
     }
     free(log);
 
-    const char *tag = strrchr(fixture, '/');
+    tag = strrchr(fixture, '/');
     tag = tag ? tag + 1 : fixture;
-    int ok = 1;
-    for (int i = 1; i < 32; i++) {
+    for (i = 1; i < 32; i++) {
         if (x_bil[i] != qr.x[i]) {
             fprintf(stderr, "%s: x%d oracle 0x%08x qemu 0x%08x\n", tag, i, x_bil[i], qr.x[i]);
             ok = 0;
         }
     }
-    if (pc_bil != prefix || qr.pc != prefix) {
-        fprintf(stderr, "%s: pc oracle 0x%x qemu 0x%x (want prefix 0x%x)\n", tag, pc_bil, qr.pc, prefix);
+    if (pc_bil != halt_pc || qr.pc != halt_pc) {
+        fprintf(stderr, "%s: pc oracle 0x%x qemu 0x%x (want halt 0x%x)\n", tag, pc_bil, qr.pc, halt_pc);
         ok = 0;
     }
     if (!ok) {
         return 2;
     }
-    printf("OK %s RV32I prefix %u bytes [QEMU RAM@0]: bil vs qemu x[1..31]/pc match\n", tag, prefix);
+    if (sealed) {
+        printf("OK %s sealed full halt@0x%x (%d custom-3 NOP-shim) [QEMU RAM@0]: bil vs qemu "
+               "x[1..31]/pc match\n",
+               tag, halt_pc, shim_n);
+    } else {
+        printf("OK %s RV32I prefix %u bytes [QEMU RAM@0]: bil vs qemu x[1..31]/pc match\n", tag, halt_pc);
+    }
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    int sealed = 0;
+    int argi = 1;
+    const char *qemu;
+    const char *diff_dir;
+    const char *fixture;
+    uint8_t caps;
+    BilBudget budget;
+    uint8_t raw[MAX_CODE];
+    uint32_t code_len = 0;
+    size_t nread = 0;
+    uint8_t prog_bil[MAX_CODE];
+    uint32_t bil_len;
+    uint32_t x_bil[32];
+    uint32_t pc_bil = 0;
+    uint32_t halt;
+    int shim_n = 0;
+
+    if (argi < argc && strcmp(argv[argi], "--sealed") == 0) {
+        sealed = 1;
+        argi++;
+    }
+    if (argi + 1 < argc && strcmp(argv[argi], "--probe-only") == 0) {
+        return probe_fixture(argv[argi + 1], sealed);
+    }
+    if (argc - argi < 7) {
+        fprintf(stderr,
+                "usage: %s [--sealed] --probe-only <fixture.bin>\n"
+                "   or %s [--sealed] <qemu-system-riscv32> <qemu_diff_dir> <fixture.bin> <caps> "
+                "<max_cycles> <max_out> <pages>\n",
+                argv[0], argv[0]);
+        return 2;
+    }
+    qemu = argv[argi];
+    diff_dir = argv[argi + 1];
+    fixture = argv[argi + 2];
+    caps = (uint8_t)strtoul(argv[argi + 3], NULL, 10);
+    memset(&budget, 0, sizeof(budget));
+    budget.max_cycles = strtoull(argv[argi + 4], NULL, 10);
+    budget.max_out_bytes = (uint32_t)strtoul(argv[argi + 5], NULL, 10);
+    budget.max_mem_pages = (uint32_t)strtoul(argv[argi + 6], NULL, 10);
+
+    if (load_raw(fixture, raw, sizeof(raw), &code_len, &nread) != 0) {
+        return 2;
+    }
+
+    if (sealed) {
+        halt = find_ebreak_pc(raw, code_len);
+        if (halt == UINT32_MAX) {
+            fprintf(stderr, "sealed: no EBREAK in code window: %s\n", fixture);
+            return 3;
+        }
+        shim_n = count_custom3(raw, halt);
+        if (shim_n < 1) {
+            fprintf(stderr, "sealed: no custom-3 before EBREAK: %s\n", fixture);
+            return 3;
+        }
+        memset(prog_bil, 0, sizeof(prog_bil));
+        memcpy(prog_bil, raw, code_len);
+        bil_len = code_len;
+        if (bil_run(prog_bil, bil_len, budget, caps, x_bil, &pc_bil) != 0) {
+            fprintf(stderr, "bil_bilisa oracle failed\n");
+            return 2;
+        }
+        if (pc_bil != halt) {
+            fprintf(stderr, "sealed: oracle pc 0x%x != EBREAK 0x%x\n", pc_bil, halt);
+            return 2;
+        }
+        return run_qemu_compare(qemu, diff_dir, fixture, raw, nread, halt, x_bil, pc_bil, shim_n, 1);
+    }
+
+    {
+        uint32_t prefix = rv32i_prefix_len(raw, code_len);
+        if (prefix == 0 || prefix + 4u > MAX_CODE) {
+            fprintf(stderr, "no RV32I prefix in %s\n", fixture);
+            return 3;
+        }
+        if (prefix_exec_escapes(raw, (uint32_t)(code_len < MAX_CODE ? code_len : MAX_CODE), prefix,
+                                budget.max_cycles ? budget.max_cycles : 4096)) {
+            fprintf(stderr, "prefix taken-path escapes past first custom/SYSTEM (unsupported): %s\n",
+                    fixture);
+            return 3;
+        }
+
+        memset(prog_bil, 0, sizeof(prog_bil));
+        memcpy(prog_bil, raw, code_len);
+        bil_len = code_len < prefix + 4u ? prefix + 4u : code_len;
+        prog_bil[prefix + 0] = 0x73;
+        prog_bil[prefix + 1] = 0x00;
+        prog_bil[prefix + 2] = 0x10;
+        prog_bil[prefix + 3] = 0x00;
+
+        if (bil_run(prog_bil, bil_len, budget, caps, x_bil, &pc_bil) != 0) {
+            fprintf(stderr, "bil_bilisa oracle failed\n");
+            return 2;
+        }
+        return run_qemu_compare(qemu, diff_dir, fixture, raw, nread, prefix, x_bil, pc_bil, 0, 0);
+    }
 }
