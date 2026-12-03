@@ -289,7 +289,34 @@ static void test_xl_tile_c_only(void)
     bil_bilisa_result_free(&res);
     bil_bilisa_free(&vm);
 
-    CHECK(bil_bilisa_init_tariff(&vm, (const uint8_t *)"\0\0\0\0", 4, 0, b, BIL_CAP_COMPUTE, 3) ==
+    /* DRAFT funct7s (sync/zero/halt_tile, atomic_add_c, pulse_run) stay illegal under sealed tariffs
+     * 1 and 2; only tariff 3 (BKART2 id 0xD002) decodes them. */
+    {
+        static const uint8_t draft_f7[] = { 0x47, 0x48, 0x49, 0x4a, 0x4b };
+        unsigned i, t;
+        for (i = 0; i < sizeof(draft_f7); i++) {
+            for (t = BILISA_TARIFF_FLAT1; t <= BILISA_TARIFF_XL_PULSE; t++) {
+                const uint32_t one[] = { XL_OP(draft_f7[i], 0), EBREAK };
+                CHECK(xl_run(one, 2, 0, 0, (uint8_t)t, b, &vm, &res) == 0, "init");
+                CHECK(res.exit_kind == BIL_EXIT_FAULT && res.fault_kind == BILISA_FAULT_ILLEGAL_INSN &&
+                          res.fault_payload == one[0],
+                      "draft op %02x illegal under tariff %u", draft_f7[i], t);
+                bil_bilisa_result_free(&res);
+                bil_bilisa_free(&vm);
+            }
+        }
+        {
+            /* tariff 3: draft id is bound; an unconfigured sync_tile is still illegal. */
+            const uint32_t one[] = { XL_OP(0x47, 0), EBREAK };
+            CHECK(xl_run(one, 2, 0, 0, BILISA_TARIFF_XL_DRAFT, b, &vm, &res) == 0, "init");
+            CHECK(res.exit_kind == BIL_EXIT_FAULT && res.fault_kind == BILISA_FAULT_ILLEGAL_INSN &&
+                      res.tariff_id == BILISA_TARIFF_ID_XL_DRAFT,
+                  "draft sync_tile before cfg is illegal; tariff_id 0xD002");
+            bil_bilisa_result_free(&res);
+            bil_bilisa_free(&vm);
+        }
+    }
+    CHECK(bil_bilisa_init_tariff(&vm, (const uint8_t *)"\0\0\0\0", 4, 0, b, BIL_CAP_COMPUTE, 4) ==
               -1,
           "unknown tariff rejected");
 }
@@ -481,7 +508,7 @@ static void lockstep_named(const char *dir, const char *manifest, uint8_t tariff
 static void lockstep_corpus(const char *dir, const char *file, uint8_t tariff, int *total)
 {
     char path[512];
-    static char line[8192];
+    static char line[32768];
     FILE *f;
     int idx = 0;
 
@@ -495,16 +522,16 @@ static void lockstep_corpus(const char *dir, const char *file, uint8_t tariff, i
         unsigned caps, max_out, pages, exit_tag, fault;
         unsigned long long max_cycles, cycles;
         char art[65], state[65];
-        char hexbuf[4096];
+        static char hexbuf[16384];
         char name[32];
-        uint8_t code[2048];
+        static uint8_t code[8192];
         BilBudget b;
         size_t n;
 
         if (line[0] == '#' || line[0] == '\n') {
             continue;
         }
-        if (sscanf(line, "%u %llu %u %u %u %u %llu %64s %64s %4095s", &caps, &max_cycles,
+        if (sscanf(line, "%u %llu %u %u %u %u %llu %64s %64s %16383s", &caps, &max_cycles,
                    &max_out, &pages, &exit_tag, &fault, &cycles, art, state, hexbuf) != 10) {
             CHECK(0, "bad corpus line %d", idx);
             continue;
@@ -584,6 +611,20 @@ static void run_lockstep_gfx(const char *dir)
     CHECK(named2 == named && corpus2 == corpus, "tariff 2 replay covers the same cases");
 }
 
+/*
+ * DRAFT / UNSEALED XL_SYS draft encodings (tariff 3 = BKART2 tariff_id 0xD002): sync/zero/halt_tile,
+ * atomic_add_c, pulse_run on top of tile v2. Fixtures: tests/bilisa/test_bilisa_xl_draft_c.rs
+ * (Rust oracle `xl_sys/draft.rs`). Draft digests may change without notice.
+ */
+static void run_lockstep_xl_draft(const char *dir)
+{
+    int corpus = 0;
+
+    lockstep_corpus(dir, "corpus_xl_draft.txt", BILISA_TARIFF_XL_DRAFT, &corpus);
+    printf("lockstep xl DRAFT (tariff 0xD002): %d corpus cases\n", corpus);
+    CHECK(corpus >= 300, "xl draft corpus too small: %d", corpus);
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "../../tests/bilisa";
@@ -598,6 +639,7 @@ int main(int argc, char **argv)
     run_lockstep(dir);
     run_lockstep_xl(dir);
     run_lockstep_gfx(dir);
+    run_lockstep_xl_draft(dir);
 
     if (g_fail) {
         fprintf(stderr, "\n%d of %d bilisa/2 C check(s) failed\n", g_fail, g_checks);

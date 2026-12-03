@@ -38,6 +38,10 @@
 #define BILISA_VERSION_V2 2u
 #define BILISA_TARIFF_FLAT1 1u
 #define BILISA_TARIFF_XL_PULSE 2u /* M3: XL_SYS int8 tile + pulse surcharges */
+/* DRAFT / UNSEALED: tile v2 + extra systolic encodings (sync/zero/halt_tile, atomic_add_c,
+ * pulse_run); BKART2 tariff_id = 0xD002 (BILISA_TARIFF_ID_XL_DRAFT). Never sealed. */
+#define BILISA_TARIFF_XL_DRAFT 3u
+#define BILISA_TARIFF_ID_XL_DRAFT 0xD002u
 #define BILISA_BKART2_HEADER_LEN 30u
 
 typedef struct BilIsaVm {
@@ -58,6 +62,9 @@ typedef struct BilIsaVm {
     /* XL_SYS tile state (tariff 2): zeroize manifest row 7. Mirror of Rust XlSysState. */
     uint8_t t_cfg;
     uint16_t t_m, t_n, t_k, t_rows, t_cols, t_kctr;
+    /* DRAFT (tariff 3) only: halt latch + sync generation; always 0 otherwise. */
+    uint8_t t_halted;
+    uint32_t t_sync_gen;
     int8_t *t_a;   /* t_m * t_k */
     int8_t *t_b;   /* t_n * t_k */
     int32_t *t_acc; /* t_m * t_n */
@@ -71,7 +78,7 @@ typedef struct BilIsaResult {
     uint64_t cycles;
     uint16_t mem_high_water;
     uint8_t caps_at_exit;
-    uint16_t tariff_id; /* BILISA_TARIFF_* bound into BKART2 (0 is read as flat-1) */
+    uint16_t tariff_id; /* tariff_id bound into BKART2 (BILISA_TARIFF_* or BILISA_TARIFF_ID_XL_DRAFT; 0 is read as flat-1) */
     uint8_t code_digest[32];
     uint8_t out_digest[32];
     uint8_t *out;
@@ -84,7 +91,7 @@ typedef struct BilIsaResult {
  */
 int bil_bilisa_init(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
                     BilBudget budget, uint8_t caps);
-/* As bil_bilisa_init, selecting the tariff (BILISA_TARIFF_FLAT1 or BILISA_TARIFF_XL_PULSE). */
+/* As bil_bilisa_init, selecting the tariff (FLAT1, XL_PULSE, or the DRAFT XL_DRAFT). */
 int bil_bilisa_init_tariff(BilIsaVm *vm, const uint8_t *code, uint32_t code_len, uint32_t entry,
                            BilBudget budget, uint8_t caps, uint8_t tariff);
 void bil_bilisa_free(BilIsaVm *vm);

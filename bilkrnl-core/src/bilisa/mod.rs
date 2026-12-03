@@ -57,6 +57,11 @@ pub enum BilTariff {
     /// `tariff_id = 2`: flat base cycle **plus** the closed-form XL pulse surcharge, int8 tile v2
     /// XL_SYS profile (`docs/isa/xl-sys.md` M3, `docs/isa/bilisa-rv32i.md` §8.3). `bilisa/2` only.
     XlPulse,
+    /// `tariff_id = 0xD002` — **DRAFT / UNSEALED**. Exactly `XlPulse` plus extra draft systolic
+    /// encodings (`sys.sync_tile`, `sys.zero_tile`, `sys.halt_tile`, `sys.atomic_add_c`,
+    /// `sys.pulse_run`; `docs/isa/xl-sys.md` "DRAFT"). Opt-in via [`BilVm::new_v2_xl_draft`];
+    /// `bilisa/2` only. Never the default; sealed tariffs 1 and 2 are untouched.
+    XlDraft,
 }
 
 impl BilTariff {
@@ -65,6 +70,7 @@ impl BilTariff {
         match self {
             BilTariff::Flat1 => digest::TARIFF_ID_FLAT1,
             BilTariff::XlPulse => digest::TARIFF_ID_XL_PULSE,
+            BilTariff::XlDraft => digest::TARIFF_ID_XL_DRAFT,
         }
     }
 }
@@ -132,6 +138,16 @@ impl BilVm {
         caps: Cap,
     ) -> Result<Self, FaultKind> {
         Self::new_with_path_tariff(code, entry, budget, caps, BilPath::V2, BilTariff::XlPulse)
+    }
+
+    /// **DRAFT / UNSEALED** `bilisa/2` under [`BilTariff::XlDraft`] (`tariff_id = 0xD002`).
+    pub fn new_v2_xl_draft(
+        code: &[u8],
+        entry: u32,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_path_tariff(code, entry, budget, caps, BilPath::V2, BilTariff::XlDraft)
     }
 
     pub fn new_with_path(

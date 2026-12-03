@@ -234,7 +234,7 @@ Path tag **`bilisa/2`** (`PATH_TAG_V2`) is a **new** path; V1 `bilisa` and SoftI
 | magic | 7 B | `"BKART2\0"` (`42 4b 41 52 54 32 00`) |
 | `isa_id` | u32 LE | `2` (BilISA; SoftISA would be `1`) |
 | `isa_version` | u16 LE | `2` |
-| `tariff_id` | u16 LE | `1` — flat 1 cycle / insn (see [§6](#6-architectural-time)); **`2`** — XL pulse profile ([§8.3](#83-tariff_id--2-xl-pulse-profile-m3)); a different tariff ⇒ a different id |
+| `tariff_id` | u16 LE | `1` — flat 1 cycle / insn (see [§6](#6-architectural-time)); **`2`** — XL pulse profile ([§8.3](#83-tariff_id--2-xl-pulse-profile-m3)); a different tariff ⇒ a different id; `0xD002` — **DRAFT / UNSEALED** XL_SYS systolic draft profile, ids `0xD…` are never sealed ([`xl-sys.md` DRAFT](xl-sys.md#draft--systolic-extension-profile-bilisa2-tariff_id--0xd002)) |
 | `fault_kind` | u16 LE | `0` for `Halt` / `BudgetExceeded`; otherwise the code below |
 | `exit_tag` | u8 | `0` Halt, `1` BudgetExceeded, `2` Fault (same as legacy `artifact_bytes`) |
 | `cycles`, `out_len`, `out`, `code_digest`, `out_digest` | as legacy | same widths/encoding as SoftISA `artifact_bytes` |

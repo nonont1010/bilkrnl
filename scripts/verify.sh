@@ -36,7 +36,7 @@ run_unit() {
     --test test_pack8_golden --test test_dotpack_golden \
     --test test_bilisa2_workloads --test test_bilisa_c_fixtures \
     --test test_bilisa_xl_tensor --test test_bilisa_xl_gfx_c \
-    --test test_bilisa64_c_fixtures -q
+    --test test_bilisa64_c_fixtures --test test_bilisa_xl_draft_c -q
   # 1C host MMIO soft-CPU seam (always; no QEMU fork required).
   cargo test -p softcpu -q
   # C SoftISA oracle used by the QEMU device (no forked QEMU required).

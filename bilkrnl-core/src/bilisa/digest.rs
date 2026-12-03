@@ -21,6 +21,10 @@ pub const ISA_VERSION_V2: u16 = 2;
 pub const TARIFF_ID_FLAT1: u16 = 1;
 /// XL pulse profile (3A M3): flat base cycle + closed-form XL_SYS tile surcharge.
 pub const TARIFF_ID_XL_PULSE: u16 = 2;
+/// **DRAFT / UNSEALED** XL_SYS systolic draft profile (superset of `tariff_id = 2`; see
+/// `docs/isa/xl-sys.md` "DRAFT"). `0xD...` ids are reserved for unsealed profiles: never sealed,
+/// never golden-pinned by a `v2_*` fixture, free to change without a version bump.
+pub const TARIFF_ID_XL_DRAFT: u16 = 0xD002;
 /// Bytes before `out`: magic 7 + isa_id 4 + isa_version 2 + tariff_id 2 + fault_kind 2
 /// + exit_tag 1 + cycles 8 + out_len 4.
 pub const BKART2_HEADER_LEN: usize = 30;

@@ -96,6 +96,10 @@ name = "test_bilisa64_c_fixtures"
 path = "bilisa/test_bilisa64_c_fixtures.rs"
 
 [[test]]
+name = "test_bilisa_xl_draft_c"
+path = "bilisa/test_bilisa_xl_draft_c.rs"
+
+[[test]]
 name = "test_bilisa_xl_tensor"
 path = "bilisa/test_bilisa_xl_tensor.rs"
 

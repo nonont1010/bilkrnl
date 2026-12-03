@@ -3,7 +3,10 @@
 //! * `Flat1` (V1 `bilisa` and `bilisa/2` `tariff_id = 1`): the frozen scalar stub below.
 //! * `XlPulse` (`bilisa/2` `tariff_id = 2`): the int8 tile v2 in [`tile`]
 //!   (`docs/isa/xl-sys.md` M3).
+//! * `XlDraft` (`bilisa/2` `tariff_id = 0xD002`, **DRAFT / UNSEALED**): `XlPulse` plus the extra
+//!   encodings in [`draft`] (`docs/isa/xl-sys.md` "DRAFT").
 
+mod draft;
 mod tile;
 
 // Normative tile limits and closed-form tariff (docs/isa/xl-sys.md M3).
@@ -44,6 +47,11 @@ pub struct XlSysState {
     rows: u16,
     cols: u16,
     k_ctr: u16,
+    // --- DRAFT (`tariff_id = 0xD002`) only; always default under `Flat1` / `XlPulse` ---
+    /// `sys.halt_tile` latch: every XL_SYS op except `cfg_tile` is illegal while set.
+    halted: bool,
+    /// `sys.sync_tile` barrier generation (single-tile, so a counted no-op).
+    sync_gen: u32,
 }
 
 impl XlSysState {
@@ -71,6 +79,7 @@ pub(super) fn step(
     match vm.tariff {
         BilTariff::Flat1 => scalar_step(vm, funct7, rs1).map(|()| None),
         BilTariff::XlPulse => tile::step(vm, funct7, rs1),
+        BilTariff::XlDraft => draft::step(vm, funct7, rs1),
     }
 }
 
