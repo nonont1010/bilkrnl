@@ -1,0 +1,23 @@
+# Native custom-3 host interceptor cases (BILISA_SPIKE_NATIVE=1 BILISA_SPIKE_ALL=1).
+# Names from tests/bilisa/fixtures/manifest.txt. First seven = SoftISA-port v2_*_pass jobs;
+# rest = fail twins + fault/budget fixtures (exit/fault/cycles/BKART2 vs C oracle + Rust manifest).
+v2_policy_pass
+v2_rev4_pass
+v2_rot4_pass
+v2_sum4_pass
+v2_cmp4_pass
+v2_lenN_pass
+v2_pack2_pass
+v2_policy_fail
+v2_rev4_fail
+v2_rot4_fail
+v2_sum4_fail
+v2_cmp4_fail
+v2_lenN_fail
+v2_pack2_fail
+v2_fixture_budget_exceeded
+v2_fixture_ecall
+v2_fixture_illegal_custom3
+v2_fixture_missing_cap
+v2_fixture_out_overflow
+v2_fixture_out_buf_oob

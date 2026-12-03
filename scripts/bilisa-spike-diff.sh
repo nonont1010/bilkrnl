@@ -11,6 +11,11 @@
 #   BILISA_SPIKE_ALL=1  — run softcpu/qemu/spike_diff/cases.txt (PASS/SKIP unsupported quietly)
 #   BILISA_SPIKE_SEALED=1 — full sealed mode (custom-3 NOP shim); uses cases_sealed.txt with ALL
 #   BILISA_SPIKE_PROBE=1 — without Spike/gcc: probe cases for eligibility only
+#   BILISA_SPIKE_NATIVE=1 — native custom-3: host interceptor EXECUTES bil.weaken/out/out_buf
+#       (no Spike/QEMU needed; no upstream patching) and compares regs/PC/out/state/BKART2 vs
+#       bil_bilisa.c + Rust manifest/golden. Uses cases_native.txt with ALL (default case
+#       v2_rot4_pass). If spike+gcc are present, also runs the sealed NOP-shim cross-check.
+#   BILISA_NATIVE_INJECT=1 — with NATIVE: corrupt bil.out (negative control, must FAIL)
 #
 # Exit codes:
 #   0 — SKIP (missing toolchain) or differential passed (or ALL summary with no hard failures)
@@ -62,6 +67,45 @@ fi
 missing=()
 [[ -n "${SPIKE:-}" ]] || missing+=(spike)
 [[ -n "${GCC:-}" ]] || missing+=(riscv32/64-unknown-elf-gcc)
+
+if [[ "${BILISA_SPIKE_NATIVE:-0}" == "1" ]]; then
+  NATIVE="$DIFF_DIR/bilisa_native_diff"
+  if ! make -C "$ROOT/softcpu/qemu" native-diff >/dev/null 2>&1; then
+    echo "bilisa-spike-diff: failed to build native harness (need cc)" >&2
+    exit 1
+  fi
+  nflags=()
+  [[ "${BILISA_SPIKE_PROBE:-}" == "1" ]] && nflags+=(--probe-only)
+  [[ "${BILISA_NATIVE_INJECT:-}" == "1" ]] && nflags+=(--inject-fault)
+  ncases=()
+  if [[ "${BILISA_SPIKE_ALL:-}" == "1" || "${BILISA_SPIKE_PROBE:-}" == "1" ]]; then
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      l="${l%%#*}"; l="$(echo "$l" | xargs)"
+      [[ -n "$l" ]] && ncases+=("$l")
+    done <"$DIFF_DIR/cases_native.txt"
+  else
+    ncases+=("$CASE_NAME")
+  fi
+  echo "bilisa-spike-diff: NATIVE custom-3 (host interceptor; ${#ncases[@]} case(s); not a Spike/QEMU run)"
+  nrc=0
+  out="$("$NATIVE" "${nflags[@]}" "$ROOT/tests/bilisa" "${ncases[@]}")" || nrc=$?
+  echo "$out"
+  npass="$(grep -c '^PASS:' <<<"$out" || true)"
+  nskip="$(grep -c '^SKIP:' <<<"$out" || true)"
+  nfail="$(grep -c '^FAIL:' <<<"$out" || true)"
+  echo "bilisa-spike-diff native summary: $npass passed, $nskip skipped, $nfail failed"
+  if [[ "$nrc" -ne 0 ]]; then
+    exit 2
+  fi
+  if [[ "${BILISA_SPIKE_PROBE:-}" != "1" && -n "${SPIKE:-}" && -n "${GCC:-}" ]]; then
+    echo "bilisa-spike-diff: Spike present — running sealed NOP-shim cross-check"
+    BILISA_SPIKE_NATIVE=0 BILISA_SPIKE_SEALED=1 BILISA_SPIKE_ALL="${BILISA_SPIKE_ALL:-}" \
+      BILISA_SPIKE_CASE="$CASE_NAME" "$0" || exit 2
+  else
+    echo "SKIP: Spike cross-check of native run (missing: ${missing[*]:-none}); native host interceptor result above stands"
+  fi
+  exit 0
+fi
 
 if ! make -C "$ROOT/softcpu/qemu" spike-diff >/dev/null 2>&1; then
   echo "bilisa-spike-diff: failed to build host harness" >&2
