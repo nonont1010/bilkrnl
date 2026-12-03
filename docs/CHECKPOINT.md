@@ -1,12 +1,12 @@
 ---
 status: 3A M4 Done (partial+) — tariff_id=1 + XL tariff_id=2 RTL (sibling #5); SoftISA Phase C bridge (sibling #6); Spike RAM@0 + QEMU none prologue
-next: 3A M5 (FPGA, opt-in) / SoftISA physical board / sealed full Spike·QEMU (custom-3)
+next: 3A M5 leftovers (LiteX / board) / SoftISA physical board / sealed full Spike·QEMU (custom-3)
 depends: []
 ---
 
 # Checkpoint — bilkrnl — 2026-12-02
 
-**Status:** 3A **M0–M4** landed (M4 sim + XL `v2t2_*` in sibling) · **Next:** [`roadmap/3a-bilisa-crucible-evolution.md`](roadmap/3a-bilisa-crucible-evolution.md) **M5** or physical SoftISA board · **Branch:** `main`
+**Status:** 3A **M0–M5** landed partial (M5: BilISA banked BRAM + dirty zeroize + Yosys synth in sibling; no on-silicon) · **Next:** LiteX/board leftovers or SoftISA physical board · **Branch:** `main`
 
 ## Goal (this arc)
 
@@ -56,7 +56,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M5** (opt-in FPGA) or leftovers — M4 + XL via [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4)/[#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5). Open: SoftISA **physical** board; sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~RTL XL/`tariff_id=2`~~ / ~~XL_GFX→C~~ / ~~prologue Spike·QEMU~~ / multipage C landed.
+1. **3A M5 leftovers** (LiteX host, HX8K/board fit) or SoftISA **physical** board — M5 synth/sim via sibling `feat/bilisa-m5-fpga` (banked BRAM, `zero_verified_o`, Yosys green; **no on-silicon**). Open: sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~M4 RTL~~ / ~~RTL XL/`v2t2_*`~~ / ~~XL_GFX→C~~ / ~~prologue Spike·QEMU~~ / multipage C landed.
    - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue diffs landed (opt-in); full sealed workload / custom-3 still open; `v2_policy_pass` CFG-escape backlog. Retire-trace hook (doc only).
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A–B green ([#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)/[#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)); Phase C planning [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3) + registered-request bridge [#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6) — next **physical** board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 

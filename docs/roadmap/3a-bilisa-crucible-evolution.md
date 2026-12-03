@@ -1,6 +1,6 @@
 # 3A — BilISA / Crucible evolution (RV32+RV64, large math, µarch)
 
-**Status:** **M0 Done** (2026-12-01, docs-only) · **M1 Done** (2026-12-01, `bilisa/2`) · **M2 Done (partial)** (2026-12-01, lifecycle + C second body; Spike/QEMU differential deferred) · **M3 Done (partial)** (2026-12-02, `tariff_id = 2` int8 tile + `Sha256Eq` tensor goldens on Rust + C) · **M4 Done (partial)** (2026-12-02, out-of-tree BilISA RTL sim on `tariff_id=1` `v2_*`) · **Next:** M5 or leftovers  
+**Status:** **M0 Done** (2026-12-01, docs-only) · **M1 Done** (2026-12-01, `bilisa/2`) · **M2 Done (partial)** (2026-12-01, lifecycle + C second body; Spike/QEMU differential deferred) · **M3 Done (partial)** (2026-12-02, `tariff_id = 2` int8 tile + `Sha256Eq` tensor goldens on Rust + C) · **M4 Done (partial)** (2026-12-02, out-of-tree BilISA RTL sim on `tariff_id=1` `v2_*` + XL) · **M5 Done (partial)** (2026-12-02, banked BRAM + dirty-page zeroize + Yosys synth; no board) · **Next:** M5 leftovers (LiteX/board) or SoftISA physical board  
 
 **Research:** [`research/2026-11-30-bilisa-crucible-isa-microarch.md`](../research/2026-11-30-bilisa-crucible-isa-microarch.md)  
 **ADR seed:** [`adr/0002-architectural-time-tariff.md`](../adr/0002-architectural-time-tariff.md) (**Accepted** · M0 landing commit _TBD — controller_)  
@@ -28,7 +28,7 @@
 | **M2 — Lifecycle + second body** | BilISA `EnclaveSlot` (dispose lifecycle); state manifest; C `bil_bilisa.c`; Spike/QEMU differential on RV32I subset; retire traces | C↔Rust digest agreement on `bilisa/2`; TC-14-style residue for BilISA | **Done (partial)** — `BilIsaEnclaveSlot` + TC-14 residue ([`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) §8.2 manifest); C `bil_bilisa.c` agrees on all 20 `v2_*` goldens (seven pass workloads + fail twins + exit fixtures) and a 256-case random corpus incl. end-state; **Spike/QEMU differential and retire traces deferred** (no toolchain; stub + acceptance criteria in [`PARITY.md`](../isa/PARITY.md)); commits `2be802c..` on `sdd/bilisa-m2` |
 | **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies | **Done (partial)** — descriptors frozen ([`xl-gfx.md`](../isa/xl-gfx.md), [`xl-sys.md`](../isa/xl-sys.md) M3); `tariff_id = 2` XL pulse tariff + int8 tile (`BilVm::new_v2_tariff2`); `bilisa2_xl_tile_{small,large}` ratify with `Sha256Eq` via `bil.out_buf` on the Rust oracle **and** C `bil_bilisa.c` (4 named + 552-case corpus, all digests/end-state agree); `v2_*`/V1/SoftISA goldens unchanged; **post-M3:** XL_GFX→C + Spike expand landed; full Spike/QEMU still open; commits `4c61142..` on `sdd/bilisa-m3` ([`PARITY.md`](../isa/PARITY.md)) |
 | **M4 — RTL simulation** (out of tree) | In-order RV32I BilISA + retire accounting + streaming SHA + scalar XL_SYS stub; DPI lockstep vs C | **Done (partial+)** — [#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4) tariff-1 `v2_*`; [#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5) `tariff_id=2` XL_SYS + `v2t2_*`; SoftISA suites unchanged; **still open:** DPI per-retire lockstep; BilISA sim-only (not in synth) |
-| **M5 — FPGA** (opt-in) | Banked BRAM, base-and-bound, dirty-page zeroize, LiteX host, small weight-stationary XL_SYS array | Same vectors on board; goldens/tariff unchanged; `ZERO_VERIFIED` covers non-arch state |
+| **M5 — FPGA** (opt-in) | Banked BRAM, base-and-bound, dirty-page zeroize, LiteX host, small weight-stationary XL_SYS array | **Partial:** sibling synth/sim (BRAM + `zero_verified_o` + Yosys); LiteX/array/board deferred; goldens unchanged; **no on-silicon** |
 | **M6 — 2027 gate review** (~2027-Q3) | Go/no-go ADR: `bilisa+rvv`, `bilisa64/`, AME encoding re-check after IME/P/AME/RVM30 milestones | Written ADRs |
 | **M7 — ASIC-class** | Dual-issue in-order; post-commit XL_GFX; MICRORESET of non-arch flops; parallel zeroize; OoO only with dispose fence + own path tag | Formal/lockstep ≡ tariff model |
 
@@ -62,7 +62,7 @@
 | SoftISA `parity` / `synth` | Still green |
 | XL_SYS / `tariff_id=2` | Landed in sibling [#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5) (`v2t2_*`); XL_GFX still illegal in RTL |
 | DPI / per-retire lockstep vs `bil_bilisa.c` | Deferred (end-state digests only) |
-| Synth / board for BilISA | Deferred (M5); sim memory not BRAM-mapped |
+| Synth / board for BilISA | **Partial (M5):** banked BRAM + `make -C synth bilisa` (Yosys); HX8K P&R does not fit; LiteX/board open |
 
 ### M2 scope notes (landed vs deferred)
 
