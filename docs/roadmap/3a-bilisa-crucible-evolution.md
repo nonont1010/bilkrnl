@@ -11,7 +11,7 @@
 
 | Topic | Decision |
 |-------|----------|
-| Base ISA | **RV32I remains the only sealed BilISA base.** RV64I later only as tagged sibling `bilisa64/` with own digests. |
+| Base ISA | **RV32I remains the only sealed BilISA base.** RV64I only as tagged sibling `bilisa64/` with own digests; **unsealed soft-emu may proceed now** under draft tag `bilisa64/draft` (see *Soft-emu tracks*). |
 | Large math | **Keep XL_GFX (custom-0) + XL_SYS (custom-2)** through ≥2027; do **not** adopt unratified P / IME / AME / VME yet. |
 | custom-1 (`0x2B`) | **Stay reserved/illegal** — draft AME claims this opcode. |
 | custom-3 (`0x7B`) | Home for Crucible control: `bil.weaken`, `bil.out` / `bil.out_buf` (in `bilisa/2`). |
@@ -29,7 +29,7 @@
 | **M3 — Large math v2 (custom)** | Freeze XLEN-neutral 32-bit arena-offset descriptors; XL_SYS ingest encodings; int8×int8→i32 tile + closed-form pulse tariff; `Sha256Eq` via honest `bil.out_buf` | Tensor goldens on both bodies | **Done (partial)** — descriptors frozen ([`xl-gfx.md`](../isa/xl-gfx.md), [`xl-sys.md`](../isa/xl-sys.md) M3); `tariff_id = 2` XL pulse tariff + int8 tile (`BilVm::new_v2_tariff2`); `bilisa2_xl_tile_{small,large}` ratify with `Sha256Eq` via `bil.out_buf` on the Rust oracle **and** C `bil_bilisa.c` (4 named + 552-case corpus, all digests/end-state agree); `v2_*`/V1/SoftISA goldens unchanged; **post-M3:** XL_GFX→C + Spike expand landed; full Spike/QEMU still open; commits `4c61142..` on `sdd/bilisa-m3` ([`PARITY.md`](../isa/PARITY.md)) |
 | **M4 — RTL simulation** (out of tree) | In-order RV32I BilISA + retire accounting + streaming SHA + scalar XL_SYS stub; DPI lockstep vs C | **Done (partial+)** — [#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4) tariff-1 `v2_*`; [#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5) `tariff_id=2` XL_SYS + `v2t2_*`; SoftISA suites unchanged; **still open:** DPI per-retire lockstep; BilISA sim-only (not in synth) |
 | **M5 — FPGA** (opt-in) | Banked BRAM, base-and-bound, dirty-page zeroize, LiteX host, small weight-stationary XL_SYS array | **Partial:** sibling synth/sim (BRAM + `zero_verified_o` + Yosys); LiteX/array/board deferred; goldens unchanged; **no on-silicon** |
-| **M6 — 2027 gate review** (~2027-Q3) | Go/no-go ADR: `bilisa+rvv`, `bilisa64/`, AME encoding re-check after IME/P/AME/RVM30 milestones | Written ADRs |
+| **M6 — 2027 gate review** (~2027-Q3) | **Sealed-product** go/no-go ADR (freezing goldens/tags; does **not** gate draft soft-emu): `bilisa+rvv`, `bilisa64/`, AME encoding re-check after IME/P/AME/RVM30 milestones | Written ADRs |
 | **M7 — ASIC-class** | Dual-issue in-order; post-commit XL_GFX; MICRORESET of non-arch flops; parallel zeroize; OoO only with dispose fence + own path tag | Formal/lockstep ≡ tariff model |
 
 ### M1 scope notes (landed vs deferred)
@@ -75,6 +75,14 @@
 | NaN canonicalisation in the Rust oracle | Still deferred (separate track) |
 | Spike/QEMU differential | Opt-in Spike RAM@0 + QEMU `-machine none` prologue + sealed custom-3 NOP-shim (7/7 SoftISA-port pass, regs/PC) landed; native custom-3 execute / `out` compare optional |
 | Retire traces | **Deferred** — doc hook only |
+
+## Soft-emu tracks (unsealed, may proceed now)
+
+M6 (~2027) is the **sealed product ADR** — it decides what gets frozen, not what may be emulated. Soft-emulation of future ISA work proceeds immediately under **draft path tags**; draft digests/goldens are explicitly **DRAFT** and may change without notice.
+
+- **RV64 — `bilisa64/draft`** (landed, bounded spike): `bilkrnl-core/src/bilisa/bilisa64.rs` — `BilVm64` RV64I (64-bit `x[]`/PC, `*W`, `LWU`/`LD`/`SD`, 6-bit shamt), `BKART64D` framing with explicit `isa_id = 3`, `isa_version = 0` (draft), `xlen = 64`; cannot alias `bilisa` / `bilisa/2`. Unit tests `cargo test -p bilkrnl-core --lib bilisa64` (in `verify.sh --quick`): same bytes diverge from RV32 (`slli` shamt 32 legal only on RV64; `srli` of all-ones) + one DRAFT smoke golden. No custom opcodes (custom-1 stays unallocated), no XL, no M/A/C yet.
+- **XL (systolic / new encodings):** new systolic *encodings* may be soft-emulated under draft tags. Sealed `tariff_id = 2` encodings (custom-2 int8 tile v2) stay **frozen**. The PE array itself is µarch, not architecture.
+- SoftISA remains the product default (ADR-0003); sealed `v2_*`, V1 and SoftISA goldens are untouched.
 
 ## Non-goals (this arc)
 

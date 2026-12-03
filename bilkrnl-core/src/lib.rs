@@ -41,6 +41,10 @@ pub use bilisa::image::{
 pub use bilisa::slot::{
     bil_blast, bil_blast_with_tariff, BilBlastError, BilIsaEnclaveSlot, BilLoadError, BilResidue,
 };
+pub use bilisa::bilisa64::{
+    bilisa64_artifact_bytes, bilisa64_artifact_digest, fixture_rv64_smoke, BilVm64,
+    PATH_TAG_V64 as BILISA_PATH_TAG_V64,
+};
 pub use bilisa::{
     fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak, BilTariff, BilVm,
     PATH_TAG as BILISA_PATH_TAG, PATH_TAG_V2 as BILISA_PATH_TAG_V2,
