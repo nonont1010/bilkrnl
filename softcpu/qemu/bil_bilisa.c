@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+
 #define OP_LUI 0x37u
 #define OP_AUIPC 0x17u
 #define OP_JAL 0x6fu
@@ -20,6 +21,7 @@
 #define OP_OP 0x33u
 #define OP_MISC_MEM 0x0fu
 #define OP_SYSTEM 0x73u
+#define OP_CUSTOM0 0x0bu
 #define OP_CUSTOM2 0x5bu
 #define OP_CUSTOM3 0x7bu
 
@@ -547,6 +549,191 @@ static int exec_xl_sys_tile(BilIsaVm *vm, BilIsaResult *res, uint32_t insn, uint
     return BIL_STEP_CONTINUE;
 }
 
+/* ---- XL_GFX (custom-0), tariff-independent (Rust: bilisa/xl_gfx.rs) ----------------------- */
+
+#define GFX_DOT4 0x01u
+#define GFX_MADD4 0x02u
+#define GFX_PACK_RGBA8 0x05u
+/* RISC-V F canonical quiet NaN (IEEE-754 binary32 payload). */
+#define F32_CANONICAL_NAN_BITS 0x7fc00000u
+
+static float f32_from_bits(uint32_t bits)
+{
+    float v;
+    memcpy(&v, &bits, sizeof(v));
+    return v;
+}
+
+/* Every NaN (any sign / payload / quiet bit) collapses to 0x7fc00000; all else is bit-exact. */
+static uint32_t f32_bits_canonical(float v)
+{
+    uint32_t bits;
+    if (v != v) {
+        return F32_CANONICAL_NAN_BITS;
+    }
+    memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
+/* IEEE-754 binary32 multiply with the result rounded to f32 *before* any later add: a volatile
+ * round-trip forbids FMA contraction (Rust never fuses `a * b + c`). */
+static float f32_mul(float a, float b)
+{
+    volatile float p = a * b;
+    return p;
+}
+
+typedef struct GfxDesc {
+    uint32_t base, stride;
+} GfxDesc;
+
+/* load_descriptor: four word loads, then len_elems >= 4 && width_bytes == 4; -1 => MemOob. */
+static int gfx_load_desc(BilIsaVm *vm, uint32_t addr, GfxDesc *d)
+{
+    uint32_t w[4];
+    if (xl_read_words(vm, addr, w) != 0) {
+        return -1;
+    }
+    if (w[1] < 4u || w[3] != 4u) {
+        return -1;
+    }
+    d->base = w[0];
+    d->stride = w[2] == 0 ? w[3] : w[2];
+    return 0;
+}
+
+static int gfx_lane_addr(const GfxDesc *d, uint32_t lane, uint32_t *addr)
+{
+    return xl_elem_addr(d->base, lane, d->stride, addr);
+}
+
+static int gfx_load_lane(BilIsaVm *vm, const GfxDesc *d, uint32_t lane, float *out)
+{
+    uint32_t a, bits;
+    if (gfx_lane_addr(d, lane, &a) != 0 || load_n(vm, a, 4, &bits) != 0) {
+        return -1;
+    }
+    *out = f32_from_bits(bits);
+    return 0;
+}
+
+/* gfx.dot4 rd, rs1, rs2: x[rd] = canon(sum_{i<4} A[i] * B[i]), summed in lane order from +0.0. */
+static int gfx_dot4(BilIsaVm *vm, uint32_t rd, uint32_t rs1, uint32_t rs2)
+{
+    GfxDesc a, b;
+    float sum = 0.0f;
+    uint32_t lane;
+    if (gfx_load_desc(vm, reg_read(vm, rs1), &a) != 0 ||
+        gfx_load_desc(vm, reg_read(vm, rs2), &b) != 0) {
+        return -1;
+    }
+    for (lane = 0; lane < 4; lane++) {
+        float x, y;
+        if (gfx_load_lane(vm, &a, lane, &x) != 0 || gfx_load_lane(vm, &b, lane, &y) != 0) {
+            return -1;
+        }
+        sum += f32_mul(x, y);
+    }
+    reg_write(vm, rd, f32_bits_canonical(sum));
+    return 0;
+}
+
+/* gfx.madd4 rd, rs1, rs2: D[i] = canon(A[i] * B[i] + D[i]); rd holds D's descriptor address.
+ * All sixteen loads precede all four stores (overlapping lanes read the pre-op snapshot). */
+static int gfx_madd4(BilIsaVm *vm, uint32_t rd, uint32_t rs1, uint32_t rs2)
+{
+    GfxDesc a, b, d;
+    uint32_t dest_addr[4];
+    float results[4];
+    uint32_t lane;
+    if (gfx_load_desc(vm, reg_read(vm, rs1), &a) != 0 ||
+        gfx_load_desc(vm, reg_read(vm, rs2), &b) != 0 ||
+        gfx_load_desc(vm, reg_read(vm, rd), &d) != 0) {
+        return -1;
+    }
+    for (lane = 0; lane < 4; lane++) {
+        uint32_t cbits;
+        float x, y;
+        if (gfx_lane_addr(&d, lane, &dest_addr[lane]) != 0 ||
+            load_n(vm, dest_addr[lane], 4, &cbits) != 0 || gfx_load_lane(vm, &a, lane, &x) != 0 ||
+            gfx_load_lane(vm, &b, lane, &y) != 0) {
+            return -1;
+        }
+        results[lane] = f32_mul(x, y) + f32_from_bits(cbits);
+    }
+    for (lane = 0; lane < 4; lane++) {
+        if (store_n(vm, dest_addr[lane], 4, f32_bits_canonical(results[lane])) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* gfx.pack_rgba8 rd, rs1: byte[i] = (uint32)(clamp(L[i], 0, 1) * 255 + 0.5), lane 0 = low byte.
+ * NaN lanes saturate to 0 (Rust `NaN as u32`); rs2 is ignored. */
+static int gfx_pack_rgba8(BilIsaVm *vm, uint32_t rd, uint32_t rs1)
+{
+    GfxDesc d;
+    uint32_t packed = 0;
+    uint32_t lane;
+    if (gfx_load_desc(vm, reg_read(vm, rs1), &d) != 0) {
+        return -1;
+    }
+    for (lane = 0; lane < 4; lane++) {
+        float v;
+        uint32_t byte;
+        if (gfx_load_lane(vm, &d, lane, &v) != 0) {
+            return -1;
+        }
+        if (v != v) {
+            byte = 0;
+        } else {
+            if (v < 0.0f) {
+                v = 0.0f;
+            } else if (v > 1.0f) {
+                v = 1.0f;
+            }
+            byte = (uint32_t)(v * 255.0f + 0.5f);
+        }
+        packed |= byte << (lane * 8u);
+    }
+    reg_write(vm, rd, packed);
+    return 0;
+}
+
+/* Handles custom-0. Mirrors xl_gfx::execute; returns a BIL_STEP_* code. */
+static int exec_xl_gfx(BilIsaVm *vm, BilIsaResult *res, uint32_t insn, uint32_t next_pc)
+{
+    uint32_t rd = (insn >> 7) & 0x1fu;
+    uint32_t funct3 = (insn >> 12) & 0x7u;
+    uint32_t rs1 = (insn >> 15) & 0x1fu;
+    uint32_t rs2 = (insn >> 20) & 0x1fu;
+    uint32_t funct7 = (insn >> 25) & 0x7fu;
+    int rc;
+
+    if (funct3 != 0) {
+        ILLEGAL();
+    }
+    switch (funct7) {
+    case GFX_DOT4:
+        rc = gfx_dot4(vm, rd, rs1, rs2);
+        break;
+    case GFX_MADD4:
+        rc = gfx_madd4(vm, rd, rs1, rs2);
+        break;
+    case GFX_PACK_RGBA8:
+        rc = gfx_pack_rgba8(vm, rd, rs1);
+        break;
+    default:
+        ILLEGAL();
+    }
+    if (rc != 0) {
+        FAULT(BILISA_FAULT_MEM_OOB);
+    }
+    vm->pc = next_pc;
+    return BIL_STEP_CONTINUE;
+}
+
 int bil_bilisa_step(BilIsaVm *vm, BilIsaResult *res)
 {
     uint32_t pc, insn, opcode, rd, funct3, rs1, rs2, funct7, next_pc;
@@ -742,6 +929,8 @@ int bil_bilisa_step(BilIsaVm *vm, BilIsaResult *res)
             return BIL_STEP_EXIT;
         }
         ILLEGAL();
+    case OP_CUSTOM0:
+        return exec_xl_gfx(vm, res, insn, next_pc);
     case OP_CUSTOM2:
         /* Only the tariff_id = 2 tile profile is ported; the flat-1 scalar stub is not. */
         if (vm->tariff == BILISA_TARIFF_XL_PULSE) {
@@ -751,7 +940,7 @@ int bil_bilisa_step(BilIsaVm *vm, BilIsaResult *res)
     case OP_CUSTOM3:
         return exec_custom3(vm, res, insn, next_pc);
     default:
-        /* custom-0 (XL_GFX) is not ported; custom-1 stays illegal. */
+        /* custom-1 is unallocated and stays illegal. */
         ILLEGAL();
     }
 }

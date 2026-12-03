@@ -7,9 +7,12 @@
  * cfg_tile / load_row_a / load_col_b / pulse_mac / store_slice_c with the closed-form pulse
  * surcharges. Select it with bil_bilisa_init_tariff(..., BILISA_TARIFF_XL_PULSE).
  *
- * NOT ported: XL_GFX (custom-0) always decodes as IllegalInsn(word); XL_SYS (custom-2) under
- * `tariff_id = 1` also decodes as IllegalInsn(word) (the Rust oracle runs the scalar stub there).
- * Lockstep fixtures must not use those combinations.
+ * M3 leftover: XL_GFX (custom-0) gfx.dot4 / gfx.madd4 / gfx.pack_rgba8, tariff-independent (flat
+ * 1 cycle), NaN results canonicalised to 0x7fc00000, no FP contraction. Other custom-0 encodings
+ * decode as IllegalInsn(word). Lockstep: tests/bilisa/test_bilisa_xl_gfx_c.rs (v2g_* fixtures).
+ *
+ * NOT ported: XL_SYS (custom-2) under `tariff_id = 1` decodes as IllegalInsn(word) (the Rust
+ * oracle runs the scalar stub there). Lockstep fixtures must not use that combination.
  * V1 `bilisa` (ECALL -> Halt, custom-3 illegal) is not ported: this body is V2 only.
  *
  * Shares BilBudget / BilAccount / BIL_CAP_* / BIL_EXIT_* / BIL_PAGE_SIZE with bil_isa.h but
