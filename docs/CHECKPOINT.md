@@ -1,6 +1,6 @@
 ---
-status: 3A M4 Done (partial+) — tariff_id=1 + XL tariff_id=2 RTL (sibling #5); SoftISA Phase C bridge (sibling #6); Spike RAM@0 + QEMU none prologue
-next: 3A M5 leftovers (LiteX / board) / SoftISA physical board / sealed full Spike·QEMU (custom-3)
+status: 3A M0–M5 partial — M5 Yosys/BRAM; SoftISA bridge; sealed Spike/QEMU NOP-shim 7/7
+next: M5 ECP5 P&R fit / SoftISA physical board / native custom-3 / DPI retire lockstep
 depends: []
 ---
 
@@ -32,7 +32,7 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 | **3A M1 `bilisa/2` contract** | `PATH_TAG_V2 = "bilisa/2"` (`BilVm::new_v2`): custom-3 `bil.weaken`/`bil.out`/`bil.out_buf`; `ECALL`→`FaultKind::EnvCall` (`EBREAK` halts); `IllegalInsn(word)`; **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) in `bilisa/digest.rs`; seven SoftISA workloads ported (`bilisa2_policy/rev4/rot4/sum4/cmp4/lenN/pack2`, same `ExactBytes` + fail twins) + exit-path fixtures; goldens `tests/bilisa/golden/v2_*`; `test_bilisa2_workloads` in `verify.sh --quick`; PolicyStore/`job_list` (17 handles) + monitor `blast bilisa2_*`; V1 `bilisa` + SoftISA goldens unchanged |
 | **3A M2 lifecycle + second body** | `bilisa::slot::BilIsaEnclaveSlot` (`Loaded`→`Ran`→`Disposed`, `bil_blast`, `BilResidue` zero probe; real `BilVm::zeroize`, not a memory clone); kernel `cli.rs` BilISA blasts + `run_v2_with` go through it (dispose before ratify); TC-14 `test_bilisa_dispose` (control proves all 7 manifest rows dirty); normative zeroize manifest in `bilisa-rv32i.md` §8.2; C `softcpu/qemu/bil_bilisa.{h,c}` (RV32I + custom-3 + EnvCall + BKART2; XL ops not ported) reproduces BKART2/code/out digests + cycles + exit/fault + architectural end-state on **all 20 `v2_*` golden cases (the seven pass workloads, 7 fail twins, 6 exit fixtures)** and a 256-case random corpus (`make -C softcpu/qemu test-bilisa`, `test_bilisa_c_fixtures`, in `verify.sh --quick`); C harness mutation-checked (23/23 mutants killed); SoftISA `EnclaveSlot`, `bil_isa.c`, V1/SoftISA/`v2_*` goldens unchanged; SoftISA still the default |
 | **BilISA `BI32` image magic** | Sealed header with zero-checked reserved bytes (`bilisa/image.rs`); raw RV32I fixtures still load via `raw_code_slice` |
-| **Spike / QEMU prologue diff (opt-in)** | Spike: RAM@0x8000 + RAM@0/`--no-dm` memory-bearing prefixes (`scripts/bilisa-spike-diff.sh`). QEMU: `qemu-system-riscv32` `-machine none` RAM@0 (`scripts/bilisa-qemu-diff.sh` + `softcpu/qemu/qemu_diff/`). Both SKIP without tools; not in `--quick`. `v2_policy_pass` CFG-escape still unsupported |
+| **Spike / QEMU prologue + sealed diff (opt-in)** | Spike: RAM@0x8000 + RAM@0/`--no-dm` prefixes; QEMU `-machine none` RAM@0. **Sealed:** `BILISA_*_SEALED=1` NOP-shims custom-3 for all seven SoftISA-port `v2_*_pass` (regs/PC vs C); `v2_policy_pass` green sealed (prologue still SKIP). Both SKIP without tools; not in `--quick` |
 | **3A M3 large math v2** | `tariff_id=2` (`BilTariff::XlPulse`); int8×int8→i32 tile; `bilisa2_xl_tile_{small,large}` + `Sha256Eq` via `bil.out_buf`; goldens `v2t2_*`; C XL_SYS tile lockstep; SoftISA/V1/`v2_*` (tariff_id=1) frozen |
 | **XL_GFX → C** | `exec_xl_gfx` in `bil_bilisa.c`; `v2g_*` lockstep + `test_bilisa_xl_gfx_c` |
 | **Multi-page C lockstep** | `v2_fixture_multipage_{ok,oob}` + goldens |
@@ -56,8 +56,8 @@ Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first 
 
 ## Next steps
 
-1. **3A M5 leftovers** (LiteX host, HX8K/board fit) or SoftISA **physical** board — M5 synth/sim via sibling `feat/bilisa-m5-fpga` (banked BRAM, `zero_verified_o`, Yosys green; **no on-silicon**). Open: sealed full Spike/QEMU (custom-3); DPI retire lockstep. ~~M4 RTL~~ / ~~RTL XL/`v2t2_*`~~ / ~~XL_GFX→C~~ / ~~prologue Spike·QEMU~~ / multipage C landed.
-   - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue diffs landed (opt-in); full sealed workload / custom-3 still open; `v2_policy_pass` CFG-escape backlog. Retire-trace hook (doc only).
+1. **M5 ECP5 / board fit** or SoftISA **physical** board — M5 Yosys/BRAM via [bil-softcpu-rtl#7](https://github.com/nonont1010/bil-softcpu-rtl/pull/7) (HX8K does not fit). Open: native Spike/QEMU custom-3; DPI retire lockstep. ~~sealed NOP-shim 7/7~~ / ~~M4+XL~~ / ~~XL_GFX→C~~ / multipage C landed.
+   - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue + sealed NOP-shim diffs landed (opt-in); native custom-3 execute + `out`/BKART2 compare still open. Retire-trace hook (doc only).
 2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A–B green ([#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)/[#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)); Phase C planning [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3) + registered-request bridge [#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6) — next **physical** board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
 
 ## Resume

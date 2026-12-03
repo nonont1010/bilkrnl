@@ -114,9 +114,11 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 
 **Landed (partial, expanded):** two opt-in host differentials — neither is in `verify.sh --quick`.
 
-**Spike** — [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) / [`softcpu/qemu/spike_diff/`](../../softcpu/qemu/spike_diff/) (`make -C softcpu/qemu spike-diff`). Default `v2_rot4_pass`; `BILISA_SPIKE_ALL=1` walks [`cases.txt`](../../softcpu/qemu/spike_diff/cases.txt). Register-only prefixes still use stock Spike at RAM `0x8000` + `EBREAK`. Memory-bearing prefixes (`DATA@0x100`, etc.) use **RAM@0** with `--no-dm --disable-dtb` (debug module otherwise owns `[0,0x1000)`), fixture page preserved, Spike image ends in a `jal x0,0` spin + `--instructions=N`; BilISA still sees `EBREAK→Halt`. Taken-path CFG escape past the first custom/`SYSTEM` site (today: `v2_policy_pass`) is honest `SKIP`/unsupported, not faked green. `BILISA_SPIKE_PROBE=1` works without tools.
+**Spike** — [`scripts/bilisa-spike-diff.sh`](../../scripts/bilisa-spike-diff.sh) / [`softcpu/qemu/spike_diff/`](../../softcpu/qemu/spike_diff/) (`make -C softcpu/qemu spike-diff`). Default `v2_rot4_pass`; `BILISA_SPIKE_ALL=1` walks [`cases.txt`](../../softcpu/qemu/spike_diff/cases.txt). Register-only prefixes still use stock Spike at RAM `0x8000` + `EBREAK`. Memory-bearing prefixes (`DATA@0x100`, etc.) use **RAM@0** with `--no-dm --disable-dtb` (debug module otherwise owns `[0,0x1000)`), fixture page preserved, Spike image ends in a `jal x0,0` spin + `--instructions=N`; BilISA still sees `EBREAK→Halt`. Taken-path CFG escape past the first custom/`SYSTEM` site (prologue mode today: `v2_policy_pass`) is honest `SKIP`/unsupported, not faked green. `BILISA_SPIKE_PROBE=1` works without tools.
 
-**QEMU** — [`scripts/bilisa-qemu-diff.sh`](../../scripts/bilisa-qemu-diff.sh) / [`softcpu/qemu/qemu_diff/`](../../softcpu/qemu/qemu_diff/) (`make -C softcpu/qemu qemu-diff`). `qemu-system-riscv32 -machine none,memory-backend=…` + loader at `addr=0` compares BilISA vs QEMU `-d cpu` end regs/PC on the same ebreak/spin-truncated fixture page (default `v2_sum4_pass`; `BILISA_QEMU_ALL=1` for all seven pass rows). Missing `qemu-system-riscv32` → honest `SKIP`. Not compared on either path: cycles, `out`, BKART2, full `state_digest`/mem dumps, custom-3 / sealed full pass.
+**QEMU** — [`scripts/bilisa-qemu-diff.sh`](../../scripts/bilisa-qemu-diff.sh) / [`softcpu/qemu/qemu_diff/`](../../softcpu/qemu/qemu_diff/) (`make -C softcpu/qemu qemu-diff`). `qemu-system-riscv32 -machine none,memory-backend=…` + loader at `addr=0` compares BilISA vs QEMU `-d cpu` end regs/PC on the same ebreak/spin-truncated fixture page (default `v2_sum4_pass`; `BILISA_QEMU_ALL=1` for all seven pass rows). Missing `qemu-system-riscv32` → honest `SKIP`.
+
+**Sealed full (custom-3 NOP shim):** `BILISA_SPIKE_SEALED=1` / `BILISA_QEMU_SEALED=1` run the **full** SoftISA-port `v2_*_pass` images (Spike: [`cases_sealed.txt`](../../softcpu/qemu/spike_diff/cases_sealed.txt); QEMU: same seven rows in [`cases.txt`](../../softcpu/qemu/qemu_diff/cases.txt)). Successful `bil.weaken` / `bil.out` / `bil.out_buf` are architectural NOPs on `x[]`/mem, so Spike/QEMU execute a NOP-shimmed image while BilISA runs the real custom-3 encoding; end-state compare is **regs + PC at `EBREAK`**. All seven pass rows are green on both hosts when tools are present (including `v2_policy_pass`, which prologue mode still marks unsupported). Not compared: cycles, `out`, BKART2, full `state_digest`/mem dumps. Missing tools → honest `SKIP` (exit 0); probe modes updated for sealed eligibility.
 
 **Exit codes (both):** `0` = SKIP (missing tools) or summary with no hard failures; `2` = tools present but compare failed; unsupported prologues count as unsupported in `*_ALL` summaries (not failures).
 
@@ -124,8 +126,8 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 
 **Still open (acceptance backlog):**
 
-1. Full pass images with `bil.out*` / custom-3 (trap shim or Spike/QEMU extension), not just RV32I prologues.
-2. Taken-path CFG that branches *over* the first custom op (`v2_policy_pass`) — needs a richer cut or trap shim.
+1. ~~Full pass images with `bil.out*` / custom-3 (trap shim or Spike/QEMU extension), not just RV32I prologues.~~ **Done (partial):** sealed NOP-shim on Spike **and** QEMU for all seven SoftISA-port pass jobs (regs/PC). Native Spike extension / QEMU TCG helper that *executes* custom-3 (and compares `out` / BKART2) remains optional follow-on.
+2. ~~Taken-path CFG that branches *over* the first custom op (`v2_policy_pass`) — needs a richer cut or trap shim.~~ **Done under sealed mode** (prologue path still honest `SKIP`).
 3. Misaligned `lh/lw/sh/sw` vs Spike `--misaligned` per [`bilisa-rv32i.md` §3](bilisa-rv32i.md).
 4. QEMU mem-dump / `state_digest` compare; icount-bounded runs without `timeout`.
 
