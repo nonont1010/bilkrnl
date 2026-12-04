@@ -23,6 +23,7 @@
 #define OP_MISC_MEM 0x0fu
 #define OP_SYSTEM 0x73u
 #define OP_CUSTOM3 0x7bu
+#define OP_AMO 0x2fu
 
 #define F7_WEAKEN 0x01u
 #define F7_OUT 0x02u
@@ -251,7 +252,7 @@ int bil_bilisa64_init_tariff(BilVm64 *vm, const uint8_t *code, uint32_t code_len
     if (mem_bytes == 0 || mem_bytes > BIL_MAX_LINEAR_BYTES) {
         return (int)BILISA64_FAULT_MEM_OOB;
     }
-    if ((entry >= code_len && code_len != 0) || (entry & 3u) != 0) {
+    if ((entry >= code_len && code_len != 0) || (entry & 1u) != 0) {
         return (int)BILISA64_FAULT_PC_OOB;
     }
     if (code_len > mem_bytes) {
@@ -671,6 +672,192 @@ static int exec_custom3(BilVm64 *vm, BilVm64Result *res, uint32_t insn)
     return 0;
 }
 
+/* ---- RV64C ---------------------------------------------------------------------------
+ * Independent of the Rust expand_c: decode the parcel by quadrant/funct3 into the base fields
+ * (op, f3, f7, rd, rs1, rs2, imm) and re-encode the 32-bit word. 0 = reserved / F-D parcel. */
+
+static uint32_t cbits(uint32_t h, unsigned hi, unsigned lo)
+{
+    return (h >> lo) & ((1u << (hi - lo + 1u)) - 1u);
+}
+
+static int32_t csext(uint32_t v, unsigned width)
+{
+    uint32_t m = 1u << (width - 1u);
+    return (int32_t)((v ^ m) - m);
+}
+
+static uint32_t enc_i32(uint32_t op, uint32_t f3, uint32_t rd, uint32_t rs1, int32_t imm)
+{
+    return ((uint32_t)imm << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op;
+}
+
+static uint32_t enc_r32(uint32_t op, uint32_t f7, uint32_t f3, uint32_t rd, uint32_t rs1, uint32_t rs2)
+{
+    return (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op;
+}
+
+static uint32_t enc_s32(uint32_t f3, uint32_t rs1, uint32_t rs2, uint32_t imm)
+{
+    return (cbits(imm, 11, 5) << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (cbits(imm, 4, 0) << 7) |
+           OP_STORE;
+}
+
+static uint32_t enc_b32(uint32_t f3, uint32_t rs1, int32_t off)
+{
+    uint32_t u = (uint32_t)off;
+    return (cbits(u, 12, 12) << 31) | (cbits(u, 10, 5) << 25) | (rs1 << 15) | (f3 << 12) |
+           (cbits(u, 4, 1) << 8) | (cbits(u, 11, 11) << 7) | OP_BRANCH;
+}
+
+static uint32_t enc_j32(uint32_t rd, int32_t off)
+{
+    uint32_t u = (uint32_t)off;
+    return (cbits(u, 20, 20) << 31) | (cbits(u, 10, 1) << 21) | (cbits(u, 11, 11) << 20) |
+           (cbits(u, 19, 12) << 12) | (rd << 7) | OP_JAL;
+}
+
+static uint32_t c_expand(uint32_t h)
+{
+    uint32_t q = h & 3u, f3 = h >> 13;
+    uint32_t rd = cbits(h, 11, 7), r2 = cbits(h, 6, 2);
+    uint32_t rdq = 8u + cbits(h, 4, 2), rsq = 8u + cbits(h, 9, 7); /* rd'/rs2', rs1'/rd' */
+    uint32_t b12 = cbits(h, 12, 12);
+    int32_t ci = csext((b12 << 5) | r2, 6);
+    uint32_t sh = (b12 << 5) | r2, u;
+
+    if (q == 0u) {
+        uint32_t uw = (cbits(h, 12, 10) << 3) | (cbits(h, 6, 6) << 2) | (cbits(h, 5, 5) << 6);
+        uint32_t ud = (cbits(h, 12, 10) << 3) | (cbits(h, 6, 5) << 6);
+        switch (f3) {
+        case 0:
+            u = (cbits(h, 10, 7) << 6) | (cbits(h, 12, 11) << 4) | (cbits(h, 5, 5) << 3) |
+                (cbits(h, 6, 6) << 2);
+            return u ? enc_i32(OP_OP_IMM, 0, rdq, 2, (int32_t)u) : 0u;
+        case 2: return enc_i32(OP_LOAD, 2, rdq, rsq, (int32_t)uw);
+        case 3: return enc_i32(OP_LOAD, 3, rdq, rsq, (int32_t)ud);
+        case 6: return enc_s32(2, rsq, rdq, uw);
+        case 7: return enc_s32(3, rsq, rdq, ud);
+        default: return 0u;
+        }
+    }
+    if (q == 1u) {
+        switch (f3) {
+        case 0: return enc_i32(OP_OP_IMM, 0, rd, rd, ci);
+        case 1: return rd ? enc_i32(OP_OP_IMM_32, 0, rd, rd, ci) : 0u;
+        case 2: return enc_i32(OP_OP_IMM, 0, rd, 0, ci);
+        case 3:
+            if (rd == 2u) {
+                u = (b12 << 9) | (cbits(h, 4, 3) << 7) | (cbits(h, 5, 5) << 6) | (cbits(h, 2, 2) << 5) |
+                    (cbits(h, 6, 6) << 4);
+                return u ? enc_i32(OP_OP_IMM, 0, 2, 2, csext(u, 10)) : 0u;
+            }
+            if (sh == 0u) return 0u;
+            return ((uint32_t)ci << 12) | (rd << 7) | OP_LUI;
+        case 4:
+            switch (cbits(h, 11, 10)) {
+            case 0: return enc_i32(OP_OP_IMM, 5, rsq, rsq, (int32_t)sh);
+            case 1: return enc_i32(OP_OP_IMM, 5, rsq, rsq, (int32_t)(0x400u | sh));
+            case 2: return enc_i32(OP_OP_IMM, 7, rsq, rsq, ci);
+            default: {
+                static const uint8_t f3s[4] = { 0, 4, 6, 7 };
+                uint32_t k = cbits(h, 6, 5);
+                if (!b12) return enc_r32(OP_OP, k == 0 ? 0x20u : 0u, f3s[k], rsq, rsq, rdq);
+                if (k >= 2u) return 0u;
+                return enc_r32(OP_OP_32, k == 0 ? 0x20u : 0u, 0, rsq, rsq, rdq);
+            }
+            }
+        case 5:
+            u = (b12 << 11) | (cbits(h, 8, 8) << 10) | (cbits(h, 10, 9) << 8) | (cbits(h, 6, 6) << 7) |
+                (cbits(h, 7, 7) << 6) | (cbits(h, 2, 2) << 5) | (cbits(h, 11, 11) << 4) |
+                (cbits(h, 5, 3) << 1);
+            return enc_j32(0, csext(u, 12));
+        default: /* 6 C.BEQZ, 7 C.BNEZ */
+            u = (b12 << 8) | (cbits(h, 6, 5) << 6) | (cbits(h, 2, 2) << 5) | (cbits(h, 11, 10) << 3) |
+                (cbits(h, 4, 3) << 1);
+            return enc_b32(f3 - 6u, rsq, csext(u, 9));
+        }
+    }
+    /* q == 2 */
+    switch (f3) {
+    case 0: return enc_i32(OP_OP_IMM, 1, rd, rd, (int32_t)sh);
+    case 2:
+        u = (b12 << 5) | (cbits(h, 3, 2) << 6) | (cbits(h, 6, 4) << 2);
+        return rd ? enc_i32(OP_LOAD, 2, rd, 2, (int32_t)u) : 0u;
+    case 3:
+        u = (b12 << 5) | (cbits(h, 4, 2) << 6) | (cbits(h, 6, 5) << 3);
+        return rd ? enc_i32(OP_LOAD, 3, rd, 2, (int32_t)u) : 0u;
+    case 4:
+        if (!b12) {
+            if (r2) return enc_r32(OP_OP, 0, 0, rd, 0, r2);   /* C.MV */
+            return rd ? enc_i32(OP_JALR, 0, 0, rd, 0) : 0u;    /* C.JR */
+        }
+        if (r2) return enc_r32(OP_OP, 0, 0, rd, rd, r2);      /* C.ADD */
+        return rd ? enc_i32(OP_JALR, 0, 1, rd, 0) : 0x00100073u; /* C.JALR / C.EBREAK */
+    case 6: return enc_s32(2, 2, r2, (cbits(h, 8, 7) << 6) | (cbits(h, 12, 9) << 2));
+    case 7: return enc_s32(3, 2, r2, (cbits(h, 9, 7) << 6) | (cbits(h, 12, 10) << 3));
+    default: return 0u;
+    }
+}
+
+uint32_t bil_bilisa64_expand_c(uint16_t parcel)
+{
+    return (parcel & 3u) == 3u ? 0u : c_expand(parcel);
+}
+
+/* ---- RV64A (Rust BilVm64::amo). 0 ok (*rdv set), XL_ILLEGAL, or XL_OOB. ---- */
+static int exec_amo(BilVm64 *vm, uint32_t insn, uint64_t addr, uint64_t src, uint64_t *rdv)
+{
+    uint32_t f5 = insn >> 27, f3 = (insn >> 12) & 7u, n;
+    uint64_t old, s, nv;
+    if (f3 != 2u && f3 != 3u) return XL_ILLEGAL;
+    n = f3 == 2u ? 4u : 8u;
+    switch (f5) {
+    case 0x00: case 0x01: case 0x03: case 0x04: case 0x08: case 0x0c:
+    case 0x10: case 0x14: case 0x18: case 0x1c:
+        break;
+    case 0x02:
+        if (((insn >> 20) & 0x1fu) == 0u) break;
+        return XL_ILLEGAL;
+    default:
+        return XL_ILLEGAL;
+    }
+    if (addr % n != 0u) return XL_OOB; /* misaligned LR/SC/AMO -> MemOob */
+    if (f5 == 0x03) {                  /* SC */
+        int held = vm->resv_valid && vm->resv_addr == addr;
+        if (mem_range(vm, addr, n) != 0) return XL_OOB;
+        vm->resv_valid = 0;
+        if (held && store_n(vm, addr, n, src) != 0) return XL_OOB;
+        *rdv = held ? 0u : 1u;
+        return 0;
+    }
+    if (load_n(vm, addr, n, &old) != 0) return XL_OOB;
+    if (n == 4u) {
+        old = sext32((uint32_t)old);
+        s = sext32((uint32_t)src);
+    } else {
+        s = src;
+    }
+    *rdv = old;
+    if (f5 == 0x02) { /* LR */
+        vm->resv_valid = 1;
+        vm->resv_addr = addr;
+        return 0;
+    }
+    switch (f5) {
+    case 0x01: nv = s; break;
+    case 0x00: nv = old + s; break;
+    case 0x04: nv = old ^ s; break;
+    case 0x0c: nv = old & s; break;
+    case 0x08: nv = old | s; break;
+    case 0x10: nv = (int64_t)old < (int64_t)s ? old : s; break;
+    case 0x14: nv = (int64_t)old > (int64_t)s ? old : s; break;
+    case 0x18: nv = old < s ? old : s; break;
+    default: nv = old > s ? old : s; break;
+    }
+    return store_n(vm, addr, n, nv) != 0 ? XL_OOB : 0;
+}
+
 int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
 {
     uint64_t pc, next, npc, a, b, v = 0, addr;
@@ -685,18 +872,30 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
         FAULT(BILISA64_FAULT_MISSING_CAP);
     }
     pc = vm->pc;
-    /* fetch: 4-byte aligned, inside the arena */
-    if ((pc & 3u) != 0 || pc > (uint64_t)vm->mem_bytes - 4u || vm->mem_bytes < 4u) {
+    /* fetch (IALIGN = 16): parcel at pc; low bits 0b11 => second parcel at pc + 2 */
+    if ((pc & 1u) != 0 || vm->mem_bytes < 2u || pc > (uint64_t)vm->mem_bytes - 2u) {
         FAULT(BILISA64_FAULT_PC_OOB);
     }
-    insn = (uint32_t)vm->mem[pc] | ((uint32_t)vm->mem[pc + 1] << 8) |
-           ((uint32_t)vm->mem[pc + 2] << 16) | ((uint32_t)vm->mem[pc + 3] << 24);
+    insn = (uint32_t)vm->mem[pc] | ((uint32_t)vm->mem[pc + 1] << 8);
+    if ((insn & 3u) == 3u) {
+        if (pc + 2u > (uint64_t)vm->mem_bytes - 2u) {
+            FAULT(BILISA64_FAULT_PC_OOB);
+        }
+        insn |= ((uint32_t)vm->mem[pc + 2] << 16) | ((uint32_t)vm->mem[pc + 3] << 24);
+        next = pc + 4u;
+    } else {
+        uint32_t w = c_expand(insn);
+        if (w == 0u) {
+            ILLEGAL(); /* payload: the 16-bit parcel */
+        }
+        insn = w;
+        next = pc + 2u;
+    }
     rd = (insn >> 7) & 0x1fu;
     f3 = (insn >> 12) & 7u;
     rs1 = (insn >> 15) & 0x1fu;
     rs2 = (insn >> 20) & 0x1fu;
     f7 = insn >> 25;
-    next = pc + 4u;
     a = reg_read(vm, rs1);
     b = reg_read(vm, rs2);
     imm = sx12(insn);
@@ -892,6 +1091,17 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
         }
         ILLEGAL();
         break;
+    case OP_AMO: {
+        int rc = exec_amo(vm, insn, a, b, &v);
+        if (rc == XL_ILLEGAL) {
+            ILLEGAL();
+        }
+        if (rc == XL_OOB) {
+            FAULT(BILISA64_FAULT_MEM_OOB);
+        }
+        reg_write(vm, rd, v);
+        break;
+    }
     case OP_CUSTOM3: {
         int rc = exec_custom3(vm, res, insn);
         if (rc != 0) {

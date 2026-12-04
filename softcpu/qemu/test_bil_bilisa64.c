@@ -79,8 +79,10 @@ static void test_init_validation(void)
           "huge arena");
     CHECK(bil_bilisa64_init(&vm, code, 8, 8, ok, BIL_CAP_COMPUTE) == (int)BILISA64_FAULT_PC_OOB,
           "entry == code_len");
-    CHECK(bil_bilisa64_init(&vm, code, 8, 2, ok, BIL_CAP_COMPUTE) == (int)BILISA64_FAULT_PC_OOB,
-          "misaligned entry");
+    CHECK(bil_bilisa64_init(&vm, code, 8, 1, ok, BIL_CAP_COMPUTE) == (int)BILISA64_FAULT_PC_OOB,
+          "odd entry (IALIGN 16)");
+    CHECK(bil_bilisa64_init(&vm, code, 8, 2, ok, BIL_CAP_COMPUTE) == 0, "halfword entry (RV64C)");
+    bil_bilisa64_free(&vm);
     CHECK(bil_bilisa64_init(&vm, code, 8, 0x100000000ull, ok, BIL_CAP_COMPUTE) ==
               (int)BILISA64_FAULT_PC_OOB,
           "64-bit entry beyond code");
@@ -352,8 +354,43 @@ static void lockstep_xl_file(const char *dir, int *total, int *tariff2)
     fclose(f);
 }
 
+/* RV64C: the C expansion of all 49152 parcels hashes to the Rust expand_c table digest. */
+static void check_cexpand(const char *dir)
+{
+    char path[512], hexs[65];
+    unsigned n_want = 0, none_want = 0, n = 0, none = 0;
+    uint8_t *b = malloc(49152u * 4u), d[32];
+    FILE *f;
+    snprintf(path, sizeof(path), "%s/fixtures/cexpand.txt", dir);
+    f = fopen(path, "r");
+    CHECK(f != NULL && b != NULL, "open %s", path);
+    if (!f || !b) {
+        free(b);
+        if (f) fclose(f);
+        return;
+    }
+    while (fgets(path, sizeof(path), f)) {
+        if (path[0] != '#' && sscanf(path, "%u %u %64s", &n_want, &none_want, hexs) == 3) break;
+    }
+    fclose(f);
+    for (uint32_t h = 0; h <= 0xffffu; h++) {
+        if ((h & 3u) == 3u) continue;
+        uint32_t w = bil_bilisa64_expand_c((uint16_t)h);
+        none += w == 0u;
+        for (unsigned i = 0; i < 4; i++) b[n * 4u + i] = (uint8_t)(w >> (8u * i));
+        n++;
+    }
+    bil_sha256(b, n * 4u, d);
+    free(b);
+    for (unsigned i = 0; i < 32; i++) snprintf(path + 2 * i, 3, "%02x", d[i]);
+    CHECK(n == n_want && none == none_want, "cexpand counts %u/%u vs %u/%u", n, none, n_want, none_want);
+    CHECK(strcmp(path, hexs) == 0, "cexpand digest %s != %s", path, hexs);
+    printf("RV64C expansion: %u parcels, %u reserved, digest matches Rust expand_c\n", n, none);
+}
+
 static void run_lockstep(const char *dir)
 {
+    check_cexpand(dir);
     int named = 0, corpus = 0, xl = 0, xl_t2 = 0;
 
     lockstep_file(dir, "manifest.txt", 1, &named);

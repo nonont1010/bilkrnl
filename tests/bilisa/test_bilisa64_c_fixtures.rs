@@ -23,7 +23,7 @@ use bilkrnl_core::bilisa::workloads;
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::digest::hex32;
-use bilkrnl_core::isa::ExitReason;
+use bilkrnl_core::isa::{ExitReason, FaultKind};
 
 struct Case {
     name: String,
@@ -148,6 +148,88 @@ fn case(name: &str, caps: Cap, budget: ResourceBudget, w: &[u32]) -> Case {
         caps,
         budget,
     }
+}
+
+// --- RV64A / RV64C encoders (spec field layouts; independent of BilVm64::expand_c) --------
+
+fn amo(f5: u32, aqrl: u32, f3: u32, rd: u32, rs1: u32, rs2: u32) -> u32 {
+    (f5 << 27) | (aqrl << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | 0x2f
+}
+const LR: u32 = 0x02;
+const SC: u32 = 0x03;
+
+/// A program of 32-bit words (`W`) and 16-bit RV64C parcels (`H`), little-endian, unpadded.
+#[derive(Clone, Copy)]
+enum I {
+    W(u32),
+    H(u16),
+}
+fn mix(items: &[I]) -> Vec<u8> {
+    let mut b = Vec::new();
+    for i in items {
+        match *i {
+            I::W(w) => b.extend_from_slice(&w.to_le_bytes()),
+            I::H(h) => b.extend_from_slice(&h.to_le_bytes()),
+        }
+    }
+    b
+}
+fn case_mix(name: &str, budget: ResourceBudget, items: &[I]) -> Case {
+    Case { name: name.into(), code: mix(items), caps: Cap::Compute, budget }
+}
+fn bf(v: u32, hi: u32, lo: u32, at: u32) -> u16 {
+    (((v >> lo) & ((1 << (hi - lo + 1)) - 1)) << at) as u16
+}
+/// CI format: funct3 | imm[5] | rd | imm[4:0] | op
+fn c_ci(f3: u16, rd: u32, imm: i32, op: u16) -> u16 {
+    (f3 << 13) | bf(imm as u32, 5, 5, 12) | ((rd as u16) << 7) | bf(imm as u32, 4, 0, 2) | op
+}
+fn c_addi(rd: u32, imm: i32) -> u16 { c_ci(0, rd, imm, 1) }
+fn c_addiw(rd: u32, imm: i32) -> u16 { c_ci(1, rd, imm, 1) }
+fn c_li(rd: u32, imm: i32) -> u16 { c_ci(2, rd, imm, 1) }
+fn c_lui(rd: u32, imm6: i32) -> u16 { c_ci(3, rd, imm6, 1) }
+fn c_slli(rd: u32, sh: u32) -> u16 { c_ci(0, rd, sh as i32, 2) }
+fn c_addi16sp(imm: i32) -> u16 {
+    let u = imm as u32;
+    (3 << 13) | bf(u, 9, 9, 12) | (2 << 7) | bf(u, 4, 4, 6) | bf(u, 6, 6, 5) | bf(u, 8, 7, 3)
+        | bf(u, 5, 5, 2) | 1
+}
+fn c_addi4spn(rdp: u32, u: u32) -> u16 {
+    bf(u, 5, 4, 11) | bf(u, 9, 6, 7) | bf(u, 2, 2, 6) | bf(u, 3, 3, 5) | (((rdp - 8) as u16) << 2)
+}
+/// C.LW/C.SW (`f3` 2/6, word offset) and C.LD/C.SD (`f3` 3/7, doubleword offset).
+fn c_mem(f3: u16, r: u32, base: u32, u: u32) -> u16 {
+    let lo = if f3 & 1 == 0 { bf(u, 2, 2, 6) | bf(u, 6, 6, 5) } else { bf(u, 7, 6, 5) };
+    (f3 << 13) | bf(u, 5, 3, 10) | (((base - 8) as u16) << 7) | lo | (((r - 8) as u16) << 2)
+}
+fn c_lwsp(rd: u32, u: u32) -> u16 { (2 << 13) | bf(u, 5, 5, 12) | ((rd as u16) << 7) | bf(u, 4, 2, 4) | bf(u, 7, 6, 2) | 2 }
+fn c_ldsp(rd: u32, u: u32) -> u16 { (3 << 13) | bf(u, 5, 5, 12) | ((rd as u16) << 7) | bf(u, 4, 3, 5) | bf(u, 8, 6, 2) | 2 }
+fn c_swsp(rs2: u32, u: u32) -> u16 { (6 << 13) | bf(u, 5, 2, 9) | bf(u, 7, 6, 7) | ((rs2 as u16) << 2) | 2 }
+fn c_sdsp(rs2: u32, u: u32) -> u16 { (7 << 13) | bf(u, 5, 3, 10) | bf(u, 8, 6, 7) | ((rs2 as u16) << 2) | 2 }
+fn c_cr(b12: u16, rd: u32, rs2: u32) -> u16 { (4 << 13) | (b12 << 12) | ((rd as u16) << 7) | ((rs2 as u16) << 2) | 2 }
+fn c_mv(rd: u32, rs2: u32) -> u16 { c_cr(0, rd, rs2) }
+fn c_add(rd: u32, rs2: u32) -> u16 { c_cr(1, rd, rs2) }
+fn c_jr(rs1: u32) -> u16 { c_cr(0, rs1, 0) }
+fn c_jalr(rs1: u32) -> u16 { c_cr(1, rs1, 0) }
+const C_EBREAK: u16 = 0x9002;
+/// C.SRLI (0) / C.SRAI (1) / C.ANDI (2) on rd' (`imm` = shamt or 6-bit signed).
+fn c_cb_alu(f2: u16, rdp: u32, imm: i32) -> u16 {
+    (4 << 13) | bf(imm as u32, 5, 5, 12) | (f2 << 10) | (((rdp - 8) as u16) << 7) | bf(imm as u32, 4, 0, 2) | 1
+}
+/// C.SUB XOR OR AND (w = 0, k = 0..3) and C.SUBW ADDW (w = 1, k = 0..1).
+fn c_ca(w: u16, k: u16, rdp: u32, rs2p: u32) -> u16 {
+    (4 << 13) | (w << 12) | (3 << 10) | (((rdp - 8) as u16) << 7) | (k << 5) | (((rs2p - 8) as u16) << 2) | 1
+}
+fn c_j(off: i32) -> u16 {
+    let u = off as u32;
+    (5 << 13) | bf(u, 11, 11, 12) | bf(u, 4, 4, 11) | bf(u, 9, 8, 9) | bf(u, 10, 10, 8) | bf(u, 6, 6, 7)
+        | bf(u, 7, 7, 6) | bf(u, 3, 1, 3) | bf(u, 5, 5, 2) | 1
+}
+/// C.BEQZ (`ne` = 0) / C.BNEZ (`ne` = 1).
+fn c_bz(ne: u16, rs1p: u32, off: i32) -> u16 {
+    let u = off as u32;
+    ((6 + ne) << 13) | bf(u, 8, 8, 12) | bf(u, 4, 3, 10) | (((rs1p - 8) as u16) << 7) | bf(u, 7, 6, 5)
+        | bf(u, 2, 1, 3) | bf(u, 5, 5, 2) | 1
 }
 
 fn b1() -> ResourceBudget {
@@ -349,7 +431,9 @@ fn named_cases() -> Vec<Case> {
     v.push(case("d64_csr", c, b1(), &[0x3000_2073, EBREAK]));
     v.push(case("d64_missing_cap", Cap::None, b1(), &[addi(1, 0, 1), EBREAK]));
     v.push(case("d64_budget", c, ResourceBudget::new(16, 8, 1), &[SPIN]));
-    v.push(case("d64_pc_misalign", c, b1(), &[addi(1, 0, 2), enc_i(0x67, 0, 0, 1, 0), EBREAK]));
+    // IALIGN = 16: a jump to pc 2 is legal; the parcel there (upper half of the JALR) is 0x0000.
+    v.push(case("d64_jalr_halfword_target", c, b1(), &[addi(1, 0, 2), enc_i(0x67, 0, 0, 1, 0), EBREAK]));
+    ac_named_cases(&mut v);
     v.push(case("d64_pc_oob", c, b1(), &[addi(1, 0, 0x7ff), slli(1, 1, 9), enc_i(0x67, 0, 0, 1, 0)]));
     v.push(case("d64_ld_oob", c, b1(), &[addi(1, 0, -1), enc_i(0x03, 3, 2, 1, 0)]));
     v.push(case(
@@ -469,6 +553,103 @@ fn named_cases() -> Vec<Case> {
         });
     }
     v
+}
+
+/// RV64A and RV64C named edges. Arena: 1 page; data at 0x100.., x1 = 0x100 unless noted.
+fn ac_named_cases(v: &mut Vec<Case>) {
+    use I::{H, W};
+    let c = Cap::Compute;
+    let ld = |rd, rs1, off| enc_i(0x03, 3, rd, rs1, off);
+    let sd = |rs1, rs2, off| enc_s(3, rs1, rs2, off);
+    // value with bit 31 set in the low word, distinct high word: 0x1234_5678_8000_0005
+    let big = |r: u32| [lui(r, 0x12345), addi(r, r, 0x678), slli(r, r, 32), lui(6, 0x80000), addi(6, 6, 5),
+        slli(6, 6, 32), enc_i(0x13, 5, 6, 6, 32), enc_r(0x33, 0, 6, r, r, 6)];
+    // LR.D / SC.D success, then a second SC fails (reservation consumed).
+    v.push(case("d64_a_lr_sc", c, b1(), &[
+        addi(1, 0, 0x100), addi(5, 0, -7), sd(1, 5, 0),
+        amo(LR, 0, 3, 6, 1, 0), addi(7, 6, 100), amo(SC, 0, 3, 8, 1, 7),
+        amo(SC, 0, 3, 9, 1, 7), ld(10, 1, 0), EBREAK,
+    ]));
+    // SC without LR; SC to another address than the LR (both fail, memory untouched).
+    v.push(case("d64_a_sc_fail", c, b1(), &[
+        addi(1, 0, 0x100), addi(2, 0, 0x108), addi(7, 0, 55),
+        amo(SC, 0, 3, 5, 1, 7),
+        amo(LR, 0, 3, 6, 1, 0), amo(SC, 0, 3, 8, 2, 7), amo(SC, 0, 3, 9, 1, 7),
+        ld(10, 1, 0), ld(11, 2, 0), EBREAK,
+    ]));
+    // LR.W sign-extends; SC.W stores the low word only; aq/rl bits accepted.
+    let mut w = vec![addi(1, 0, 0x100)];
+    w.extend(big(5));
+    w.extend([sd(1, 5, 0), amo(LR, 3, 2, 6, 1, 0), addi(7, 0, -2), amo(SC, 1, 2, 8, 1, 7), ld(9, 1, 0), EBREAK]);
+    v.push(case("d64_a_lr_sc_w", c, b1(), &w));
+    // Every AMO op, .W and .D: rd gets the old value, memory gets op(old, rs2).
+    for (f3, sfx) in [(2u32, "w"), (3, "d")] {
+        for (f5, op) in [(0x00u32, "add"), (0x01, "swap"), (0x04, "xor"), (0x0c, "and"), (0x08, "or"),
+            (0x10, "min"), (0x14, "max"), (0x18, "minu"), (0x1c, "maxu")] {
+            let mut w = vec![addi(1, 0, 0x100)];
+            w.extend(big(5));
+            w.extend([sd(1, 5, 0), addi(7, 0, -3), amo(f5, 0, f3, 8, 1, 7), ld(9, 1, 0),
+                addi(7, 0, 9), amo(f5, 2, f3, 10, 1, 7), ld(11, 1, 0), EBREAK]);
+            v.push(case(&format!("d64_a_amo{op}_{sfx}"), c, b1(), &w));
+        }
+    }
+    // rd == rs2 and rd == rs1: the old value lands in rd after the address/source were read.
+    v.push(case("d64_a_amo_rd_alias", c, b1(), &[
+        addi(1, 0, 0x100), addi(5, 0, 40), sd(1, 5, 0), addi(7, 0, 2),
+        amo(0x00, 0, 3, 7, 1, 7), amo(0x01, 0, 3, 1, 1, 7), ld(9, 0, 0x100), EBREAK,
+    ]));
+    // Faults: misaligned (MemOob), outside the arena (MemOob), bad encodings (IllegalInsn).
+    v.push(case("d64_a_amo_misaligned", c, b1(), &[addi(1, 0, 0x104), amo(0x00, 0, 3, 5, 1, 0), EBREAK]));
+    v.push(case("d64_a_lr_misaligned", c, b1(), &[addi(1, 0, 0x102), amo(LR, 0, 2, 5, 1, 0), EBREAK]));
+    v.push(case("d64_a_sc_misaligned", c, b1(), &[addi(1, 0, 0x101), amo(SC, 0, 3, 5, 1, 0), EBREAK]));
+    v.push(case("d64_a_amo_oob", c, b1(), &[lui(1, 1), amo(0x01, 0, 3, 5, 1, 0), EBREAK]));
+    v.push(case("d64_a_lr_rs2_illegal", c, b1(), &[addi(1, 0, 0x100), amo(LR, 0, 3, 5, 1, 1), EBREAK]));
+    v.push(case("d64_a_funct5_illegal", c, b1(), &[addi(1, 0, 0x100), amo(0x05, 0, 3, 5, 1, 0), EBREAK]));
+    v.push(case("d64_a_funct3_illegal", c, b1(), &[addi(1, 0, 0x100), amo(0x00, 0, 4, 5, 1, 0), EBREAK]));
+
+    // RV64C. ALU: every CI/CR/CB/CA form, incl. ADDIW/SUBW/ADDW sign extension.
+    v.push(case_mix("d64_c_alu", b1(), &[
+        H(c_li(8, -5)), H(c_addi(8, 31)), H(c_lui(9, -1)), H(c_addiw(9, 1)), H(c_slli(9, 33)),
+        H(c_mv(10, 9)), H(c_add(10, 8)), H(c_li(11, 7)), H(c_cb_alu(0, 10, 3)), H(c_cb_alu(1, 9, 40)),
+        H(c_cb_alu(2, 11, -2)), H(c_ca(0, 0, 8, 11)), H(c_ca(0, 1, 11, 10)), H(c_ca(0, 2, 12, 9)),
+        H(c_ca(0, 3, 13, 10)), W(lui(14, 0x7ffff)), H(c_addiw(14, 31)), H(c_addiw(14, 31)),
+        H(c_ca(1, 0, 15, 14)), H(c_ca(1, 1, 14, 14)), H(c_addi(0, 3)), H(c_slli(0, 1)), H(0x0001),
+        H(C_EBREAK),
+    ]));
+    // Memory: ADDI4SPN / ADDI16SP and every compressed load/store.
+    v.push(case_mix("d64_c_mem", b1(), &[
+        W(addi(2, 0, 0x200)), H(c_addi16sp(-64)), H(c_addi4spn(8, 64)), H(c_addi4spn(9, 1020)),
+        H(c_li(10, -9)), H(c_sdsp(10, 8)), H(c_swsp(10, 252)), H(c_ldsp(11, 8)), H(c_lwsp(12, 252)),
+        H(c_ldsp(13, 504)), H(c_mem(7, 10, 8, 248)), H(c_mem(6, 10, 8, 124)), H(c_mem(3, 14, 8, 248)),
+        H(c_mem(2, 15, 8, 124)), H(c_lui(5, 0x1f)), H(c_mem(7, 15, 8, 0)), H(C_EBREAK),
+    ]));
+    // Control flow: C.J / C.BEQZ / C.BNEZ both ways, C.JALR link = pc + 2, C.JR, a 32-bit insn
+    // at pc % 4 == 2, and a 32-bit JAL to a halfword target.
+    v.push(case_mix("d64_c_jumps", b1(), &[
+        H(c_li(8, 0)), H(c_bz(0, 8, 6)), H(c_li(9, 1)), H(c_li(9, 2)), H(c_bz(1, 8, 4)), H(c_li(10, 3)),
+        H(c_j(4)), H(c_li(10, 4)), W(addi(11, 0, 22)), H(c_jalr(11)), H(c_li(12, 5)), H(c_li(12, 6)),
+        W(enc_j(13, 4)), H(c_li(14, 7)), H(c_li(14, 8)), W(addi(5, 0, 42)), H(c_jr(5)), H(c_li(15, 1)),
+        H(C_EBREAK),
+    ]));
+    // Backward C.J / C.BNEZ loop.
+    v.push(case_mix("d64_c_loop", ResourceBudget::new(200, 8, 1), &[
+        H(c_li(8, 10)), H(c_li(9, 0)), H(c_add(9, 8)), H(c_addi(8, -1)), H(c_bz(1, 8, -4)), H(c_j(2)),
+        H(C_EBREAK),
+    ]));
+    // Reserved / F-D parcels: IllegalInsn(parcel).
+    for (name, h) in [("zero", 0x0000u16), ("addi4spn_0", 0x0004), ("fld", 0x2000), ("q0_f3_4", 0x8000),
+        ("addiw_x0", 0x2001), ("addi16sp_0", 0x6101), ("lui_0", 0x6081), ("subw_rsv", 0x9c41),
+        ("lwsp_x0", 0x4002), ("ldsp_x0", 0x6002), ("jr_x0", 0x8002), ("fsdsp", 0xa002)] {
+        v.push(case_mix(&format!("d64_c_rsv_{name}"), b1(), &[H(c_li(8, 1)), H(h), H(C_EBREAK)]));
+    }
+    // A 32-bit word straddling the end of the arena (second parcel outside): PcOob at its pc.
+    v.push(case_mix("d64_c_fetch_straddle", b1(), &[
+        W(lui(1, 1)), W(addi(5, 0, 0x13)), W(enc_s(1, 1, 5, -2)), W(enc_i(0x67, 0, 0, 1, -2)),
+    ]));
+    // The last parcel of the arena is a full compressed insn (no second fetch): it executes.
+    v.push(case_mix("d64_c_fetch_tail", b1(), &[
+        W(lui(1, 1)), W(lui(5, 4)), W(addi(5, 5, 0x505)), W(enc_s(1, 1, 5, -2)), W(enc_i(0x67, 0, 0, 1, -2)),
+    ]));
 }
 
 // --- deterministic random RV64IM corpus -------------------------------------------------
@@ -657,6 +838,95 @@ fn corpus_cases() -> Vec<Case> {
     v
 }
 
+const CORPUS_AC_N: u32 = 160;
+
+/// A random RV64C parcel; jumps (C.J / branches / C.JR / C.JALR) are kept rare so most programs
+/// run on. Any parcel is allowed, reserved ones included.
+fn rand_parcel(r: &mut Rng) -> u16 {
+    loop {
+        let h = r.next() as u16;
+        if h & 3 == 3 {
+            continue;
+        }
+        let (q, f3) = (h & 3, h >> 13);
+        let jump = (q == 1 && f3 >= 5) || (q == 2 && f3 == 4 && (h >> 2) & 0x1f == 0 && (h >> 7) & 0x1f != 0);
+        if jump && r.below(6) != 0 {
+            continue;
+        }
+        // Mostly decodable parcels (generation-time filter only; the oracle still runs all).
+        if bilkrnl_core::bilisa::bilisa64::expand_c(h).is_none() && r.below(16) != 0 {
+            continue;
+        }
+        return h;
+    }
+}
+
+/// RV64A on the prelude bases x1..x4 (x1 8-aligned, x2/x3 arbitrary, x4 near the arena top):
+/// a mix of successes, misaligned and out-of-arena faults, LR/SC pairs.
+fn rand_amo(r: &mut Rng, p: &mut Vec<I>) {
+    let rd = 5 + r.below(4);
+    // mostly an 8-aligned in-arena base (x1, x8..x15); sometimes x2..x4 (misaligned / near top)
+    let base = match r.below(8) {
+        0 => 2 + r.below(3),
+        1..=3 => 1,
+        _ => 8 + r.below(8),
+    };
+    let src = r.below(16);
+    let f3 = 2 + r.below(2);
+    const F5: [u32; 11] = [0x00, 0x01, 0x04, 0x0c, 0x08, 0x10, 0x14, 0x18, 0x1c, LR, SC];
+    match r.below(8) {
+        0 | 1 => {
+            p.push(I::W(amo(LR, r.below(4), f3, rd, base, 0)));
+            if r.below(3) == 0 {
+                p.push(I::W(enc_i(0x13, 0, 5 + r.below(4), src, r.simm(8))));
+            }
+            let b2 = if r.below(5) == 0 { 8 + r.below(8) } else { base };
+            p.push(I::W(amo(SC, r.below(4), 2 + r.below(2), 5 + r.below(4), b2, src)));
+        }
+        _ => p.push(I::W(amo(F5[r.below(11) as usize], r.below(4), f3, rd, base, src))),
+    }
+}
+
+fn corpus_ac_cases() -> Vec<Case> {
+    let mut r = Rng(0xbb67_ae85_84ca_a73b);
+    let mut v = Vec::new();
+    for i in 0..CORPUS_AC_N {
+        let mut p: Vec<I> = Vec::new();
+        p.push(I::W(addi(1, 0, 0x80 + (r.below(8) * 8) as i32)));
+        p.push(I::W(addi(2, 0, 0x100 + r.below(0x40) as i32)));
+        p.push(I::W(addi(3, 0, r.below(10) as i32)));
+        p.push(I::W(addi(4, 0, 0x7e0 + r.below(0x20) as i32)));
+        for reg in 5..=15 {
+            p.push(I::W(lui(reg, r.below(0x100000))));
+            p.push(I::W(addi(reg, reg, r.simm(12))));
+            if r.below(2) == 0 {
+                p.push(I::W(slli(reg, reg, 1 + r.below(63))));
+            }
+        }
+        // x8..x15 (the C.* rd'/rs1' registers) as in-arena 8-aligned addresses half the time
+        for reg in 8..=15 {
+            if r.below(8) != 0 {
+                p.push(I::W(addi(reg, 0, (0x100 + 8 * r.below(0x40)) as i32)));
+            }
+        }
+        for _ in 0..(6 + r.below(14)) {
+            match r.below(10) {
+                0..=4 => p.push(I::H(rand_parcel(&mut r))),
+                5..=7 => rand_amo(&mut r, &mut p),
+                _ => p.push(I::W(tame_word(&mut r))),
+            }
+        }
+        p.push(if r.below(2) == 0 { I::H(C_EBREAK) } else { I::W(EBREAK) });
+        v.push(Case {
+            name: format!("corpus64ac_{i:03}"),
+            code: mix(&p),
+            caps: [Cap::Compute, Cap::IoOutBounded][r.below(2) as usize],
+            budget: ResourceBudget::new([64u64, 128, 128, 200][r.below(4) as usize], 8, [1u16, 1, 2][r.below(3) as usize]),
+        });
+    }
+    v
+}
+
 fn manifest() -> String {
     let mut m = String::from(
         "# DRAFT bilisa64/draft named cases (unsealed; may change). Generated by\n\
@@ -672,13 +942,24 @@ fn manifest() -> String {
 
 fn corpus() -> String {
     let mut s = String::from(
-        "# DRAFT bilisa64/draft deterministic RV64IM + custom-3 corpus (xorshift64*, unsealed; may change).\n\
+        "# DRAFT bilisa64/draft deterministic RV64IM + custom-3 corpus, then RV64A/C lines 320.. (xorshift64*, unsealed; may change).\n\
          # caps max_cycles pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest code_hex\n",
     );
     let mut kinds = [0usize; 3];
     let mut faults = std::collections::BTreeSet::new();
     let mut with_out = 0usize;
-    for c in corpus_cases() {
+    let (mut ac_halt, mut ac_faults) = (0usize, std::collections::BTreeSet::new());
+    for c in corpus_ac_cases() {
+        let (_, tag, fault, _) = result_fields(&c);
+        ac_halt += (tag == 0) as usize;
+        if tag == 2 {
+            ac_faults.insert(fault);
+        }
+    }
+    eprintln!("A/C corpus: {ac_halt} halts, faults {ac_faults:?}");
+    assert!(ac_halt > 20, "A/C corpus halts: {ac_halt}");
+    assert!(ac_faults.len() >= 3, "A/C corpus fault variety: {ac_faults:?}");
+    for c in corpus_cases().into_iter().chain(corpus_ac_cases()) {
         let (line, tag, fault, out_len) = result_fields(&c);
         with_out += (out_len > 0) as usize;
         kinds[tag as usize] += 1;
@@ -715,10 +996,30 @@ fn check_or_write(name: &str, want: &str) {
     );
 }
 
+/// SHA-256 over the RV64C expansion of every 16-bit value with `h[1:0] != 0b11`, in order, as
+/// u32 LE (0 for a reserved parcel). The C body's independent `bil_bilisa64_expand_c` must hash
+/// to the same value (all 49152 parcels, not just the ones the programs happen to execute).
+fn cexpand() -> String {
+    let mut b = Vec::with_capacity(49152 * 4);
+    for h in 0..=u16::MAX {
+        if h & 3 != 3 {
+            let w = bilkrnl_core::bilisa::bilisa64::expand_c(h).unwrap_or(0);
+            b.extend_from_slice(&w.to_le_bytes());
+        }
+    }
+    let n = b.len() / 4;
+    let none = (0..=u16::MAX).filter(|&h| h & 3 != 3 && bilkrnl_core::bilisa::bilisa64::expand_c(h).is_none()).count();
+    format!(
+        "# DRAFT bilisa64/draft RV64C expansion table digest (unsealed). parcels reserved sha256\n{n} {none} {}\n",
+        hex32(&bilkrnl_core::digest::sha256(&b))
+    )
+}
+
 #[test]
 fn bilisa64_c_fixtures_match_rust_oracle() {
     check_or_write("manifest.txt", &manifest());
     check_or_write("corpus.txt", &corpus());
+    check_or_write("cexpand.txt", &cexpand());
 }
 
 /// Case table sanity.
@@ -730,4 +1031,79 @@ fn bilisa64_named_cases_all_construct_and_are_unique() {
     names.dedup();
     assert_eq!(names.len(), cases.len(), "duplicate case names");
     assert!(cases.len() >= 60);
+}
+
+/// Spec-derived end states for the A/C named cases (independent of the lockstep: catches a bug
+/// shared by the Rust and C bodies).
+#[test]
+fn bilisa64_ac_named_semantics() {
+    let cases = named_cases();
+    let run = |name: &str| {
+        let c = cases.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name}"));
+        let mut vm = BilVm64::new(&c.code, 0, c.budget, c.caps).unwrap();
+        let r = vm.run();
+        (vm, r.exit)
+    };
+    let ld = |vm: &BilVm64, a: usize| u64::from_le_bytes(vm.mem[a..a + 8].try_into().unwrap());
+    let big = 0x1234_5678_8000_0005u64;
+
+    let (vm, e) = run("d64_a_lr_sc");
+    assert_eq!(e, ExitReason::Halt);
+    assert_eq!((vm.x[6], vm.x[8], vm.x[9], vm.x[10]), ((-7i64) as u64, 0, 1, 93));
+    let (vm, _) = run("d64_a_sc_fail");
+    assert_eq!((vm.x[5], vm.x[8], vm.x[9], vm.x[10], vm.x[11]), (1, 1, 1, 0, 0));
+    let (vm, _) = run("d64_a_lr_sc_w");
+    assert_eq!((vm.x[6], vm.x[8], vm.x[9]), (0xffff_ffff_8000_0005, 0, 0x1234_5678_ffff_fffe));
+    // .W ops see old = sext(0x8000_0005) and only rewrite the low word.
+    let w_old = 0xffff_ffff_8000_0005u64;
+    let m3 = (-3i64) as u64;
+    for (op, new_w, new_d) in [
+        ("add", 0x8000_0002u64, big.wrapping_sub(3)),
+        ("swap", 0xffff_fffd, m3),
+        ("min", 0x8000_0005, big.min(m3) as i64 as u64), // signed: big > 0 > -3 ⇒ -3 for .D
+        ("maxu", 0xffff_fffd, m3),
+        ("minu", 0x8000_0005, big),
+    ] {
+        let (vm, e) = run(&format!("d64_a_amo{op}_w"));
+        assert_eq!(e, ExitReason::Halt, "{op}_w");
+        assert_eq!(vm.x[8], w_old, "{op}_w rd");
+        assert_eq!(vm.x[9], (big & !0xffff_ffff) | new_w, "{op}_w mem");
+        let (vm, _) = run(&format!("d64_a_amo{op}_d"));
+        assert_eq!(vm.x[8], big, "{op}_d rd");
+        let want = if op == "min" { m3 } else { new_d };
+        assert_eq!(vm.x[9], want, "{op}_d mem");
+    }
+    let (vm, _) = run("d64_a_amo_rd_alias");
+    assert_eq!((vm.x[7], vm.x[1], vm.x[9]), (40, 42, 40));
+    for n in ["d64_a_amo_misaligned", "d64_a_lr_misaligned", "d64_a_sc_misaligned", "d64_a_amo_oob"] {
+        assert_eq!(run(n).1, ExitReason::Fault(FaultKind::MemOob), "{n}");
+    }
+    let (_, e) = run("d64_a_funct5_illegal");
+    assert!(matches!(e, ExitReason::Fault(FaultKind::IllegalInsn(w)) if w & 0x7f == 0x2f));
+
+    let (vm, e) = run("d64_c_jumps");
+    assert_eq!(e, ExitReason::Halt);
+    assert_eq!(vm.pc, 42);
+    assert_eq!(
+        (vm.x[9], vm.x[10], vm.x[1], vm.x[12], vm.x[13], vm.x[14], vm.x[15]),
+        (0, 3, 22, 6, 30, 8, 0)
+    );
+    let (vm, e) = run("d64_c_loop");
+    assert_eq!((e, vm.x[9], vm.x[8]), (ExitReason::Halt, 55, 0));
+    let (vm, _) = run("d64_c_alu");
+    // x8 = (-5 + 31) - (7 & -2); C.SUBW 0 - 0x7fff_f03e and C.ADDW 2 * 0x7fff_f03e sign-extend.
+    assert_eq!((vm.x[8], vm.x[15], vm.x[14]), (20, 0xffff_ffff_8000_0fc2, 0xffff_ffff_ffff_e07c));
+    let (vm, _) = run("d64_c_mem");
+    assert_eq!((vm.x[2], vm.x[8], vm.x[9]), (0x1c0, 0x200, 0x1c0 + 1020));
+    let m9 = (-9i64) as u64;
+    assert_eq!((vm.x[11], vm.x[12], vm.x[14], vm.x[15]), (m9, m9, m9, m9));
+    assert_eq!(ld(&vm, 0x1c8), m9);
+    for (n, h) in [("zero", 0u32), ("fld", 0x2000), ("addiw_x0", 0x2001), ("jr_x0", 0x8002)] {
+        let (vm, e) = run(&format!("d64_c_rsv_{n}"));
+        assert_eq!((e, vm.pc), (ExitReason::Fault(FaultKind::IllegalInsn(h)), 2), "{n}");
+    }
+    let (vm, e) = run("d64_c_fetch_straddle");
+    assert_eq!((e, vm.pc), (ExitReason::Fault(FaultKind::PcOob), 4094));
+    let (vm, e) = run("d64_c_fetch_tail");
+    assert_eq!((e, vm.pc, vm.x[10]), (ExitReason::Fault(FaultKind::PcOob), 4096, 1));
 }

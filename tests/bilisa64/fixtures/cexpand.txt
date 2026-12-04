@@ -1,0 +1,2 @@
+# DRAFT bilisa64/draft RV64C expansion table digest (unsealed). parcels reserved sha256
+49152 10601 89886db4b56b108ba43fd92409ebd18b267ac99126b9d31e541c5227b0087712

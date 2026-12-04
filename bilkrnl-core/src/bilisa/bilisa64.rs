@@ -14,7 +14,8 @@
 //! `bilisa/2` custom-3 Crucible control ops (`bil.weaken` / `bil.out` / `bil.out_buf`,
 //! `docs/isa/bilisa-rv32i.md` §7.1) with the same encodings, strict decode, charge order and
 //! fault mapping, widened to 64-bit registers (see [`BilVm64::exec_custom3`]). custom-1 is
-//! unallocated (illegal); no A/C. **RV64M** (`MUL*`/`DIV*`/`REM*` and the `*W` forms) is live with
+//! unallocated (illegal). **RV64A** (`LR`/`SC`/`AMO*`, `.W`/`.D`; see [`BilVm64::amo`]) and
+//! **RV64C** (IALIGN = 16; every RV64C parcel except the F/D forms, see [`expand_c`]) are live. **RV64M** (`MUL*`/`DIV*`/`REM*` and the `*W` forms) is live with
 //! standard RISC-V results (division by zero and signed overflow do not trap) at the flat 1-cycle
 //! draft tariff.
 //!
@@ -73,6 +74,9 @@ pub struct BilVm64 {
     pub xl_sys: XlSysState,
     /// [`BilTariff::Flat1`] (default) or [`BilTariff::XlPulse`]; never `XlDraft` on RV64.
     tariff: BilTariff,
+    /// RV64A `LR` reservation: the exact address of the last `LR.W`/`LR.D`, cleared by every `SC`.
+    /// Not architectural state for the digests.
+    pub resv: Option<u64>,
 }
 
 fn sx12(insn: u32) -> i64 {
@@ -133,7 +137,7 @@ impl BilVm64 {
         if mem_bytes == 0 || mem_bytes > MAX_LINEAR_BYTES {
             return Err(FaultKind::MemOob);
         }
-        if (entry >= code.len() as u64 && !code.is_empty()) || entry & 3 != 0 {
+        if (entry >= code.len() as u64 && !code.is_empty()) || entry & 1 != 0 {
             return Err(FaultKind::PcOob);
         }
         if code.len() > mem_bytes {
@@ -152,6 +156,7 @@ impl BilVm64 {
             code_digest: sha256(code),
             xl_sys: XlSysState::default(),
             tariff,
+            resv: None,
         })
     }
 
@@ -171,15 +176,25 @@ impl BilVm64 {
         }
     }
 
-    fn fetch(&self) -> Result<u32, FaultKind> {
-        if self.pc & 3 != 0 || self.pc > usize::MAX as u64 - 4 {
+    /// IALIGN = 16 (RV64C): a 16-bit parcel at `pc`; if its low bits are `0b11` the second parcel
+    /// at `pc + 2` completes a 32-bit word. Returns `(word, 2 | 4)`; either parcel outside the
+    /// arena is `PcOob`.
+    fn fetch(&self) -> Result<(u32, u64), FaultKind> {
+        let parcel = |a: u64| -> Result<u32, FaultKind> {
+            let o = usize::try_from(a).map_err(|_| FaultKind::PcOob)?;
+            match self.mem.get(o..o.checked_add(2).ok_or(FaultKind::PcOob)?) {
+                Some(b) => Ok(u16::from_le_bytes([b[0], b[1]]) as u32),
+                None => Err(FaultKind::PcOob),
+            }
+        };
+        if self.pc & 1 != 0 {
             return Err(FaultKind::PcOob);
         }
-        let o = self.pc as usize;
-        match self.mem.get(o..o + 4) {
-            Some(b) => Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-            None => Err(FaultKind::PcOob),
+        let lo = parcel(self.pc)?;
+        if lo & 3 != 3 {
+            return Ok((lo, 2));
         }
+        Ok((lo | parcel(self.pc.wrapping_add(2))? << 16, 4))
     }
 
     fn mem_range(&mut self, addr: u64, n: usize) -> Result<usize, FaultKind> {
@@ -293,14 +308,21 @@ impl BilVm64 {
             return Err(FaultKind::MissingCap);
         }
         let pc = self.pc;
-        let insn = self.fetch()?;
+        let (word, len) = self.fetch()?;
+        // RV64C: expand a 16-bit parcel to its 32-bit equivalent; reserved / F-D parcels fault
+        // with the parcel (zero-extended) as the payload, as RISC-V `mtval` does.
+        let insn = if len == 2 {
+            expand_c(word as u16).ok_or(FaultKind::IllegalInsn(word))?
+        } else {
+            word
+        };
         let illegal = || Err(FaultKind::IllegalInsn(insn));
         let rd = ((insn >> 7) & 0x1f) as usize;
         let f3 = (insn >> 12) & 7;
         let rs1 = ((insn >> 15) & 0x1f) as usize;
         let rs2 = ((insn >> 20) & 0x1f) as usize;
         let f7 = insn >> 25;
-        let next = pc.wrapping_add(4);
+        let next = pc.wrapping_add(len);
         let a = self.rr(rs1);
         let b = self.rr(rs2);
         let imm = sx12(insn);
@@ -418,6 +440,10 @@ impl BilVm64 {
                     return illegal();
                 }
             }
+            0x2f => {
+                let v = self.amo(insn, f3, a, b)?;
+                self.rw(rd, v);
+            }
             0x7b => self.exec_custom3(insn)?,
             // XL_GFX: tariff-independent, as on `bilisa/2`.
             0x0b => super::xl_gfx::execute(self, insn).map_err(|k| xl_fault(k, insn))?,
@@ -440,6 +466,59 @@ impl BilVm64 {
         Ok(None)
     }
 
+    /// RV64A (`AMO` major opcode, `funct3` 2 = `.W`, 3 = `.D`; `aq`/`rl` accepted and ignored —
+    /// one hart). Returns the value for `rd`. Fault order: illegal encoding, then a misaligned
+    /// address (`MemOob`: RISC-V requires natural alignment here, unlike plain loads/stores),
+    /// then the arena bounds check (also for an `SC` that will fail). `LR` reserves its exact
+    /// address; `SC` succeeds (`rd = 0`) iff that reservation is held at the same address
+    /// (either width), otherwise writes nothing and returns 1; every `SC` drops the reservation.
+    /// Ordinary stores do not break it. `.W` results are sign-extended.
+    fn amo(&mut self, insn: u32, f3: u32, addr: u64, src: u64) -> Result<u64, FaultKind> {
+        let f5 = insn >> 27;
+        let n: usize = match f3 {
+            2 => 4,
+            3 => 8,
+            _ => return Err(FaultKind::IllegalInsn(insn)),
+        };
+        let lr = f5 == 0x02;
+        if !matches!(f5, 0x00 | 0x01 | 0x03 | 0x04 | 0x08 | 0x0c | 0x10 | 0x14 | 0x18 | 0x1c)
+            && !(lr && (insn >> 20) & 0x1f == 0)
+        {
+            return Err(FaultKind::IllegalInsn(insn));
+        }
+        if addr & (n as u64 - 1) != 0 {
+            return Err(FaultKind::MemOob);
+        }
+        let ext = |v: u64| if n == 4 { sext32(v as u32) } else { v };
+        if f5 == 0x03 {
+            self.mem_range(addr, n)?;
+            let ok = self.resv.take() == Some(addr);
+            if ok {
+                self.store(addr, src, n)?;
+            }
+            return Ok(!ok as u64);
+        }
+        let old = ext(self.load(addr, n)?);
+        if lr {
+            self.resv = Some(addr);
+            return Ok(old);
+        }
+        let s = ext(src);
+        let new = match f5 {
+            0x01 => s,
+            0x00 => old.wrapping_add(s),
+            0x04 => old ^ s,
+            0x0c => old & s,
+            0x08 => old | s,
+            0x10 => (old as i64).min(s as i64) as u64,
+            0x14 => (old as i64).max(s as i64) as u64,
+            0x18 => old.min(s),
+            _ => old.max(s), // 0x1c
+        };
+        self.store(addr, new, n)?;
+        Ok(old)
+    }
+
     pub fn run(&mut self) -> EnclaveResult {
         let exit = loop {
             match self.step() {
@@ -458,6 +537,120 @@ impl BilVm64 {
             caps_at_exit: self.caps,
         }
     }
+}
+
+/// RV64C: the 32-bit equivalent of a 16-bit parcel (`parcel[1:0] != 0b11`), or `None` for a
+/// reserved / illegal parcel (including `0x0000` and the F/D forms; there is no F/D). HINT
+/// encodings (`rd = x0`, `C.NOP`, shamt 0) expand to their no-effect base forms.
+pub fn expand_c(h: u16) -> Option<u32> {
+    let h = h as u32;
+    let bit = |i: u32| (h >> i) & 1;
+    let bits = |hi: u32, lo: u32| (h >> lo) & ((1 << (hi - lo + 1)) - 1);
+    let rdp = 8 + bits(4, 2); // rd' / rs2'
+    let rs1p = 8 + bits(9, 7); // rs1' / rd'
+    let rd = bits(11, 7);
+    let rs2 = bits(6, 2);
+    let i_ = |op: u32, f3: u32, rd: u32, rs1: u32, imm: i32| {
+        ((imm as u32 & 0xfff) << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+    };
+    let r_ = |op: u32, f7: u32, f3: u32, rd: u32, rs1: u32, rs2: u32| {
+        (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+    };
+    let s_ = |f3: u32, rs1: u32, rs2: u32, imm: u32| {
+        ((imm >> 5) << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | ((imm & 0x1f) << 7) | 0x23
+    };
+    let b_ = |f3: u32, rs1: u32, imm: i32| {
+        let u = imm as u32;
+        (((u >> 12) & 1) << 31)
+            | (((u >> 5) & 0x3f) << 25)
+            | (rs1 << 15)
+            | (f3 << 12)
+            | (((u >> 1) & 0xf) << 8)
+            | (((u >> 11) & 1) << 7)
+            | 0x63
+    };
+    let sx = |v: u32, width: u32| ((v << (32 - width)) as i32) >> (32 - width);
+    let imm6 = sx((bit(12) << 5) | rs2, 6);
+    let shamt = (bit(12) << 5) | rs2;
+    let w = match (h & 3, h >> 13) {
+        // ---- quadrant 0
+        (0, 0) => {
+            let u = (bits(12, 11) << 4) | (bits(10, 7) << 6) | (bit(6) << 2) | (bit(5) << 3);
+            if u == 0 {
+                return None; // includes the all-zero parcel
+            }
+            i_(0x13, 0, rdp, 2, u as i32) // C.ADDI4SPN
+        }
+        (0, 2) => i_(0x03, 2, rdp, rs1p, ((bits(12, 10) << 3) | (bit(6) << 2) | (bit(5) << 6)) as i32),
+        (0, 3) => i_(0x03, 3, rdp, rs1p, ((bits(12, 10) << 3) | (bits(6, 5) << 6)) as i32),
+        (0, 6) => s_(2, rs1p, rdp, (bits(12, 10) << 3) | (bit(6) << 2) | (bit(5) << 6)),
+        (0, 7) => s_(3, rs1p, rdp, (bits(12, 10) << 3) | (bits(6, 5) << 6)),
+        (0, _) => return None, // C.FLD / reserved / C.FSD
+        // ---- quadrant 1
+        (1, 0) => i_(0x13, 0, rd, rd, imm6), // C.ADDI / C.NOP
+        (1, 1) if rd != 0 => i_(0x1b, 0, rd, rd, imm6), // C.ADDIW
+        (1, 1) => return None, // C.ADDIW rd = x0 is reserved
+        (1, 2) => i_(0x13, 0, rd, 0, imm6), // C.LI
+        (1, 3) if rd == 2 => {
+            let u = (bit(12) << 9) | (bit(6) << 4) | (bit(5) << 6) | (bits(4, 3) << 7) | (bit(2) << 5);
+            if u == 0 {
+                return None;
+            }
+            i_(0x13, 0, 2, 2, sx(u, 10)) // C.ADDI16SP
+        }
+        (1, 3) => {
+            if (bit(12) | rs2) == 0 {
+                return None;
+            }
+            ((sx((bit(12) << 5) | rs2, 6) as u32) << 12) | (rd << 7) | 0x37 // C.LUI
+        }
+        (1, 4) => match (bits(11, 10), bit(12), bits(6, 5)) {
+            (0, _, _) => i_(0x13, 5, rs1p, rs1p, shamt as i32), // C.SRLI
+            (1, _, _) => i_(0x13, 5, rs1p, rs1p, (0x400 | shamt) as i32), // C.SRAI
+            (2, _, _) => i_(0x13, 7, rs1p, rs1p, imm6), // C.ANDI
+            (_, 0, 0) => r_(0x33, 0x20, 0, rs1p, rs1p, rdp), // C.SUB
+            (_, 0, 1) => r_(0x33, 0, 4, rs1p, rs1p, rdp), // C.XOR
+            (_, 0, 2) => r_(0x33, 0, 6, rs1p, rs1p, rdp), // C.OR
+            (_, 0, _) => r_(0x33, 0, 7, rs1p, rs1p, rdp), // C.AND
+            (_, _, 0) => r_(0x3b, 0x20, 0, rs1p, rs1p, rdp), // C.SUBW
+            (_, _, 1) => r_(0x3b, 0, 0, rs1p, rs1p, rdp), // C.ADDW
+            _ => return None,
+        },
+        (1, 5) => {
+            let u = (bit(12) << 11)
+                | (bit(11) << 4)
+                | (bits(10, 9) << 8)
+                | (bit(8) << 10)
+                | (bit(7) << 6)
+                | (bit(6) << 7)
+                | (bits(5, 3) << 1)
+                | (bit(2) << 5);
+            let o = sx(u, 12) as u32;
+            (((o >> 20) & 1) << 31) | (((o >> 1) & 0x3ff) << 21) | (((o >> 11) & 1) << 20)
+                | (((o >> 12) & 0xff) << 12)
+                | 0x6f // C.J
+        }
+        (1, f3) => {
+            let u = (bit(12) << 8) | (bits(11, 10) << 3) | (bits(6, 5) << 6) | (bits(4, 3) << 1) | (bit(2) << 5);
+            b_(f3 - 6, rs1p, sx(u, 9)) // C.BEQZ (6) / C.BNEZ (7)
+        }
+        // ---- quadrant 2
+        (2, 0) => i_(0x13, 1, rd, rd, shamt as i32), // C.SLLI
+        (2, 2) if rd != 0 => i_(0x03, 2, rd, 2, ((bit(12) << 5) | (bits(6, 4) << 2) | (bits(3, 2) << 6)) as i32),
+        (2, 3) if rd != 0 => i_(0x03, 3, rd, 2, ((bit(12) << 5) | (bits(6, 5) << 3) | (bits(4, 2) << 6)) as i32),
+        (2, 4) => match (bit(12), rd, rs2) {
+            (0, 0, 0) => return None,
+            (0, _, 0) => i_(0x67, 0, 0, rd, 0), // C.JR
+            (0, _, _) => r_(0x33, 0, 0, rd, 0, rs2), // C.MV
+            (_, 0, 0) => 0x0010_0073, // C.EBREAK
+            (_, _, 0) => i_(0x67, 0, 1, rd, 0), // C.JALR
+            _ => r_(0x33, 0, 0, rd, rd, rs2), // C.ADD
+        },
+        (2, 6) => s_(2, 2, rs2, (bits(12, 9) << 2) | (bits(8, 7) << 6)), // C.SWSP
+        (2, 7) => s_(3, 2, rs2, (bits(12, 10) << 3) | (bits(9, 7) << 6)), // C.SDSP
+        _ => return None, // C.FLDSP / C.FSDSP / reserved C.LWSP/C.LDSP rd=0 / C.ADDIW rd=0
+    };
+    Some(w)
 }
 
 /// RV64M `OP` (`funct7 = 1`): MUL MULH MULHSU MULHU DIV DIVU REM REMU, RISC-V semantics
