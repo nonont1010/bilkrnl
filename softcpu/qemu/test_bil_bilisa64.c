@@ -207,7 +207,7 @@ static void to_hex(const uint8_t *b, size_t n, char *out)
 }
 
 static void lockstep_case(const char *name, const uint8_t *code, uint32_t n, uint8_t caps,
-                          BilBudget b, unsigned exit_tag, unsigned fault, unsigned long long cycles,
+                          uint16_t tariff, BilBudget b, unsigned exit_tag, unsigned fault, unsigned long long cycles,
                           unsigned mem_hw, unsigned caps_exit, const char *art,
                           const char *state)
 {
@@ -215,7 +215,7 @@ static void lockstep_case(const char *name, const uint8_t *code, uint32_t n, uin
     BilVm64Result res;
     uint8_t d[32];
     char hx[65];
-    int rc = bil_bilisa64_init(&vm, code, n, 0, b, caps);
+    int rc = bil_bilisa64_init_tariff(&vm, code, n, 0, b, caps, tariff);
 
     CHECK(rc == 0, "%s: init rc=%d", name, rc);
     if (rc != 0) {
@@ -292,8 +292,60 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
         b.max_cycles = max_cycles;
         b.max_out_bytes = 8;
         b.max_mem_pages = (uint16_t)pages;
-        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, b, exit_tag, fault, cycles, hw,
-                      caps_exit, art, state);
+        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, BILISA64_TARIFF_FLAT1, b, exit_tag,
+                      fault, cycles, hw, caps_exit, art, state);
+        idx++;
+        (*total)++;
+    }
+    fclose(f);
+}
+
+/* xl.txt: `name tariff caps max_cycles max_out pages tag fault cycles hw caps_exit art state
+ * code_hex` (tests/bilisa/test_bilisa64_xl.rs). */
+static void lockstep_xl_file(const char *dir, int *total, int *tariff2)
+{
+    char path[512];
+    static char line[1 << 18];
+    static char hexbuf[1 << 18];
+    static uint8_t code[1 << 17];
+    FILE *f;
+    int idx = 0;
+
+    snprintf(path, sizeof(path), "%s/fixtures/xl.txt", dir);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        CHECK(0, "cannot open %s", path);
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        unsigned tariff, caps, max_out, pages, exit_tag, fault, hw, caps_exit;
+        unsigned long long max_cycles, cycles;
+        char art[65], state[65], name[96];
+        BilBudget b;
+        size_t n;
+
+        if (line[0] == '#' || line[0] == '\n') {
+            continue;
+        }
+        if (sscanf(line, "%95s %u %u %llu %u %u %u %u %llu %u %u %64s %64s %262143s", name,
+                   &tariff, &caps, &max_cycles, &max_out, &pages, &exit_tag, &fault, &cycles, &hw,
+                   &caps_exit, art, state, hexbuf) != 14) {
+            CHECK(0, "bad xl.txt line %d", idx);
+            idx++;
+            continue;
+        }
+        n = strlen(hexbuf) / 2;
+        if (n > sizeof(code) || hex_decode(hexbuf, code, n) != 0) {
+            CHECK(0, "%s: bad code hex", name);
+            idx++;
+            continue;
+        }
+        b.max_cycles = max_cycles;
+        b.max_out_bytes = max_out;
+        b.max_mem_pages = (uint16_t)pages;
+        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, (uint16_t)tariff, b, exit_tag, fault,
+                      cycles, hw, caps_exit, art, state);
+        *tariff2 += tariff == BILISA64_TARIFF_XL_PULSE;
         idx++;
         (*total)++;
     }
@@ -302,11 +354,14 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
 
 static void run_lockstep(const char *dir)
 {
-    int named = 0, corpus = 0;
+    int named = 0, corpus = 0, xl = 0, xl_t2 = 0;
 
     lockstep_file(dir, "manifest.txt", 1, &named);
     lockstep_file(dir, "corpus.txt", 0, &corpus);
-    printf("lockstep bilisa64/draft: %d named cases, %d corpus cases\n", named, corpus);
+    lockstep_xl_file(dir, &xl, &xl_t2);
+    printf("lockstep bilisa64/draft: %d named cases, %d corpus cases, %d XL cases (%d tariff 2)\n",
+           named, corpus, xl, xl_t2);
+    CHECK(xl >= 900 && xl_t2 >= 500, "XL fixture too small: %d (%d tariff 2)", xl, xl_t2);
     CHECK(named >= 25, "need the named RV64 cases, got %d", named);
     CHECK(corpus >= 300, "corpus too small: %d", corpus);
 }

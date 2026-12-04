@@ -90,7 +90,9 @@ All XL_SYS configuration and descriptor pointers, including the `rs1`
 configuration pointer and `a_base`, are XLEN-neutral **`u32` offsets into the
 guest RAM arena**, never host pointers. Future descriptor-bearing SYS
 operations retain this `u32` offset model even on a separate RV64 execution
-path; only their register binding remains TBD.
+path.
+
+**RV64 register binding (DRAFT, `bilisa64/draft`, 2026-12-04):** the register holding a descriptor offset is read as the full 64-bit value and is **not** truncated: a value `≥ 2^32` faults `MemOob` at its first access (no load is performed, exactly like `LW` from that address). Unsealed; see [`PARITY.md`](PARITY.md#xl-on-rv64-bilisa64draft). On RV64 the int8 tile v2 runs only under `tariff_id = 2` with the sealed surcharges; under the flat tariff `custom-2` is `IllegalInsn` (no V1 scalar stub), and the `0xD002` draft profile is not offered.
 
 ## Capability gate (sketch)
 

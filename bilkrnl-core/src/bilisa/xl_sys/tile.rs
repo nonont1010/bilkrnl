@@ -7,8 +7,7 @@
 use alloc::vec::Vec;
 
 use super::OP_CUSTOM2;
-use crate::bilisa::BilVm;
-use crate::budget::BudgetError;
+use crate::bilisa::xl_host::XlHost;
 use crate::isa::{ExitReason, FaultKind};
 
 pub(super) const CFG_TILE: u32 = 0b1000001;
@@ -59,15 +58,8 @@ pub(super) fn illegal() -> FaultKind {
 }
 
 /// Charge `extra` cycles; `Some(BudgetExceeded)` if that overruns `max_cycles`.
-pub(super) fn surcharge(vm: &mut BilVm, extra: u64) -> Option<ExitReason> {
-    if extra == 0 {
-        return None;
-    }
-    match vm.account.charge_cycles(extra, &vm.budget) {
-        Ok(()) => None,
-        Err(BudgetError::CyclesExceeded { .. }) => Some(ExitReason::BudgetExceeded),
-        Err(_) => unreachable!(),
-    }
+pub(super) fn surcharge<H: XlHost>(vm: &mut H, extra: u64) -> Option<ExitReason> {
+    vm.xl_charge_cycles(extra)
 }
 
 pub(super) struct Desc {
@@ -77,13 +69,10 @@ pub(super) struct Desc {
     pub(super) width_bytes: u32,
 }
 
-/// Four LE word loads at `d+0, d+4, d+8, d+12` (the RV32I `LW` path).
-pub(super) fn read_desc(vm: &mut BilVm, d: u32) -> Result<Desc, FaultKind> {
-    let mut w = [0u32; 4];
-    for (i, slot) in w.iter_mut().enumerate() {
-        let a = d.checked_add(4 * i as u32).ok_or(FaultKind::MemOob)?;
-        *slot = vm.load_word(a)?;
-    }
+/// Four LE word loads at `d+0, d+4, d+8, d+12` (the guest's `LW` path). `d` is the full
+/// register; past 4 GiB it faults `MemOob` like any load.
+pub(super) fn read_desc<H: XlHost>(vm: &mut H, d: u64) -> Result<Desc, FaultKind> {
+    let w = read_words(vm, d)?;
     Ok(Desc {
         base: w[0],
         len_elems: w[1],
@@ -98,8 +87,17 @@ pub(super) fn elem_addr(base: u32, i: u32, stride: u32) -> Result<u32, FaultKind
         .ok_or(FaultKind::MemOob)
 }
 
-pub(super) fn step(
-    vm: &mut BilVm,
+fn read_words<H: XlHost>(vm: &mut H, d: u64) -> Result<[u32; 4], FaultKind> {
+    let mut w = [0u32; 4];
+    for (i, slot) in w.iter_mut().enumerate() {
+        let a = d.checked_add(4 * i as u64).ok_or(FaultKind::MemOob)?;
+        *slot = vm.xl_load_u32(a)?;
+    }
+    Ok(w)
+}
+
+pub(super) fn step<H: XlHost>(
+    vm: &mut H,
     funct7: u32,
     rs1: usize,
 ) -> Result<Option<ExitReason>, FaultKind> {
@@ -114,13 +112,8 @@ pub(super) fn step(
     }
 }
 
-fn cfg_tile(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
-    let d = vm.reg_read(rs1);
-    let mut w = [0u32; 4];
-    for (i, slot) in w.iter_mut().enumerate() {
-        let a = d.checked_add(4 * i as u32).ok_or(FaultKind::MemOob)?;
-        *slot = vm.load_word(a)?;
-    }
+fn cfg_tile<H: XlHost>(vm: &mut H, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
+    let w = read_words(vm, vm.xl_reg(rs1))?;
     let (m, n) = (w[0] as u16, (w[0] >> 16) as u16);
     let (k, accum_w_bits) = (w[1] as u16, (w[1] >> 16) as u16);
     if !(1..=M_MAX).contains(&m)
@@ -133,7 +126,7 @@ fn cfg_tile(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind>
         return Err(illegal());
     }
     // cfg surcharge is 0 (covered by the base cycle). Fresh epoch.
-    let st = &mut vm.xl_sys;
+    let st = vm.xl_sys();
     st.wipe();
     st.m = m;
     st.n = n;
@@ -146,8 +139,8 @@ fn cfg_tile(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind>
     Ok(None)
 }
 
-fn ingest(vm: &mut BilVm, rs1: usize, is_row: bool) -> Result<Option<ExitReason>, FaultKind> {
-    let st = &vm.xl_sys;
+fn ingest<H: XlHost>(vm: &mut H, rs1: usize, is_row: bool) -> Result<Option<ExitReason>, FaultKind> {
+    let st = vm.xl_sys();
     // A pulse needs full staging, so once pulsing has begun every slot is taken: ingest after the
     // first pulse is the same port-conflict fault as a duplicate ingest.
     let slot_free = if is_row { st.rows < st.m } else { st.cols < st.n };
@@ -158,7 +151,7 @@ fn ingest(vm: &mut BilVm, rs1: usize, is_row: bool) -> Result<Option<ExitReason>
     if let Some(exit) = surcharge(vm, ingest_surcharge(k)) {
         return Ok(Some(exit));
     }
-    let desc = read_desc(vm, vm.reg_read(rs1))?;
+    let desc = read_desc(vm, vm.xl_reg(rs1))?;
     if desc.len_elems != k as u32 || desc.width_bytes != 1 {
         return Err(FaultKind::MemOob);
     }
@@ -166,10 +159,10 @@ fn ingest(vm: &mut BilVm, rs1: usize, is_row: bool) -> Result<Option<ExitReason>
     let mut elems: Vec<i8> = Vec::with_capacity(k as usize);
     for i in 0..k as u32 {
         let a = elem_addr(desc.base, i, stride)?;
-        elems.push(vm.load_u8(a)? as u8 as i8);
+        elems.push(vm.xl_load_u8(a as u64)? as i8);
     }
     // All K elements read: commit.
-    let st = &mut vm.xl_sys;
+    let st = vm.xl_sys();
     let (stage, idx) = if is_row {
         (&mut st.a_stage, &mut st.rows)
     } else {
@@ -181,8 +174,8 @@ fn ingest(vm: &mut BilVm, rs1: usize, is_row: bool) -> Result<Option<ExitReason>
     Ok(None)
 }
 
-fn pulse_mac(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
-    let st = &vm.xl_sys;
+fn pulse_mac<H: XlHost>(vm: &mut H) -> Result<Option<ExitReason>, FaultKind> {
+    let st = vm.xl_sys();
     if !st.configured || st.rows != st.m || st.cols != st.n || st.k_ctr >= st.k {
         return Err(illegal());
     }
@@ -190,7 +183,7 @@ fn pulse_mac(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
     if let Some(exit) = surcharge(vm, pulse_surcharge(m, n)) {
         return Ok(Some(exit));
     }
-    mac_one(&mut vm.xl_sys);
+    mac_one(vm.xl_sys());
     Ok(None)
 }
 
@@ -210,8 +203,8 @@ pub(super) fn mac_one(st: &mut super::XlSysState) {
     st.pulse_ctr = st.k_ctr as u64;
 }
 
-fn store_slice_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
-    let st = &vm.xl_sys;
+fn store_slice_c<H: XlHost>(vm: &mut H, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
+    let st = vm.xl_sys();
     if !st.configured || st.k_ctr != st.k {
         return Err(illegal());
     }
@@ -219,7 +212,7 @@ fn store_slice_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, Fault
     if let Some(exit) = surcharge(vm, store_surcharge(m, n)) {
         return Ok(Some(exit));
     }
-    let desc = read_desc(vm, vm.reg_read(rs1))?;
+    let desc = read_desc(vm, vm.xl_reg(rs1))?;
     let count = m as u32 * n as u32;
     if desc.len_elems != count || desc.width_bytes != 4 {
         return Err(FaultKind::MemOob);
@@ -227,8 +220,8 @@ fn store_slice_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, Fault
     let stride = if desc.stride_bytes == 0 { 4 } else { desc.stride_bytes };
     for i in 0..count {
         let a = elem_addr(desc.base, i, stride)?;
-        let v = vm.xl_sys.tile_acc[i as usize];
-        vm.store_bytes(a, &v.to_le_bytes())?;
+        let v = vm.xl_sys().tile_acc[i as usize];
+        vm.xl_store(a as u64, &v.to_le_bytes())?;
     }
     Ok(None)
 }
@@ -237,7 +230,7 @@ fn store_slice_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, Fault
 mod tests {
     use super::super::XlSysState;
     use super::*;
-    use crate::bilisa::{BilPath, BilTariff};
+    use crate::bilisa::{BilPath, BilTariff, BilVm};
     use crate::budget::ResourceBudget;
     use crate::cap::Cap;
 

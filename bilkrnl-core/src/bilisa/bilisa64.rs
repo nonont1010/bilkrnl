@@ -13,13 +13,24 @@
 //! Scope: RV64I base (64-bit `x[]`/PC, `*W` ops, `LWU`/`LD`/`SD`, 6-bit shamt) plus the
 //! `bilisa/2` custom-3 Crucible control ops (`bil.weaken` / `bil.out` / `bil.out_buf`,
 //! `docs/isa/bilisa-rv32i.md` §7.1) with the same encodings, strict decode, charge order and
-//! fault mapping, widened to 64-bit registers (see [`BilVm64::exec_custom3`]). custom-0/1/2 stay
-//! illegal (custom-1 unallocated), no A/C, no XL. **RV64M** (`MUL*`/`DIV*`/`REM*` and the `*W`
-//! forms) is live with standard RISC-V results (division by zero and signed overflow do not
-//! trap) at the flat 1-cycle draft tariff.
+//! fault mapping, widened to 64-bit registers (see [`BilVm64::exec_custom3`]). custom-1 is
+//! unallocated (illegal); no A/C. **RV64M** (`MUL*`/`DIV*`/`REM*` and the `*W` forms) is live with
+//! standard RISC-V results (division by zero and signed overflow do not trap) at the flat 1-cycle
+//! draft tariff.
+//!
+//! **XL on RV64.** The XL engines are shared with `bilisa/2` through `xl_host::XlHost`:
+//! * XL_GFX (`custom-0`: `gfx.dot4` / `gfx.madd4` / `gfx.pack_rgba8`) is live under every tariff,
+//!   flat 1 cycle, as on `bilisa/2`.
+//! * The XL_SYS int8 tile v2 (`custom-2`) is live only under `tariff_id = 2`
+//!   ([`BilVm64::new_tariff2`]), with the sealed pulse surcharges; under the flat tariff `custom-2`
+//!   is `IllegalInsn` (no V1 scalar stub). The `0xD002` systolic draft profile is not offered.
+//! * Draft XLEN rules: descriptors stay the frozen u32 arena offsets; a register operand is the
+//!   full 64-bit value, **not** truncated (`≥ 2^32` ⇒ `MemOob` at its first access); a 32-bit
+//!   result (`gfx.dot4` f32 bits, `gfx.pack_rgba8`) is **sign-extended** into `rd`.
+//!
 //! `EBREAK` halts, `ECALL` faults `EnvCall`, undefined encodings fault `IllegalInsn(word)`.
-//! Cycle tariff is flat 1 per instruction (`tariff_id = 1`). Guest addresses must fit the
-//! linear arena (< 4 GiB, in practice ≤ 1 MiB) else `MemOob`.
+//! Cycle tariff is flat 1 per instruction (`tariff_id = 1`) unless built with `tariff_id = 2`.
+//! Guest addresses must fit the linear arena (< 4 GiB, in practice ≤ 1 MiB) else `MemOob`.
 
 use alloc::vec::Vec;
 
@@ -28,7 +39,10 @@ use crate::cap::{Cap, CapPoset};
 use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind, MAX_LINEAR_BYTES, PAGE_SIZE};
 
-use super::digest::{exit_fault_code, TARIFF_ID_FLAT1};
+use super::digest::exit_fault_code;
+use super::xl_host::XlHost;
+use super::xl_sys::{self, XlSysState};
+use super::BilTariff;
 
 /// Draft path tag. Never equals [`super::PATH_TAG`] (`"bilisa"`) or [`super::PATH_TAG_V2`].
 pub const PATH_TAG_V64: &str = "bilisa64/draft";
@@ -55,6 +69,10 @@ pub struct BilVm64 {
     pub budget: ResourceBudget,
     pub caps: Cap,
     pub code_digest: [u8; 32],
+    /// XL_SYS tile state (`tariff_id = 2` only; default otherwise).
+    pub xl_sys: XlSysState,
+    /// [`BilTariff::Flat1`] (default) or [`BilTariff::XlPulse`]; never `XlDraft` on RV64.
+    tariff: BilTariff,
 }
 
 fn sx12(insn: u32) -> i64 {
@@ -90,6 +108,27 @@ impl BilVm64 {
         budget: ResourceBudget,
         caps: Cap,
     ) -> Result<Self, FaultKind> {
+        Self::new_with_tariff(code, entry, budget, caps, BilTariff::Flat1)
+    }
+
+    /// DRAFT RV64 under `tariff_id = 2`: the sealed `bilisa/2` XL pulse tariff and int8 tile v2
+    /// (`custom-2`), with the same surcharges and fault order as [`super::BilVm::new_v2_tariff2`].
+    pub fn new_tariff2(
+        code: &[u8],
+        entry: u64,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_tariff(code, entry, budget, caps, BilTariff::XlPulse)
+    }
+
+    fn new_with_tariff(
+        code: &[u8],
+        entry: u64,
+        budget: ResourceBudget,
+        caps: Cap,
+        tariff: BilTariff,
+    ) -> Result<Self, FaultKind> {
         let mem_bytes = (budget.max_mem_pages as usize).saturating_mul(PAGE_SIZE);
         if mem_bytes == 0 || mem_bytes > MAX_LINEAR_BYTES {
             return Err(FaultKind::MemOob);
@@ -111,6 +150,8 @@ impl BilVm64 {
             budget,
             caps,
             code_digest: sha256(code),
+            xl_sys: XlSysState::default(),
+            tariff,
         })
     }
 
@@ -378,6 +419,16 @@ impl BilVm64 {
                 }
             }
             0x7b => self.exec_custom3(insn)?,
+            // XL_GFX: tariff-independent, as on `bilisa/2`.
+            0x0b => super::xl_gfx::execute(self, insn).map_err(|k| xl_fault(k, insn))?,
+            // XL_SYS int8 tile: `tariff_id = 2` only; illegal under the flat tariff.
+            0x5b if self.tariff == BilTariff::XlPulse => {
+                if let Some(exit) =
+                    xl_sys::tile_step(self, f3, f7, rs1).map_err(|k| xl_fault(k, insn))?
+                {
+                    return Ok(Some(exit));
+                }
+            }
             0x73 if f3 == 0 => match insn {
                 0x0000_0073 => return Err(FaultKind::EnvCall),
                 0x0010_0073 => return Ok(Some(ExitReason::Halt)),
@@ -453,6 +504,11 @@ fn mext32(f3: u32, a: u32, b: u32) -> u64 {
 ///   ‖ out ‖ code_digest ‖ out_digest
 /// ```
 pub fn bilisa64_artifact_bytes(r: &EnclaveResult) -> Vec<u8> {
+    bilisa64_artifact_bytes_tariff(r, BilTariff::Flat1)
+}
+
+/// [`bilisa64_artifact_bytes`] with an explicit `tariff_id` (`tariff_id = 2` XL jobs).
+pub fn bilisa64_artifact_bytes_tariff(r: &EnclaveResult, tariff: BilTariff) -> Vec<u8> {
     let tag: u8 = match r.exit {
         ExitReason::Halt => 0,
         ExitReason::BudgetExceeded => 1,
@@ -463,7 +519,7 @@ pub fn bilisa64_artifact_bytes(r: &EnclaveResult) -> Vec<u8> {
     v.extend_from_slice(&ISA_ID_BILISA64.to_le_bytes());
     v.extend_from_slice(&ISA_VERSION_V64_DRAFT.to_le_bytes());
     v.extend_from_slice(&XLEN_64.to_le_bytes());
-    v.extend_from_slice(&TARIFF_ID_FLAT1.to_le_bytes());
+    v.extend_from_slice(&tariff.id().to_le_bytes());
     v.extend_from_slice(&exit_fault_code(r.exit).to_le_bytes());
     v.push(tag);
     v.extend_from_slice(&r.cycles.to_le_bytes());
@@ -476,6 +532,58 @@ pub fn bilisa64_artifact_bytes(r: &EnclaveResult) -> Vec<u8> {
 
 pub fn bilisa64_artifact_digest(r: &EnclaveResult) -> [u8; 32] {
     sha256(&bilisa64_artifact_bytes(r))
+}
+
+pub fn bilisa64_artifact_digest_tariff(r: &EnclaveResult, tariff: BilTariff) -> [u8; 32] {
+    sha256(&bilisa64_artifact_bytes_tariff(r, tariff))
+}
+
+/// XL engines report a bad encoding / precondition as `IllegalOpcode(op)`; the draft, like
+/// `bilisa/2`, reports the full word.
+fn xl_fault(k: FaultKind, insn: u32) -> FaultKind {
+    match k {
+        FaultKind::IllegalOpcode(_) => FaultKind::IllegalInsn(insn),
+        k => k,
+    }
+}
+
+impl XlHost for BilVm64 {
+    fn xl_reg(&self, r: usize) -> u64 {
+        self.rr(r)
+    }
+
+    fn xl_set_reg32(&mut self, rd: usize, v: u32) {
+        self.rw(rd, sext32(v));
+    }
+
+    fn xl_load_u32(&mut self, addr: u64) -> Result<u32, FaultKind> {
+        Ok(self.load(addr, 4)? as u32)
+    }
+
+    fn xl_load_u8(&mut self, addr: u64) -> Result<u8, FaultKind> {
+        Ok(self.load(addr, 1)? as u8)
+    }
+
+    fn xl_store(&mut self, addr: u64, bytes: &[u8]) -> Result<(), FaultKind> {
+        let a = self.mem_range(addr, bytes.len())?;
+        self.mem[a..a + bytes.len()].copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn xl_sys(&mut self) -> &mut XlSysState {
+        &mut self.xl_sys
+    }
+
+    fn xl_charge_cycles(&mut self, extra: u64) -> Option<ExitReason> {
+        if extra == 0 {
+            return None;
+        }
+        match self.account.charge_cycles(extra, &self.budget) {
+            Ok(()) => None,
+            Err(BudgetError::CyclesExceeded { .. }) => Some(ExitReason::BudgetExceeded),
+            Err(_) => unreachable!(),
+        }
+    }
 }
 
 /// DRAFT architectural end-state digest for differential testing (not part of `BKART64D`):
@@ -818,8 +926,9 @@ mod tests {
             let (_, r) = run_caps(&prog(&[w, EBREAK]), Cap::IoOutBounded);
             assert_eq!(r.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)), "{w:#010x}");
         }
-        // custom-0/1/2 stay illegal on the draft
-        for w in [0x0400_000bu32, 0x0400_002b, 0x0400_005b] {
+        // custom-1 is unallocated; custom-0 with an unallocated funct7 (3) is illegal; custom-2
+        // is illegal under the flat tariff (the XL_SYS tile needs tariff_id = 2).
+        for w in [0x0600_000bu32, 0x0400_002b, 0x0400_005b] {
             let (_, r) = run_caps(&prog(&[w, EBREAK]), Cap::IoOutBounded);
             assert_eq!(r.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)));
         }

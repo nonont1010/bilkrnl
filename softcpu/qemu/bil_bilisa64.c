@@ -239,6 +239,12 @@ static void reg_write(BilVm64 *vm, uint32_t r, uint64_t val)
 int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
                       BilBudget budget, uint8_t caps)
 {
+    return bil_bilisa64_init_tariff(vm, code, code_len, entry, budget, caps, BILISA64_TARIFF_FLAT1);
+}
+
+int bil_bilisa64_init_tariff(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
+                             BilBudget budget, uint8_t caps, uint16_t tariff)
+{
     uint64_t mem_bytes = (uint64_t)budget.max_mem_pages * BIL_PAGE_SIZE;
 
     memset(vm, 0, sizeof(*vm));
@@ -254,6 +260,9 @@ int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint6
     if (!bil_cap_ok(caps)) {
         return -1;
     }
+    if (tariff != BILISA64_TARIFF_FLAT1 && tariff != BILISA64_TARIFF_XL_PULSE) {
+        return -1;
+    }
     vm->mem = (uint8_t *)calloc(1, (size_t)mem_bytes);
     if (vm->mem == NULL) {
         return -1;
@@ -267,6 +276,7 @@ int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint6
     vm->pc = entry;
     vm->caps = caps;
     vm->budget = budget;
+    vm->tariff = tariff;
     return 0;
 }
 
@@ -278,6 +288,310 @@ void bil_bilisa64_free(BilVm64 *vm)
     free(vm->mem);
     free(vm->out);
     memset(vm, 0, sizeof(*vm));
+}
+
+
+/* ---- XL (custom-0 XL_GFX, custom-2 XL_SYS int8 tile). Rust: bilisa/xl_gfx.rs,
+ * bilisa/xl_sys/tile.rs via xl_host::XlHost for BilVm64. Descriptors are u32 arena offsets; a
+ * register operand is the full 64-bit value (untruncated); 32-bit results are sign-extended. ---- */
+
+#define OP_CUSTOM0 0x0bu
+#define OP_CUSTOM2 0x5bu
+#define GFX_DOT4 0x01u
+#define GFX_MADD4 0x02u
+#define GFX_PACK_RGBA8 0x05u
+#define SYS_CFG_TILE 0x41u
+#define SYS_LOAD_ROW_A 0x42u
+#define SYS_LOAD_COL_B 0x43u
+#define SYS_PULSE_MAC 0x44u
+#define SYS_STORE_SLICE_C 0x46u
+#define F32_CANON_NAN 0x7fc00000u
+
+/* XL op outcome: 0 ok, XL_ILLEGAL (IllegalInsn(word)), XL_OOB (MemOob), XL_BUDGET (surcharge
+ * overran max_cycles: BudgetExceeded, pc unchanged). */
+#define XL_ILLEGAL 1
+#define XL_OOB 2
+#define XL_BUDGET 3
+
+static float f32_of(uint32_t bits)
+{
+    float v;
+    memcpy(&v, &bits, sizeof(v));
+    return v;
+}
+
+static uint32_t f32_canon(float v)
+{
+    uint32_t bits;
+    if (v != v) {
+        return F32_CANON_NAN;
+    }
+    memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
+/* Rounded f32 product; volatile forbids FMA contraction (Rust never fuses a * b + c). */
+static float f32_mul_r(float a, float b)
+{
+    volatile float p = a * b;
+    return p;
+}
+
+static int xl_ld32(BilVm64 *vm, uint64_t addr, uint32_t *v)
+{
+    uint64_t t;
+    if (load_n(vm, addr, 4, &t) != 0) {
+        return -1;
+    }
+    *v = (uint32_t)t;
+    return 0;
+}
+
+/* Four words at d+0..d+12; d is the full 64-bit register. */
+static int xl_words(BilVm64 *vm, uint64_t d, uint32_t w[4])
+{
+    unsigned i;
+    for (i = 0; i < 4; i++) {
+        uint64_t a = d + 4u * i;
+        if (a < d || xl_ld32(vm, a, &w[i]) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* base + i * stride, checked in u32. */
+static int xl_elem(uint32_t base, uint32_t i, uint32_t stride, uint32_t *out)
+{
+    uint64_t off = (uint64_t)i * stride, a;
+    if (off > UINT32_MAX) {
+        return -1;
+    }
+    a = (uint64_t)base + off;
+    if (a > UINT32_MAX) {
+        return -1;
+    }
+    *out = (uint32_t)a;
+    return 0;
+}
+
+typedef struct {
+    uint32_t base, stride;
+} Gfx64Desc;
+
+static int gfx_desc(BilVm64 *vm, uint64_t addr, Gfx64Desc *d)
+{
+    uint32_t w[4];
+    if (xl_words(vm, addr, w) != 0 || w[1] < 4u || w[3] != 4u) {
+        return -1;
+    }
+    d->base = w[0];
+    d->stride = w[2] == 0 ? 4u : w[2];
+    return 0;
+}
+
+static int gfx_lane(BilVm64 *vm, const Gfx64Desc *d, uint32_t lane, float *v)
+{
+    uint32_t a, bits;
+    if (xl_elem(d->base, lane, d->stride, &a) != 0 || xl_ld32(vm, a, &bits) != 0) {
+        return -1;
+    }
+    *v = f32_of(bits);
+    return 0;
+}
+
+static int exec_gfx(BilVm64 *vm, uint32_t insn)
+{
+    uint32_t rd = (insn >> 7) & 0x1fu, rs1 = (insn >> 15) & 0x1fu, rs2 = (insn >> 20) & 0x1fu;
+    Gfx64Desc a, b, d;
+    uint32_t lane;
+    if (((insn >> 12) & 7u) != 0) {
+        return XL_ILLEGAL;
+    }
+    switch (insn >> 25) {
+    case GFX_DOT4: {
+        float sum = 0.0f, x, y;
+        if (gfx_desc(vm, reg_read(vm, rs1), &a) != 0 || gfx_desc(vm, reg_read(vm, rs2), &b) != 0) {
+            return XL_OOB;
+        }
+        for (lane = 0; lane < 4; lane++) {
+            if (gfx_lane(vm, &a, lane, &x) != 0 || gfx_lane(vm, &b, lane, &y) != 0) {
+                return XL_OOB;
+            }
+            sum += f32_mul_r(x, y);
+        }
+        reg_write(vm, rd, sext32(f32_canon(sum)));
+        return 0;
+    }
+    case GFX_MADD4: {
+        uint64_t dest = reg_read(vm, rd); /* read before the sources, loaded after them */
+        uint32_t at[4], cbits;
+        float r[4], x, y;
+        if (gfx_desc(vm, reg_read(vm, rs1), &a) != 0 || gfx_desc(vm, reg_read(vm, rs2), &b) != 0 ||
+            gfx_desc(vm, dest, &d) != 0) {
+            return XL_OOB;
+        }
+        for (lane = 0; lane < 4; lane++) {
+            if (xl_elem(d.base, lane, d.stride, &at[lane]) != 0 || xl_ld32(vm, at[lane], &cbits) != 0 ||
+                gfx_lane(vm, &a, lane, &x) != 0 || gfx_lane(vm, &b, lane, &y) != 0) {
+                return XL_OOB;
+            }
+            r[lane] = f32_mul_r(x, y) + f32_of(cbits);
+        }
+        for (lane = 0; lane < 4; lane++) {
+            if (store_n(vm, at[lane], 4, f32_canon(r[lane])) != 0) {
+                return XL_OOB;
+            }
+        }
+        return 0;
+    }
+    case GFX_PACK_RGBA8: {
+        uint32_t packed = 0, byte;
+        float v;
+        if (gfx_desc(vm, reg_read(vm, rs1), &a) != 0) {
+            return XL_OOB;
+        }
+        for (lane = 0; lane < 4; lane++) {
+            if (gfx_lane(vm, &a, lane, &v) != 0) {
+                return XL_OOB;
+            }
+            if (v != v) {
+                byte = 0; /* Rust: NaN.clamp() is NaN, NaN as u32 == 0 */
+            } else {
+                v = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+                byte = (uint32_t)(v * 255.0f + 0.5f);
+            }
+            packed |= byte << (8u * lane);
+        }
+        reg_write(vm, rd, sext32(packed));
+        return 0;
+    }
+    default:
+        return XL_ILLEGAL;
+    }
+}
+
+static uint64_t ceil_div(uint64_t a, uint64_t b)
+{
+    return (a + b - 1u) / b;
+}
+
+/* Rust BudgetAccount::charge_cycles: saturating add, always recorded; over max => BudgetExceeded. */
+static int xl_surcharge(BilVm64 *vm, uint64_t extra)
+{
+    uint64_t next;
+    if (extra == 0) {
+        return 0;
+    }
+    next = vm->account.cycles + extra;
+    if (next < extra) {
+        next = UINT64_MAX;
+    }
+    vm->account.cycles = next;
+    return next > vm->budget.max_cycles ? XL_BUDGET : 0;
+}
+
+/* Order per op: preconditions -> surcharge -> descriptor read / validation -> element access ->
+ * commit (Rust tile.rs). */
+static int exec_tile(BilVm64 *vm, uint32_t insn)
+{
+    uint32_t rs1 = (insn >> 15) & 0x1fu, w[4], i, stride, count, a;
+    uint64_t v;
+    if (((insn >> 12) & 7u) != 0) {
+        return XL_ILLEGAL;
+    }
+    switch (insn >> 25) {
+    case SYS_CFG_TILE: {
+        uint32_t m, n, k;
+        if (xl_words(vm, reg_read(vm, rs1), w) != 0) {
+            return XL_OOB;
+        }
+        m = w[0] & 0xffffu;
+        n = w[0] >> 16;
+        k = w[1] & 0xffffu;
+        if (m < 1 || m > BILISA64_TILE_M_MAX || n < 1 || n > BILISA64_TILE_N_MAX || k < 1 ||
+            k > BILISA64_TILE_K_MAX || (w[1] >> 16) != 32u || w[2] != 1u || w[3] != 0u) {
+            return XL_ILLEGAL;
+        }
+        memset(vm->t_a, 0, sizeof(vm->t_a));
+        memset(vm->t_b, 0, sizeof(vm->t_b));
+        memset(vm->t_acc, 0, sizeof(vm->t_acc));
+        vm->t_m = (uint16_t)m;
+        vm->t_n = (uint16_t)n;
+        vm->t_k = (uint16_t)k;
+        vm->t_rows = vm->t_cols = vm->t_kctr = 0;
+        vm->t_cfg = 1;
+        return 0;
+    }
+    case SYS_LOAD_ROW_A:
+    case SYS_LOAD_COL_B: {
+        int row = (insn >> 25) == SYS_LOAD_ROW_A;
+        int8_t tmp[BILISA64_TILE_K_MAX];
+        uint32_t k = vm->t_k;
+        if (!vm->t_cfg || (row ? vm->t_rows >= vm->t_m : vm->t_cols >= vm->t_n)) {
+            return XL_ILLEGAL;
+        }
+        if (xl_surcharge(vm, ceil_div(k, 4)) != 0) {
+            return XL_BUDGET;
+        }
+        if (xl_words(vm, reg_read(vm, rs1), w) != 0 || w[1] != k || w[3] != 1u) {
+            return XL_OOB;
+        }
+        stride = w[2] == 0 ? 1u : w[2];
+        for (i = 0; i < k; i++) {
+            if (xl_elem(w[0], i, stride, &a) != 0 || load_n(vm, a, 1, &v) != 0) {
+                return XL_OOB;
+            }
+            tmp[i] = (int8_t)(uint8_t)v;
+        }
+        if (row) {
+            memcpy(vm->t_a + (size_t)vm->t_rows * k, tmp, k);
+            vm->t_rows++;
+        } else {
+            memcpy(vm->t_b + (size_t)vm->t_cols * k, tmp, k);
+            vm->t_cols++;
+        }
+        return 0;
+    }
+    case SYS_PULSE_MAC: {
+        uint32_t mi, ni, k = vm->t_k, kk = vm->t_kctr;
+        if (!vm->t_cfg || vm->t_rows != vm->t_m || vm->t_cols != vm->t_n || vm->t_kctr >= vm->t_k) {
+            return XL_ILLEGAL;
+        }
+        if (xl_surcharge(vm, ceil_div((uint64_t)vm->t_m * vm->t_n, 16)) != 0) {
+            return XL_BUDGET;
+        }
+        for (mi = 0; mi < vm->t_m; mi++) {
+            for (ni = 0; ni < vm->t_n; ni++) {
+                uint32_t *acc = (uint32_t *)&vm->t_acc[mi * vm->t_n + ni];
+                *acc += (uint32_t)((int32_t)vm->t_a[mi * k + kk] * (int32_t)vm->t_b[ni * k + kk]);
+            }
+        }
+        vm->t_kctr++;
+        return 0;
+    }
+    case SYS_STORE_SLICE_C:
+        if (!vm->t_cfg || vm->t_kctr != vm->t_k) {
+            return XL_ILLEGAL;
+        }
+        count = (uint32_t)vm->t_m * vm->t_n;
+        if (xl_surcharge(vm, ceil_div(count, 4)) != 0) {
+            return XL_BUDGET;
+        }
+        if (xl_words(vm, reg_read(vm, rs1), w) != 0 || w[1] != count || w[3] != 4u) {
+            return XL_OOB;
+        }
+        stride = w[2] == 0 ? 4u : w[2];
+        for (i = 0; i < count; i++) {
+            if (xl_elem(w[0], i, stride, &a) != 0 ||
+                store_n(vm, a, 4, (uint32_t)vm->t_acc[i]) != 0) {
+                return XL_OOB;
+            }
+        }
+        return 0;
+    default:
+        return XL_ILLEGAL; /* drain_acc, 0xD002 draft ops, unallocated */
+    }
 }
 
 /* ---- step ---- */
@@ -585,8 +899,27 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
         }
         break;
     }
+    case OP_CUSTOM0:
+    case OP_CUSTOM2: {
+        int rc;
+        if ((insn & 0x7fu) == OP_CUSTOM2 && vm->tariff != BILISA64_TARIFF_XL_PULSE) {
+            ILLEGAL();
+        }
+        rc = (insn & 0x7fu) == OP_CUSTOM0 ? exec_gfx(vm, insn) : exec_tile(vm, insn);
+        if (rc == XL_ILLEGAL) {
+            ILLEGAL();
+        }
+        if (rc == XL_OOB) {
+            FAULT(BILISA64_FAULT_MEM_OOB);
+        }
+        if (rc == XL_BUDGET) {
+            res->exit_kind = BIL_EXIT_BUDGET_EXCEEDED;
+            return BIL_STEP_EXIT;
+        }
+        break;
+    }
     default:
-        /* custom-0/1/2 and everything undefined: IllegalInsn(word). custom-1 stays unallocated. */
+        /* custom-1 (unallocated) and everything undefined: IllegalInsn(word). */
         ILLEGAL();
     }
     vm->pc = npc;
@@ -607,6 +940,7 @@ void bil_bilisa64_run(BilVm64 *vm, BilVm64Result *result)
     memcpy(r.code_digest, vm->code_digest, 32);
     r.out = vm->out;
     r.out_len = vm->out_len;
+    r.tariff_id = vm->tariff;
     bil_sha256(vm->out ? vm->out : (const uint8_t *)"", vm->out_len, r.out_digest);
     *result = r;
 }
@@ -649,7 +983,7 @@ void bil_bilisa64_artifact_digest(const BilVm64Result *result, uint8_t out[32])
     put_le(hdr + 8, BILISA64_ID, 4);
     put_le(hdr + 12, BILISA64_VERSION_DRAFT, 2);
     put_le(hdr + 14, BILISA64_XLEN, 2);
-    put_le(hdr + 16, BILISA64_TARIFF_FLAT1, 2);
+    put_le(hdr + 16, result->tariff_id ? result->tariff_id : BILISA64_TARIFF_FLAT1, 2);
     put_le(hdr + 18, result->exit_kind == BIL_EXIT_FAULT ? result->fault_kind : 0u, 2);
     hdr[20] = (uint8_t)result->exit_kind;
     put_le(hdr + 21, result->cycles, 8);
