@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bilkrnl docs</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="stylesheet" href="hub.css" />
+</head>
+<body>
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Full rendered Markdown for any repo doc: view.html?p=<repo-relative path>.md
+       Docs under docs/ are fetched from this Pages site; others from raw.githubusercontent.com.
+       Relative .md links stay inside the viewer; images/assets resolve to Pages or raw GitHub. -->
+  <nav class="topbar">
+    <a class="brand" href="index.html">bilkrnl</a>
+    <a class="pill" href="docs.html">docs hub</a>
+    <span class="crumb" id="crumb"></span>
+    <span class="spacer"></span>
+    <a class="pill raw" id="raw" href="#" title="Raw Markdown source">raw .md</a>
+    <a class="pill raw" id="dl" href="#" title="Download the Markdown file">download .md</a>
+    <a class="pill" id="gh" href="#" title="This file on GitHub">GitHub</a>
+  </nav>
+  <div class="layout">
+    <article class="md" id="doc"><p class="frontmatter">loading…</p></article>
+    <aside class="toc" id="toc"></aside>
+  </div>
+  <script type="module">
+    import { marked } from "https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.esm.js";
+    import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.es.mjs";
+    import markedFootnote from "https://cdn.jsdelivr.net/npm/marked-footnote@1.2.4/+esm";
+
+    const doc = document.getElementById("doc");
+    const toc = document.getElementById("toc");
+    const params = new URLSearchParams(location.search);
+    const path = (params.get("p") || "docs/README.md").replace(/^\/+/, "");
+
+    const manifest = await fetch("docs-manifest.json").then((r) => r.json()).catch(() => null);
+    const repo = manifest?.repo || "nonont1010/bilkrnl";
+    const branch = manifest?.branch || "main";
+    const known = new Set((manifest?.docs || []).map((d) => d.path));
+    const rawUrl = (p) => `https://raw.githubusercontent.com/${repo}/${branch}/${p}`;
+    const blobUrl = (p) => `https://github.com/${repo}/blob/${branch}/${p}`;
+    const treeUrl = (p) => `https://github.com/${repo}/tree/${branch}/${p}`;
+    const viewUrl = (p, hash = "") => `view.html?p=${encodeURIComponent(p)}${hash}`;
+    // docs/* is published by Pages (same origin); everything else comes from raw GitHub.
+    const assetUrl = (p) => (p.startsWith("docs/") ? p.slice(5) : rawUrl(p));
+
+    const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    document.getElementById("crumb").textContent = path;
+    document.getElementById("raw").href = rawUrl(path);
+    document.getElementById("gh").href = blobUrl(path);
+
+    // Resolve a relative link against the current doc's directory -> repo-relative path.
+    const base = "https://repo.invalid/" + path.replace(/[^/]*$/, "");
+    function resolve(href) {
+      const u = new URL(href, base);
+      return { p: decodeURIComponent(u.pathname.slice(1)), hash: u.hash };
+    }
+    // Absolute links to this repo's Markdown on github.com / raw.githubusercontent.com also
+    // open in the viewer, so every Markdown link renders here.
+    const ghMd = new RegExp(`^https://(?:github\\.com/${repo}/(?:blob|tree)|raw\\.githubusercontent\\.com/${repo})/${branch}/([^?#]+\\.md)(#.*)?$`, "i");
+    function rewriteHref(href) {
+      const gm = href && href.match(ghMd);
+      if (gm) return viewUrl(decodeURIComponent(gm[1]), gm[2] || "");
+      if (!href || /^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href)) return null;
+      const { p, hash } = resolve(href);
+      if (/\.md$/i.test(p)) return viewUrl(p, hash);
+      const dir = p.replace(/\/$/, "");
+      for (const idx of ["README.md", "index.md"]) {
+        if (known.has(`${dir}/${idx}`)) return viewUrl(`${dir}/${idx}`, hash);
+      }
+      if (p.endsWith("/") || !/\.[a-z0-9]+$/i.test(p)) {
+        return p.startsWith("docs/") ? assetUrl(p) + hash : treeUrl(dir) + hash;
+      }
+      return assetUrl(p) + hash;
+    }
+
+    // GitHub-style heading slugs so in-page and cross-doc #anchors match github.com.
+    const slugs = new Map();
+    function slug(text) {
+      let s = text.trim().toLowerCase().replace(/[^\p{L}\p{N}\- _]/gu, "").replace(/ /g, "-");
+      const n = slugs.get(s) || 0;
+      slugs.set(s, n + 1);
+      return n ? `${s}-${n}` : s;
+    }
+
+    try {
+      const res = await fetch(path.startsWith("docs/") ? path.slice(5) : rawUrl(path));
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+      let src = await res.text();
+      const dl = document.getElementById("dl");
+      dl.href = URL.createObjectURL(new Blob([src], { type: "text/markdown;charset=utf-8" }));
+      dl.download = path.split("/").pop();
+
+      let front = "";
+      const fm = src.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+      if (fm) { front = fm[1]; src = src.slice(fm[0].length); }
+
+      marked.use(markedFootnote());
+      marked.use({
+        gfm: true,
+        renderer: {
+          code(code, lang) {
+            if ((lang || "").trim() === "mermaid") return `<pre class="mermaid">${esc(code)}</pre>`;
+            return false; // default renderer
+          },
+        },
+      });
+      const html = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ["target"] });
+      doc.innerHTML = (front ? `<details class="frontmatter"><summary>front matter</summary><pre><code>${esc(front)}</code></pre></details>` : "") + html;
+
+      for (const a of doc.querySelectorAll("a[href]")) {
+        const h = rewriteHref(a.getAttribute("href"));
+        if (h) a.setAttribute("href", h);
+      }
+      for (const img of doc.querySelectorAll("img[src]")) {
+        const s = img.getAttribute("src");
+        if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(s)) img.src = assetUrl(resolve(s).p);
+        img.loading = "lazy";
+      }
+      const heads = [...doc.querySelectorAll("h1, h2, h3, h4")];
+      for (const h of heads) {
+        h.id = slug(h.textContent);
+        h.insertAdjacentHTML("beforeend", `<a class="anchor" href="#${encodeURIComponent(h.id)}" aria-label="link">#</a>`);
+      }
+      const h1 = doc.querySelector("h1");
+      document.title = `${h1 ? h1.textContent.replace(/#$/, "") : path} · bilkrnl docs`;
+      const items = heads.filter((h) => h.tagName === "H2" || h.tagName === "H3");
+      if (items.length > 1) {
+        toc.innerHTML = `<div class="h">on this page</div>` + items
+          .map((h) => `<a class="${h.tagName.toLowerCase() === "h3" ? "l3" : ""}" href="#${encodeURIComponent(h.id)}">${esc(h.textContent.replace(/#$/, ""))}</a>`)
+          .join("");
+      }
+
+      if (doc.querySelector("pre.mermaid")) {
+        const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs");
+        mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
+        await mermaid.run({ querySelector: "pre.mermaid" });
+      }
+      if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    } catch (e) {
+      doc.innerHTML = `<p class="err">Could not load <code>${esc(path)}</code>: ${esc(String(e.message || e))}</p>
+        <p><a href="${rawUrl(path)}">raw .md</a> · <a href="${blobUrl(path)}">GitHub</a> · <a href="docs.html">all docs</a></p>`;
+    }
+  </script>
+</body>
+</html>
