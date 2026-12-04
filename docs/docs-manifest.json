@@ -363,6 +363,11 @@
    "group": "softcpu"
   },
   {
+   "path": "softcpu/qemu/ref64_diff/README.md",
+   "title": "bilisa64/draft reference differential (Spike / QEMU, RV64)",
+   "group": "softcpu"
+  },
+  {
    "path": "softcpu/qemu/spike_diff/README.md",
    "title": "BilISA Spike differential (host)",
    "group": "softcpu"

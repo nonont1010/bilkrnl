@@ -11,8 +11,9 @@ SPIKE_DIFF = $(SPIKE_DIFF_DIR)/bilisa_spike_diff
 QEMU_DIFF_DIR = qemu_diff
 QEMU_DIFF = $(QEMU_DIFF_DIR)/bilisa_qemu_diff
 NATIVE_DIFF = $(SPIKE_DIFF_DIR)/bilisa_native_diff
+REF64_DIFF = ref64_diff/bilisa64_ref_diff
 
-.PHONY: all test-isa test-bilisa test-bilisa64 spike-diff qemu-diff native-diff clean
+.PHONY: all test-isa test-bilisa test-bilisa64 spike-diff qemu-diff native-diff ref64-diff clean
 
 all: test-isa
 
@@ -30,6 +31,8 @@ test-bilisa64: test_bil_bilisa64
 spike-diff: $(SPIKE_DIFF)
 qemu-diff: $(QEMU_DIFF)
 native-diff: $(NATIVE_DIFF)
+# DRAFT bilisa64/draft vs Spike / qemu-system-riscv64 (scripts/bilisa64-ref-diff.sh).
+ref64-diff: $(REF64_DIFF)
 
 test_bil_isa: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
@@ -49,10 +52,13 @@ $(QEMU_DIFF): $(QEMU_DIFF_DIR)/bilisa_qemu_diff.c bil_bilisa.c bil_isa.c sha256.
 $(NATIVE_DIFF): $(SPIKE_DIFF_DIR)/bilisa_native_diff.c bil_bilisa.c bil_isa.c sha256.c
 	$(CC) $(CFLAGS) -o $@ $(SPIKE_DIFF_DIR)/bilisa_native_diff.c bil_bilisa.c bil_isa.c sha256.c
 
+$(REF64_DIFF): ref64_diff/bilisa64_ref_diff.c bil_bilisa64.c bil_isa.c sha256.c bil_bilisa64.h
+	$(CC) $(CFLAGS) -o $@ ref64_diff/bilisa64_ref_diff.c bil_bilisa64.c bil_isa.c sha256.c
+
 %.o: %.c bil_isa.h bil_bilisa.h bil_bilisa64.h sha256.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(OBJS) $(BILISA_OBJS) $(BILISA64_OBJS) test_bil_isa test_bil_bilisa test_bil_bilisa64 $(SPIKE_DIFF) $(QEMU_DIFF) $(NATIVE_DIFF)
+	rm -f $(OBJS) $(BILISA_OBJS) $(BILISA64_OBJS) test_bil_isa test_bil_bilisa test_bil_bilisa64 $(SPIKE_DIFF) $(QEMU_DIFF) $(NATIVE_DIFF) $(REF64_DIFF)
 	rm -f $(SPIKE_DIFF_DIR)/payload.bin $(SPIKE_DIFF_DIR)/payload.elf
 	rm -f $(QEMU_DIFF_DIR)/payload.bin $(QEMU_DIFF_DIR)/qemu.log

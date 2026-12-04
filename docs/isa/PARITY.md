@@ -133,6 +133,62 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 3. Misaligned `lh/lw/sh/sw` vs Spike `--misaligned` per [`bilisa-rv32i.md` §3](bilisa-rv32i.md).
 4. QEMU mem-dump / `state_digest` compare; icount-bounded runs without `timeout`.
 
+## `bilisa64/draft` reference differential (Spike / QEMU, RV64)
+
+**DRAFT, opt-in, not in `verify.sh --quick`.**
+[`scripts/bilisa64-ref-diff.sh`](../../scripts/bilisa64-ref-diff.sh) runs
+[`softcpu/qemu/ref64_diff/`](../../softcpu/qemu/ref64_diff/README.md) (`make -C softcpu/qemu ref64-diff`).
+It checks the C `bil_bilisa64.c` body **and** the Rust `BilVm64` golden `state_digest`s against an
+independent RV64I implementation, using every row of `tests/bilisa64/fixtures/` (60 named and 320
+corpus cases).
+
+The reference runs the unmodified guest image. A trap shim outside the arena skips only the
+custom-3 words that the draft retired successfully; any other trap stops the run with all GPRs
+intact.
+
+For each case the harness compares:
+- `x1..x31`
+- the pc against `mepc`
+- the trap cause the draft exit maps to: Halt→3, EnvCall→11, IllegalInsn→2 with `mtval`,
+  MemOob→5 or 7, PcOob→1
+- every arena byte
+- the reference end state re-digested in the `state_digest64` shape, against the Rust golden
+
+Live 2026-12-03 on Spike 1.1.1-dev:
+
+| Reference | Pass | Fail | XFAIL | Skip |
+| :--- | :--- | :--- | :--- | :--- |
+| Spike 1.1.1-dev | 204 | 0 | 11 | 165 |
+| QEMU 11.1.2 / 10.2.1 | 141 | 0 | 11 | 228 |
+
+Skips have no reference analogue: Crucible budget, caps and out-channel exits, custom-3 decode
+faults, and CSR access. Spike also skips `FENCE.I`. QEMU also skips arena faults and
+self-modifying code.
+
+The harness catches both an injected oracle bit flip and a **shared** Rust+C SRAW bug with
+re-blessed fixtures. In the second case lockstep stays 3070/3070, so only this harness sees the
+bug.
+
+**Documented deviations (draft vs RISC-V).** These are deliberate draft semantics, run as
+`XFAIL`; the case must actually differ, otherwise it counts as `XPASS` and fails:
+
+| Tag | Draft | RISC-V (Spike / QEMU) |
+| :--- | :--- | :--- |
+| `DEV-JALIGN` | A jump to a target with `pc[1:0] != 0` writes `rd`, sets `pc` = target, then the next step faults `PcOob` at the target. | With IALIGN=32 there is an instruction-address-misaligned trap (`mcause` 0) **on the jump**: `mepc` = jump, and `rd` is not written. |
+| `DEV-FENCE` | `FENCE` with `fm != 0` (incl. `FENCE.TSO`) and `PAUSE` (`0x0100000f`) are `IllegalInsn`. | Both execute as fences/hints. |
+
+**Differences that are not deviations** (the harness models them):
+- `IllegalInsn` payload: the draft reports the 32-bit word. RISC-V `mtval` holds only the first
+  16-bit parcel when `word[1:0] != 0b11`, because that is a 16-bit-length encoding. The payload
+  is bound into neither BKART64D nor `state_digest64`.
+- Fetch coherence: the draft and Spike fetch coherently with stores. RISC-V without `FENCE.I`
+  allows a stale fetch, and QEMU's TB cache shows it, so QEMU skips self-modifying cases.
+- Misaligned data access within a page is allowed by the draft, by Spike with `zicclsm`, and by
+  QEMU natively.
+
+Not compared: cycles and budget, `out` and BKART64D (Crucible-only), and page-crossing
+misaligned accesses that Spike would trap on. None occurred in the current corpus.
+
 ## `bilisa/2` `tariff_id = 2` — XL pulse tariff + int8 tile (3A M3)
 
 Path tag stays **`bilisa/2`**; the BKART2 `tariff_id` field is **`2`** for these jobs. `tariff_id = 1` rows above (all `v2_*` goldens, `bilisa2_*` jobs) and the V1 / SoftISA goldens are **frozen**; new tensor goldens use the new prefix `tests/bilisa/golden/v2t2_*`. Spec (normative): [`xl-sys.md` M3](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2), [`bilisa-rv32i.md` §8.3](bilisa-rv32i.md#83-tariff_id--2-xl-pulse-profile-m3), descriptor shape in [`xl-gfx.md`](xl-gfx.md).
