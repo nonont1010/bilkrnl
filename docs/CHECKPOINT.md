@@ -1,71 +1,90 @@
 ---
-status: 3A M0–M5 partial — M5 Yosys/BRAM; SoftISA bridge; sealed Spike/QEMU NOP-shim 7/7
-next: M5 ECP5 P&R fit / SoftISA physical board / native custom-3 / DPI retire lockstep
-depends: []
+status: IN PROGRESS — needs resume — soft-emu + RTL sim green; no board yet
+next: `cd /home/bill/src/os/bilkrnl && git checkout main && git pull && ./scripts/verify.sh --quick`
+depends: [bil-softcpu-rtl]
 ---
 
-# Checkpoint — bilkrnl — 2026-12-02
+# Checkpoint — bilkrnl — 2026-12-03
 
-**Status:** 3A **M0–M5** landed partial (M5: BilISA banked BRAM + dirty zeroize + Yosys synth in sibling; no on-silicon) · **Next:** LiteX/board leftovers or SoftISA physical board · **Branch:** `main`
+**Status:** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
+**Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
 
-## Goal (this arc)
+## 1. Goal & Context
 
-Accept ADR-0001; ship Crucible glossary + BilISA docs; host `BilVm` stub; first path-tagged crucible golden; freeze custom opcodes; register `bilisa_addi42` in PolicyStore/`job_list`.
+Advance BilISA Crucible past SoftISA-default FPGA wait: soft-emulation (RV32 + draft RV64 + draft XL), RTL sim (DPI, bridges, XL array, LiteX), Spike/QEMU live differentials — without requiring ULX3S silicon yet. SoftISA remains product default (ADR-0003 Proposed). Stock `verify.sh` never requires FPGA/RTL/Spike/QEMU.
 
-## Done (evidence)
+## 2. Done this arc (2026-12-03) — with evidence
 
-| Landed | Proof |
-|--------|-------|
-| SoftISA baseline | `./scripts/verify.sh --quick` → OK |
-| Phases 0–4 | commit `2da2339` |
-| Phase 5 golden | commit `7094141` — artifact `434ecc78…` |
-| Custom opcode table | `docs/isa/bilisa-rv32i.md` §7 — custom-0 GFX, custom-1 **reserved (AME)**, custom-2 SYS, custom-3 UNALLOC |
-| Dual-path registry | `PolicyStore` + `job_list` (ten handles incl. `cmp4`, `bilisa_addi42`, `bilisa_pack8`, `bilisa_dotpack`); bilvis uses BKPOL1 digest |
-| `cmp4` sealed job | `job_list` id 4; bil1asm/core fixture + e2e golden |
-| XL funct encode | [`xl-gfx.md`](isa/xl-gfx.md) / [`xl-sys.md`](isa/xl-sys.md) frozen sketches + §7 primary-opcode table |
-| BilVm monitor blast | opt-in UEFI monitor `blast bilisa_addi42` → `BilVm` → RATIFIED + BKPOL1 policy digest |
-| BilISA `pack8` golden | `bilisa_pack8` (`gfx.pack_rgba8`, `x5 = 0x40ff8000`); artifact `0171b044…`; `tests/bilisa/golden/pack8_*`; `test_pack8_golden`; monitor `blast bilisa_pack8` |
-| BilISA `dotpack` golden | `bilisa_dotpack` (`gfx.dot4` → 4× `sw` → `gfx.pack_rgba8`; `x6 = 0.5f32`, `x5 = 0x80808080`; 15 cycles); artifact `a024e9b6…`; `tests/bilisa/golden/dotpack_*`; `test_dotpack_golden`; monitor `blast bilisa_dotpack`; `Sha256Eq` deferred |
-| **3A M0 doc freezes** | ADR-0002 **Accepted** (2026-12-01); PARITY confirms V1 `ECALL`/`EBREAK` → **Halt**; strict-decode + architectural-time pointers; custom-1 AME reserve; XL doc freezes — **no** `tests/bilisa/golden` / SoftISA churn; merge tip `2994335` (pre-PR) |
-| **SoftCPU live (Track D / 1C opt-in)** | Forked QEMU e2e ratifies all **seven** SoftISA chamber jobs (`policy`, `rev4`, `rot4`, `sum4`, `cmp4`, `lenN`, `pack2`); evidence: `PASS: softcpu QEMU e2e (policy + rev4 + rot4 + sum4 + cmp4 + lenN + pack2)` from `SOFTCPU=1 ./scripts/verify.sh --only softcpu-qemu` (controller pre-check; still opt-in — stock `verify.sh` unchanged) |
-| **GSD onboarded** | `.planning/` refreshed 2026-12-01 (docs-only; `codebase/`, PROJECT/REQUIREMENTS/ROADMAP/STATE, `onboarding/SUMMARY.md`) |
-| **3A M1 `bilisa/2` contract** | `PATH_TAG_V2 = "bilisa/2"` (`BilVm::new_v2`): custom-3 `bil.weaken`/`bil.out`/`bil.out_buf`; `ECALL`→`FaultKind::EnvCall` (`EBREAK` halts); `IllegalInsn(word)`; **`BKART2`** framing (`isa_id=2`, `isa_version=2`, `tariff_id=1`, `fault_kind`) in `bilisa/digest.rs`; seven SoftISA workloads ported (`bilisa2_policy/rev4/rot4/sum4/cmp4/lenN/pack2`, same `ExactBytes` + fail twins) + exit-path fixtures; goldens `tests/bilisa/golden/v2_*`; `test_bilisa2_workloads` in `verify.sh --quick`; PolicyStore/`job_list` (17 handles) + monitor `blast bilisa2_*`; V1 `bilisa` + SoftISA goldens unchanged |
-| **3A M2 lifecycle + second body** | `bilisa::slot::BilIsaEnclaveSlot` (`Loaded`→`Ran`→`Disposed`, `bil_blast`, `BilResidue` zero probe; real `BilVm::zeroize`, not a memory clone); kernel `cli.rs` BilISA blasts + `run_v2_with` go through it (dispose before ratify); TC-14 `test_bilisa_dispose` (control proves all 7 manifest rows dirty); normative zeroize manifest in `bilisa-rv32i.md` §8.2; C `softcpu/qemu/bil_bilisa.{h,c}` (RV32I + custom-3 + EnvCall + BKART2; XL ops not ported) reproduces BKART2/code/out digests + cycles + exit/fault + architectural end-state on **all 20 `v2_*` golden cases (the seven pass workloads, 7 fail twins, 6 exit fixtures)** and a 256-case random corpus (`make -C softcpu/qemu test-bilisa`, `test_bilisa_c_fixtures`, in `verify.sh --quick`); C harness mutation-checked (23/23 mutants killed); SoftISA `EnclaveSlot`, `bil_isa.c`, V1/SoftISA/`v2_*` goldens unchanged; SoftISA still the default |
-| **BilISA `BI32` image magic** | Sealed header with zero-checked reserved bytes (`bilisa/image.rs`); raw RV32I fixtures still load via `raw_code_slice` |
-| **Spike / QEMU prologue + sealed diff (opt-in)** | Spike: RAM@0x8000 + RAM@0/`--no-dm` prefixes; QEMU `-machine none` RAM@0. **Sealed:** `BILISA_*_SEALED=1` NOP-shims custom-3 for all seven SoftISA-port `v2_*_pass` (regs/PC vs C); `v2_policy_pass` green sealed (prologue still SKIP). Both SKIP without tools; not in `--quick` |
-| **3A M3 large math v2** | `tariff_id=2` (`BilTariff::XlPulse`); int8×int8→i32 tile; `bilisa2_xl_tile_{small,large}` + `Sha256Eq` via `bil.out_buf`; goldens `v2t2_*`; C XL_SYS tile lockstep; SoftISA/V1/`v2_*` (tariff_id=1) frozen |
-| **XL_GFX → C** | `exec_xl_gfx` in `bil_bilisa.c`; `v2g_*` lockstep + `test_bilisa_xl_gfx_c` |
-| **Multi-page C lockstep** | `v2_fixture_multipage_{ok,oob}` + goldens |
-| **3A M4 BilISA RTL sim (out of tree)** | Sibling [bil-softcpu-rtl#4](https://github.com/nonont1010/bil-softcpu-rtl/pull/4): tariff-1 `v2_*` parity. **XL follow-on** [bil-softcpu-rtl#5](https://github.com/nonont1010/bil-softcpu-rtl/pull/5): `tariff_id=2` XL_SYS tile + `v2t2_*`. SoftISA suites unchanged; stock `verify.sh` untouched. **Still open:** DPI retire lockstep; BilISA not in synth |
-| **SoftISA Phase C bus bridge** | Sibling [bil-softcpu-rtl#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6): registered-request bridge + `bridge-parity` / `synth bridge`; **no** on-silicon claim |
+### bilkrnl (`main` @ `f3b44ed`)
 
-## Durable decisions
+| Landed | PR | Proof |
+|--------|-----|-------|
+| Native custom-3 host interceptor | [#34](https://github.com/nonont1010/bilkrnl/pull/34) | `BILISA_SPIKE_NATIVE=1 BILISA_SPIKE_ALL=1 ./scripts/bilisa-spike-diff.sh` → 20/20 |
+| `bilisa64/draft` Rust soft-emu (`BKART64D`) | [#35](https://github.com/nonont1010/bilkrnl/pull/35) | `cargo test -p bilkrnl-core --lib bilisa64` → 6/6 |
+| C `bil_bilisa64` lockstep | [#36](https://github.com/nonont1010/bilkrnl/pull/36) | `make -C softcpu/qemu test-bilisa64` (in `--quick`) |
+| DRAFT XL_SYS `tariff_id=0xD002` Rust+C | [#37](https://github.com/nonont1010/bilkrnl/pull/37) | `test_bilisa_xl_draft_c`; sealed `tariff_id=2` frozen |
+| Spike live (`~/tools/bilisa-spike`) | [#38](https://github.com/nonont1010/bilkrnl/pull/38) | sealed 7/7 + native Spike cross-check |
+| QEMU live (`~/tools/bilisa-qemu`) | [#39](https://github.com/nonont1010/bilkrnl/pull/39) | `BILISA_QEMU_SEALED=1 BILISA_QEMU_ALL=1` → **7/7 PASS** |
 
-- SoftISA remains default sealed-job path in product demos / UEFI blast — **[`ADR-0003`](adr/0003-softisa-default-vs-bilisa.md) Proposed (post-M3 refresh):** M3 `v2t2_*` tensor goldens ratify on Rust + C (`tariff_id=2`, `Sha256Eq`); XL_GFX now in C (`v2g_*`) and Spike cases expanded, but default flip **still deferred** (full Spike/QEMU / SoftISA-first boot/verify spine) until a follow-on Accepted ADR + explicit wiring change.
-- BilISA digests path-tagged under `tests/bilisa/` + `PATH_TAG=bilisa`.
-- **[`ADR-0002`](adr/0002-architectural-time-tariff.md) Accepted:** `cycles` are **architectural tariff** time (V1 flat `1` per retired insn); charge order charge → cap → fetch → decode → execute; physical speed must not change digests.
-- custom-0=`0x0B` → XL_GFX; **custom-1=`0x2B` → reserved empty** (draft AME collision; illegal in V1); custom-2=`0x5B` → XL_SYS; custom-3=`0x7B` → **Crucible control under `bilisa/2` only** (V1: illegal).
-- V1 **strict-decode:** undefined encodings (incl. `pause`, noncanonical SYSTEM) → `IllegalOpcode` — intentional stricter-than-loose policy.
-- **`bilisa/2` (M1):** new path tag; V1 `ECALL`→Halt stub and legacy digest framing stay frozen under `bilisa`. `BKART2` digests only for `bilisa2_*`; `tariff_id=1` is flat and frozen. **M3:** the non-flat XL tariff is `tariff_id=2` (`BilTariff::XlPulse`, `BilVm::new_v2_tariff2`): int8×int8→i32 tile on custom-2, closed-form pulse surcharges `⌈K/4⌉` ingest / `⌈M·N/16⌉` pulse / `⌈M·N/4⌉` store, ratified by `Sha256Eq` over the honest `bil.out_buf` tile (`bilisa2_xl_tile_{small,large}`, goldens `v2t2_*`). SoftISA stays the default.
-- **BilISA lifecycle (M2):** separate `BilIsaEnclaveSlot` (SoftISA `EnclaveSlot` untouched); caller ratifies only after dispose. A second body must clear exactly the §8.2 zeroize manifest. The C body is the ground-truth cross-check for `bilisa/2` digests; the Rust oracle remains the source of fixtures.
-- `bilisa_addi42` policy digest is BKPOL1 (not ad-hoc `sha256(b"bilisa/addi42")`).
+### bil-softcpu-rtl (`main` @ `a7e8f0e`)
 
-## Failed / blocked
+| Landed | PR | Proof |
+|--------|-----|-------|
+| DPI per-retire lockstep vs `bil_bilisa_step` | [#9](https://github.com/nonont1010/bil-softcpu-rtl/pull/9) | `make -C sim bilisa-dpi` → LOCKSTEP OK |
+| BilISA CSR host bridge | [#10](https://github.com/nonont1010/bil-softcpu-rtl/pull/10) | `make -C sim bilisa-bridge-parity` |
+| XL 4×4 PE array (`XL_ARRAY`, tariff-neutral) | [#11](https://github.com/nonont1010/bil-softcpu-rtl/pull/11) | `bilisa-parity` + `bilisa-xl-sweep` |
+| Wishbone + CPU-less LiteX sim SoC | [#12](https://github.com/nonont1010/bil-softcpu-rtl/pull/12) | `make -C sim wb-all` / `litex-sim` |
 
-- None. The opt-in kernel monitor runs `blast bilisa_addi42` through `BilVm`; the default boot demo remains SoftISA-only.
+**Open PRs:** none on either repo.
 
-## Next steps
+### Prior (still true)
 
-1. **M5 ECP5 / board fit** or SoftISA **physical** board — M5 Yosys/BRAM via [bil-softcpu-rtl#7](https://github.com/nonont1010/bil-softcpu-rtl/pull/7) (HX8K does not fit). Open: native Spike/QEMU custom-3; DPI retire lockstep. ~~sealed NOP-shim 7/7~~ / ~~M4+XL~~ / ~~XL_GFX→C~~ / multipage C landed.
-   - **Deferred from M2 (partial):** Spike RAM@0 + QEMU `-machine none` prologue + sealed NOP-shim diffs landed (opt-in); native custom-3 execute + `out`/BKART2 compare still open. Retire-trace hook (doc only).
-2. Out-of-tree SoftISA RTL / FPGA (Track D) — Phase A–B green ([#1](https://github.com/nonont1010/bil-softcpu-rtl/pull/1)/[#2](https://github.com/nonont1010/bil-softcpu-rtl/pull/2)); Phase C planning [#3](https://github.com/nonont1010/bil-softcpu-rtl/pull/3) + registered-request bridge [#6](https://github.com/nonont1010/bil-softcpu-rtl/pull/6) — next **physical** board — see [`roadmap/1d-fpga.md`](roadmap/1d-fpga.md).
+- 3A M0–M5 partial: SoftISA Phase A–C sim/synth; BilISA BRAM/Yosys; ECP5-45F P&R @12 MHz ([rtl#8](https://github.com/nonont1010/bil-softcpu-rtl/pull/8)); board research → prefer **ULX3S-85F** ([bilkrnl#33](https://github.com/nonont1010/bilkrnl/pull/33)).
+- ADR-0002 Accepted (architectural tariff ≠ wall clock / FPGA MHz).
+- SoftISA default; sealed digests frozen under `bilisa` / `bilisa/2` / SoftISA.
+
+## 3. Durable decisions / corrections
+
+- **M6 ~2027-Q3** = sealed product ADR for `bilisa64/` / `bilisa+rvv` after standards settle — **not** a ban on soft-emu. Soft-emu may proceed under draft tags (`bilisa64/draft`, XL `0xD002`).
+- **Systolic encodings:** do not churn sealed `tariff_id=2`; new ops soft-emu under draft tags. PE array is µarch (ADR-0002) — must not change BKART2 cycles.
+- **Best board ahead:** ULX3S ECP5-**85F** (not HX8K long-term; Tang Nano Gowin-only).
+- **Ubuntu `spike` apt** = SPIFFE tool, not riscv-isa-sim — use `~/tools/bilisa-spike`.
+- **QEMU package:** `qemu-system-riscv` (not only `qemu-system-misc`) for `qemu-system-riscv32`.
+- **LiteX:** CPU-less sim SoC only; `bus_timeout=None` required for SoftISA BEGIN/ZEROIZE stalls. No VexRiscv/Linux/board claim.
+- PRs/merges as **nonont1010** (`gh auth switch --user nonont1010`); bsommers is read-only on these repos.
+
+## 4. Failed / blocked / caveats
+
+- No physical FPGA board yet → on-silicon / constrained pins still open.
+- True in-tool Spike/QEMU **custom-3 execute** (patched TCG/extension) still optional; native path is host interceptor + sealed NOP-shim vs real Spike/QEMU.
+- XL array can be **slower** in wall-clock than scalar; architectural tariff unchanged.
+- Bridge BilISA wrap may still use scalar tile (`XL_ARRAY` not always exposed through bridge).
+- `verify.sh` regenerates docs graphics — revert `assets/` / `docs/assets/` before commit.
+
+## 5. Authorizations
+
+- Permitted: commit/push/merge to nonont1010 bilkrnl + bil-softcpu-rtl; force-with-lease on feature branches after rebase; install user-local tools under `~/tools/`.
+- SoftISA remains default unless ADR-0003 flip Accepted.
+- Do not claim board/on-silicon success.
+
+## 6. Next steps (pick one)
+
+1. **Resume hygiene:** `cd /home/bill/src/os/bilkrnl && git checkout main && git pull && ./scripts/verify.sh --quick`
+2. **Board path:** order ULX3S-85F; then LiteX+VexRiscv guest MAGIC on silicon.
+3. **Soft-emu depth:** VexRiscv LiteX guest in sim; or expand `bilisa64` beyond smoke; or draft XL → sealed only with new tariff_id + goldens.
+4. **Cleanup:** prune stale worktrees (`git worktree list`).
 
 ## Resume
 
 ```bash
-cd /home/bill/src/os/bilkrnl && ./scripts/verify.sh --quick
-cargo test -p bilkrnl-tests --test test_addi42_golden --test test_bilisa2_workloads --test test_bilisa_dispose --test test_bilisa_c_fixtures --test test_bilisa_xl_tensor
-make -C softcpu/qemu test-bilisa
-cargo test -p bilkrnl-core --lib job::
-# docs: docs/roadmap/3a-bilisa-crucible-evolution.md · docs/isa/PARITY.md · docs/adr/0002-architectural-time-tariff.md
+cd /home/bill/src/os/bilkrnl && git checkout main && git pull && ./scripts/verify.sh --quick
+cargo test -p bilkrnl-core --lib bilisa64 -q
+make -C softcpu/qemu test-bilisa test-bilisa64
+BILISA_QEMU_SEALED=1 BILISA_QEMU_ALL=1 ./scripts/bilisa-qemu-diff.sh
+BILISA_SPIKE_SEALED=1 ./scripts/bilisa-spike-diff.sh
+# sibling:
+cd /home/bill/src/os/bil-softcpu-rtl && git checkout main && git pull
+make -C sim bilisa-dpi bilisa-parity wb-all
+# docs: docs/roadmap/3a-bilisa-crucible-evolution.md · docs/isa/PARITY.md · docs/research/2026-12-03-fpga-devboard-spike.md
+# sibling docs: docs/litex-sim.md · docs/bilisa-m5.md
 ```
