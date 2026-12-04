@@ -2,7 +2,8 @@
 //! (`softcpu/qemu/bil_bilisa64.c`). Sibling of `test_bilisa_c_fixtures.rs` (sealed `bilisa/2`).
 //!
 //! The Rust draft oracle (`BilVm64`) is the source of truth. This test builds every case the C
-//! body must reproduce (named RV64I edge programs + a deterministic random RV64I corpus), runs
+//! body must reproduce (named RV64I + custom-3 edge programs, the 14 sealed `bilisa/2` chamber
+//! workloads run on RV64, and a deterministic random RV64I + custom-3 corpus), runs
 //! them on `BilVm64`, and checks the committed files under `tests/bilisa64/fixtures/` are exactly
 //! what that run generates — so `make -C softcpu/qemu test-bilisa64` feeds C the same bytes the
 //! oracle ran. There are NO sealed goldens here; draft digests may change without notice.
@@ -18,6 +19,7 @@ use bilkrnl_core::bilisa::bilisa64::{
     bilisa64_artifact_digest, fixture_rv64_smoke, state_digest64, BilVm64,
 };
 use bilkrnl_core::bilisa::digest::exit_fault_code;
+use bilkrnl_core::bilisa::workloads;
 use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::digest::hex32;
@@ -53,8 +55,10 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// One line of fields shared by manifest and corpus:
-/// `caps max_cycles pages exit_tag fault_code cycles mem_hw artifact_digest state_digest`.
-fn result_fields(c: &Case) -> (String, u8, u16) {
+/// `caps max_cycles pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest`.
+/// Every case uses `max_out_bytes = 8` (the C harness hard-codes it).
+fn result_fields(c: &Case) -> (String, u8, u16, usize) {
+    assert_eq!(c.budget.max_out_bytes, 8, "{}: C harness assumes max_out_bytes = 8", c.name);
     let mut vm = BilVm64::new(&c.code, 0, c.budget, c.caps).expect("BilVm64::new");
     let r = vm.run();
     let tag = match r.exit {
@@ -64,7 +68,7 @@ fn result_fields(c: &Case) -> (String, u8, u16) {
     };
     let fault = exit_fault_code(r.exit);
     let line = format!(
-        "{} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {}",
         c.caps.as_u8(),
         c.budget.max_cycles,
         c.budget.max_mem_pages,
@@ -72,10 +76,11 @@ fn result_fields(c: &Case) -> (String, u8, u16) {
         fault,
         r.cycles,
         r.mem_high_water,
+        r.caps_at_exit.as_u8(),
         hex32(&bilisa64_artifact_digest(&r)).as_str(),
         hex32(&state_digest64(&vm)).as_str(),
     );
-    (line, tag, fault)
+    (line, tag, fault, r.out.len())
 }
 
 // --- encoders --------------------------------------------------------------------------
@@ -112,6 +117,19 @@ fn enc_j(rd: u32, off: i32) -> u32 {
 }
 const EBREAK: u32 = 0x0010_0073;
 const SPIN: u32 = 0x0000_006f;
+/// A sealed `bilisa/2` chamber workload constructor: `(entry, image)`.
+type ChamberFixture = fn() -> (u32, Vec<u8>);
+
+// custom-3 Crucible control (same encodings as bilisa/2 §7.1)
+fn c3_weaken(cap: u32) -> u32 {
+    (1 << 25) | (cap << 20) | 0x7b
+}
+fn c3_out(rs1: u32) -> u32 {
+    (2 << 25) | (rs1 << 15) | 0x7b
+}
+fn c3_out_buf(ptr: u32, len: u32) -> u32 {
+    (3 << 25) | (len << 20) | (ptr << 15) | 0x7b
+}
 
 fn addi(rd: u32, rs1: u32, imm: i32) -> u32 {
     enc_i(0x13, 0, rd, rs1, imm)
@@ -272,6 +290,104 @@ fn named_cases() -> Vec<Case> {
         ResourceBudget::new(64, 8, 2),
         &[lui(1, 1), addi(1, 1, -4), addi(2, 0, 5), enc_s(3, 1, 2, 0), enc_i(0x03, 3, 3, 1, 0), EBREAK],
     ));
+
+    // --- custom-3 Crucible control on RV64 (DRAFT widening of bilisa/2 §7.1) ---
+    let io = Cap::IoOutBounded;
+    // out takes the low 8 bits of a 64-bit register; weaken to Compute before EBREAK.
+    v.push(case(
+        "d64_c3_out_low8",
+        io,
+        b1(),
+        &[addi(5, 0, 1), slli(5, 5, 40), addi(5, 5, 0x4f), c3_out(5), addi(6, 0, 0x4b), c3_out(6), c3_weaken(1), EBREAK],
+    ));
+    // sd a 64-bit value, out_buf all 8 bytes of it.
+    v.push(case(
+        "d64_c3_out_buf_sd",
+        io,
+        b1(),
+        &[
+            lui(5, 0x41424),
+            addi(5, 5, 0x344),
+            slli(5, 5, 32),
+            addi(5, 5, 0x7ff),
+            addi(1, 0, 0x100),
+            enc_s(3, 1, 5, 0),
+            addi(2, 0, 8),
+            c3_out_buf(1, 2),
+            c3_weaken(1),
+            EBREAK,
+        ],
+    ));
+    v.push(case("d64_c3_out_overflow", io, b1(), &[addi(1, 0, 0x100), addi(2, 0, 9), c3_out_buf(1, 2), EBREAK]));
+    v.push(case(
+        "d64_c3_out_nine_singles",
+        io,
+        b1(),
+        &[c3_out(0), c3_out(0), c3_out(0), c3_out(0), c3_out(0), c3_out(0), c3_out(0), c3_out(0), c3_out(0), EBREAK],
+    ));
+    // 64-bit-only operand shapes.
+    v.push(case(
+        "d64_c3_out_buf_len_2p32",
+        io,
+        b1(),
+        &[addi(1, 0, 0x100), addi(2, 0, 1), slli(2, 2, 32), c3_out_buf(1, 2), EBREAK],
+    ));
+    v.push(case(
+        "d64_c3_out_buf_len_neg",
+        io,
+        b1(),
+        &[addi(1, 0, 0x100), addi(2, 0, -1), c3_out_buf(1, 2), EBREAK],
+    ));
+    v.push(case(
+        "d64_c3_out_buf_ptr_hi",
+        io,
+        b1(),
+        &[addi(1, 0, 1), slli(1, 1, 32), addi(1, 1, 0x100), addi(2, 0, 1), c3_out_buf(1, 2), EBREAK],
+    ));
+    v.push(case("d64_c3_out_buf_len0_wild", io, b1(), &[addi(1, 0, -1), c3_out_buf(1, 0), c3_weaken(1), EBREAK]));
+    v.push(case("d64_c3_overflow_beats_oob", io, b1(), &[addi(1, 0, -1), addi(2, 0, 9), c3_out_buf(1, 2), EBREAK]));
+    v.push(case("d64_c3_out_buf_oob", io, b1(), &[lui(1, 1), addi(1, 1, -2), addi(2, 0, 4), c3_out_buf(1, 2), EBREAK]));
+    // Capability gate and ratchet.
+    v.push(case("d64_c3_out_missing_cap", c, b1(), &[c3_out(0), EBREAK]));
+    v.push(case("d64_c3_out_buf_missing_cap", c, b1(), &[c3_out_buf(0, 0), EBREAK]));
+    v.push(case("d64_c3_weaken_strengthen", c, b1(), &[c3_weaken(2), EBREAK]));
+    v.push(case("d64_c3_weaken_bad_cap", io, b1(), &[c3_weaken(3), EBREAK]));
+    v.push(case("d64_c3_weaken_none_next", c, b1(), &[c3_weaken(0), addi(1, 0, 1), EBREAK]));
+    v.push(case("d64_c3_weaken_same", io, b1(), &[c3_weaken(2), c3_out(0), c3_weaken(1), EBREAK]));
+    // Strict decode => IllegalInsn(word).
+    v.push(case("d64_c3_rd_nonzero", io, b1(), &[c3_out(5) | (1 << 7), EBREAK]));
+    v.push(case("d64_c3_f3_nonzero", io, b1(), &[c3_out(5) | (1 << 12), EBREAK]));
+    v.push(case("d64_c3_out_rs2", io, b1(), &[c3_out(5) | (3 << 20), EBREAK]));
+    v.push(case("d64_c3_weaken_rs1", io, b1(), &[c3_weaken(1) | (5 << 15), EBREAK]));
+    v.push(case("d64_c3_funct7_4", io, b1(), &[(4 << 25) | 0x7b, EBREAK]));
+
+    // --- the 14 sealed bilisa/2 chamber workloads (RV32 images) run on the RV64 draft ---
+    let jobs: [(&str, ChamberFixture); 14] = [
+        ("policy_pass", workloads::fixture_policy_pass),
+        ("policy_fail", workloads::fixture_policy_fail),
+        ("rev4_pass", workloads::fixture_rev4_pass),
+        ("rev4_fail", workloads::fixture_rev4_fail),
+        ("rot4_pass", workloads::fixture_rot4_pass),
+        ("rot4_fail", workloads::fixture_rot4_fail),
+        ("sum4_pass", workloads::fixture_sum4_pass),
+        ("sum4_fail", workloads::fixture_sum4_fail),
+        ("cmp4_pass", workloads::fixture_cmp4_pass),
+        ("cmp4_fail", workloads::fixture_cmp4_fail),
+        ("lenn_pass", workloads::fixture_lenn_pass),
+        ("lenn_fail", workloads::fixture_lenn_fail),
+        ("pack2_pass", workloads::fixture_pack2_pass),
+        ("pack2_fail", workloads::fixture_pack2_fail),
+    ];
+    for (name, f) in jobs {
+        let (entry, code) = f();
+        assert_eq!(entry, 0, "{name}: C harness starts at entry 0");
+        v.push(Case {
+            name: format!("d64_chamber_{name}"),
+            code,
+            caps: io,
+            budget: workloads::v2_budget(),
+        });
+    }
     v
 }
 
@@ -379,6 +495,14 @@ fn tame_word(r: &mut Rng) -> u32 {
         12 => enc_i(0x1b, 0, rd, rs1, r.simm(8)),
         13 => enc_b([0, 1, 4, 5, 6, 7][r.below(6) as usize], rs1, rs2, 8),
         14 if r.below(4) == 0 => enc_i(0x67, 0, 0, 0, (4 * r.below(24)) as i32 + r.below(2) as i32),
+        // custom-3: out of a 64-bit reg, out_buf from an in-arena base with a small (x3) or
+        // arbitrary length, weaken to IoOutBounded/Compute (rarely None).
+        15 => match r.below(5) {
+            0 | 1 => c3_out(rs1),
+            2 => c3_out_buf(base, 3),
+            3 => c3_out_buf(base, rs2),
+            _ => c3_weaken([2, 1, 1, 0][r.below(4) as usize]),
+        },
         _ => enc_i(0x13, 0, rd, rs1, r.simm(8)),
     }
 }
@@ -429,7 +553,8 @@ fn corpus_cases() -> Vec<Case> {
             p.push(EBREAK);
         }
         let caps = if tame {
-            [Cap::Compute, Cap::Compute, Cap::Compute, Cap::Compute, Cap::IoOutBounded, Cap::None]
+            // half IoOutBounded so the custom-3 out channel is exercised
+            [Cap::Compute, Cap::Compute, Cap::IoOutBounded, Cap::IoOutBounded, Cap::IoOutBounded, Cap::None]
                 [r.below(6) as usize]
         } else {
             [Cap::None, Cap::Compute, Cap::IoOutBounded, Cap::Compute][r.below(4) as usize]
@@ -450,10 +575,10 @@ fn manifest() -> String {
     let mut m = String::from(
         "# DRAFT bilisa64/draft named cases (unsealed; may change). Generated by\n\
          # tests/bilisa/test_bilisa64_c_fixtures.rs (BILISA_BLESS=1).\n\
-         # name caps max_cycles pages exit_tag fault_code cycles mem_hw artifact_digest state_digest code_hex\n",
+         # name caps max_cycles pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest code_hex\n",
     );
     for c in named_cases() {
-        let (line, _, _) = result_fields(&c);
+        let (line, _, _, _) = result_fields(&c);
         writeln!(m, "{} {} {}", c.name, line, hex(&c.code)).unwrap();
     }
     m
@@ -461,13 +586,15 @@ fn manifest() -> String {
 
 fn corpus() -> String {
     let mut s = String::from(
-        "# DRAFT bilisa64/draft deterministic RV64I corpus (xorshift64*, unsealed; may change).\n\
-         # caps max_cycles pages exit_tag fault_code cycles mem_hw artifact_digest state_digest code_hex\n",
+        "# DRAFT bilisa64/draft deterministic RV64I + custom-3 corpus (xorshift64*, unsealed; may change).\n\
+         # caps max_cycles pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest code_hex\n",
     );
     let mut kinds = [0usize; 3];
     let mut faults = std::collections::BTreeSet::new();
+    let mut with_out = 0usize;
     for c in corpus_cases() {
-        let (line, tag, fault) = result_fields(&c);
+        let (line, tag, fault, out_len) = result_fields(&c);
+        with_out += (out_len > 0) as usize;
         kinds[tag as usize] += 1;
         if tag == 2 {
             faults.insert(fault);
@@ -478,6 +605,10 @@ fn corpus() -> String {
     assert!(kinds[1] > 5, "corpus budget exits: {kinds:?}");
     assert!(kinds[2] > 50, "corpus faults: {kinds:?}");
     assert!(faults.len() >= 4, "corpus fault variety: {faults:?}");
+    // custom-3 must actually be exercised: some runs emit out, and both out-specific faults occur
+    // (5 = MissingCap, 6 = OutOverflow).
+    assert!(with_out > 10, "corpus cases with non-empty out: {with_out}");
+    assert!(faults.contains(&5) && faults.contains(&6), "corpus custom-3 faults: {faults:?}");
     s
 }
 
@@ -512,5 +643,5 @@ fn bilisa64_named_cases_all_construct_and_are_unique() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), cases.len(), "duplicate case names");
-    assert!(cases.len() >= 25);
+    assert!(cases.len() >= 60);
 }

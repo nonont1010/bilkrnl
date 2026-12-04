@@ -10,8 +10,11 @@
 //! * artifacts use [`BKART64D_MAGIC`] framing with explicit `isa_id`, `xlen = 64` and
 //!   `isa_version = 0` (draft) fields.
 //!
-//! Scope: RV64I base only (64-bit `x[]`/PC, `*W` ops, `LWU`/`LD`/`SD`, 6-bit shamt). No custom
-//! opcodes (custom-0/1/2/3 are all illegal; custom-1 stays unallocated), no M/A/C, no XL.
+//! Scope: RV64I base (64-bit `x[]`/PC, `*W` ops, `LWU`/`LD`/`SD`, 6-bit shamt) plus the
+//! `bilisa/2` custom-3 Crucible control ops (`bil.weaken` / `bil.out` / `bil.out_buf`,
+//! `docs/isa/bilisa-rv32i.md` §7.1) with the same encodings, strict decode, charge order and
+//! fault mapping, widened to 64-bit registers (see [`BilVm64::exec_custom3`]). custom-0/1/2 stay
+//! illegal (custom-1 unallocated), no M/A/C, no XL.
 //! `EBREAK` halts, `ECALL` faults `EnvCall`, undefined encodings fault `IllegalInsn(word)`.
 //! Cycle tariff is flat 1 per instruction (`tariff_id = 1`). Guest addresses must fit the
 //! linear arena (< 4 GiB, in practice ≤ 1 MiB) else `MemOob`.
@@ -19,7 +22,7 @@
 use alloc::vec::Vec;
 
 use crate::budget::{BudgetAccount, BudgetError, ResourceBudget};
-use crate::cap::Cap;
+use crate::cap::{Cap, CapPoset};
 use crate::digest::sha256;
 use crate::isa::{EnclaveResult, ExitReason, FaultKind, MAX_LINEAR_BYTES, PAGE_SIZE};
 
@@ -166,6 +169,76 @@ impl BilVm64 {
         Ok(())
     }
 
+    fn charge_out(&mut self, n: u32) -> Result<(), FaultKind> {
+        match self.account.charge_out(n, &self.budget) {
+            Ok(()) => Ok(()),
+            Err(BudgetError::OutBytesExceeded { .. }) => Err(FaultKind::OutOverflow),
+            Err(_) => unreachable!(),
+        }
+    }
+
+    /// custom-3 (`0x7B`) Crucible control — DRAFT RV64 widening of `bilisa/2` §7.1.
+    ///
+    /// Encodings, strict decode (`funct3 = 000`, `rd = x0`, per-op `x0` fields, unknown `funct7`
+    /// ⇒ `IllegalInsn(word)`), capability checks and charge order are exactly the RV32 ones. The
+    /// only XLEN-dependent rules (draft, unsealed):
+    ///
+    /// * `bil.out` appends the low 8 bits of the 64-bit `x[rs1]`.
+    /// * `bil.out_buf`: `len = x[rs2]` is 64-bit. `len = 0` is a no-op (no charge, no bounds
+    ///   check, `ptr` ignored). `len > u32::MAX` ⇒ `OutOverflow` with nothing charged (no `u32`
+    ///   out budget can admit it; charge-first, so it wins over any OOB). Otherwise charge `len`,
+    ///   then bounds-check `[ptr, ptr+len)` with the 64-bit `ptr` through the normal memory path
+    ///   (`ptr + len - 1` beyond 4 GiB or the arena ⇒ `MemOob`), then copy (all-or-nothing).
+    fn exec_custom3(&mut self, insn: u32) -> Result<(), FaultKind> {
+        let illegal = Err(FaultKind::IllegalInsn(insn));
+        let rd = (insn >> 7) & 0x1f;
+        let f3 = (insn >> 12) & 7;
+        let rs1 = ((insn >> 15) & 0x1f) as usize;
+        let rs2 = ((insn >> 20) & 0x1f) as usize;
+        if f3 != 0 || rd != 0 {
+            return illegal;
+        }
+        match insn >> 25 {
+            0b000_0001 => {
+                // bil.weaken: imm[4:0] (the rs2 slot) = Cap byte; rs1 = x0.
+                if rs1 != 0 {
+                    return illegal;
+                }
+                let to = Cap::from_u8(rs2 as u8).ok_or(FaultKind::MissingCap)?;
+                self.caps = CapPoset::weaken(self.caps, to).map_err(|_| FaultKind::MissingCap)?;
+            }
+            0b000_0010 => {
+                // bil.out
+                if rs2 != 0 {
+                    return illegal;
+                }
+                if self.caps < Cap::IoOutBounded {
+                    return Err(FaultKind::MissingCap);
+                }
+                self.charge_out(1)?;
+                let byte = self.rr(rs1) as u8;
+                self.out.push(byte);
+            }
+            0b000_0011 => {
+                // bil.out_buf
+                if self.caps < Cap::IoOutBounded {
+                    return Err(FaultKind::MissingCap);
+                }
+                let ptr = self.rr(rs1);
+                let len = self.rr(rs2);
+                if len != 0 {
+                    let n = u32::try_from(len).map_err(|_| FaultKind::OutOverflow)?;
+                    self.charge_out(n)?;
+                    let a = self.mem_range(ptr, n as usize)?;
+                    let end = a + n as usize;
+                    self.out.extend_from_slice(&self.mem[a..end]);
+                }
+            }
+            _ => return illegal,
+        }
+        Ok(())
+    }
+
     /// One RV64I instruction. `pc` is unchanged on fault.
     pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
         match self.account.charge_cycle(&self.budget) {
@@ -300,6 +373,7 @@ impl BilVm64 {
                     return illegal();
                 }
             }
+            0x7b => self.exec_custom3(insn)?,
             0x73 if f3 == 0 => match insn {
                 0x0000_0073 => return Err(FaultKind::EnvCall),
                 0x0010_0073 => return Ok(Some(ExitReason::Halt)),
@@ -407,6 +481,10 @@ pub fn fixture_rv64_smoke() -> (u64, Vec<u8>) {
 mod tests {
     use super::*;
     use crate::bilisa::{digest::bilisa_artifact_digest, BilVm, PATH_TAG, PATH_TAG_V2};
+
+    const EBREAK: u32 = 0x0010_0073;
+    /// A sealed `bilisa/2` chamber workload constructor: `(entry, image)`.
+    type ChamberFixture = fn() -> (u32, Vec<u8>);
 
     fn budget() -> ResourceBudget {
         ResourceBudget::new(64, 8, 1)
@@ -521,6 +599,183 @@ mod tests {
         // infinite loop ⇒ budget
         let (_, r) = run64(&w(&[0x0000_006f]));
         assert_eq!(r.exit, ExitReason::BudgetExceeded);
+    }
+
+    // ---- custom-3 Crucible control (DRAFT RV64 widening of bilisa/2 §7.1) ----
+
+    fn c3_weaken(cap: u32) -> u32 {
+        (1 << 25) | (cap << 20) | 0x7b
+    }
+    fn c3_out(rs1: u32) -> u32 {
+        (2 << 25) | (rs1 << 15) | 0x7b
+    }
+    fn c3_out_buf(ptr: u32, len: u32) -> u32 {
+        (3 << 25) | (len << 20) | (ptr << 15) | 0x7b
+    }
+    fn addi(rd: u32, rs1: u32, imm: i32) -> u32 {
+        ((imm as u32 & 0xfff) << 20) | (rs1 << 15) | (rd << 7) | 0x13
+    }
+    fn slli(rd: u32, rs1: u32, sh: u32) -> u32 {
+        (sh << 20) | (rs1 << 15) | (1 << 12) | (rd << 7) | 0x13
+    }
+    fn prog(w: &[u32]) -> Vec<u8> {
+        w.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+    fn run_caps(code: &[u8], caps: Cap) -> (BilVm64, EnclaveResult) {
+        let mut vm = BilVm64::new(code, 0, budget(), caps).unwrap();
+        let r = vm.run();
+        (vm, r)
+    }
+
+    #[test]
+    fn bilisa64_custom3_weaken_and_out() {
+        // `bil.weaken Compute` keeps the sealed RV32 encoding.
+        assert_eq!(c3_weaken(1), 0x0210_007b);
+        // x5 = 'O' | 1<<40: out takes the low 8 bits of the 64-bit register.
+        let code = prog(&[
+            addi(5, 0, 1),
+            slli(5, 5, 40),
+            addi(5, 5, b'O' as i32),
+            c3_out(5),
+            addi(6, 0, b'K' as i32),
+            c3_out(6),
+            c3_weaken(1),
+            EBREAK,
+        ]);
+        let (vm, r) = run_caps(&code, Cap::IoOutBounded);
+        assert_eq!(r.exit, ExitReason::Halt);
+        assert_eq!(r.out, b"OK");
+        assert_eq!(r.caps_at_exit, Cap::Compute);
+        assert_eq!(vm.account.out_bytes, 2);
+        assert_eq!(r.cycles, 8);
+    }
+
+    #[test]
+    fn bilisa64_custom3_out_buf_64bit_operands() {
+        // sd "BILISA64" at 0x100, out_buf(0x100, 8).
+        let mut code = prog(&[
+            addi(1, 0, 0x100),
+            addi(2, 0, 8),
+            c3_out_buf(1, 2),
+            c3_weaken(1),
+            EBREAK,
+        ]);
+        code.resize(0x100, 0);
+        code.extend_from_slice(b"BILISA64");
+        let (_, r) = run_caps(&code, Cap::IoOutBounded);
+        assert_eq!(r.exit, ExitReason::Halt);
+        assert_eq!(r.out, b"BILISA64");
+
+        // len = 1<<32: no u32 budget can admit it ⇒ OutOverflow, nothing charged/appended.
+        let (vm, r) = run_caps(
+            &prog(&[addi(1, 0, 0x100), addi(2, 0, 1), slli(2, 2, 32), c3_out_buf(1, 2), EBREAK]),
+            Cap::IoOutBounded,
+        );
+        assert_eq!(r.exit, ExitReason::Fault(FaultKind::OutOverflow));
+        assert_eq!(vm.account.out_bytes, 0);
+        assert!(r.out.is_empty());
+
+        // ptr = (1<<32) + 0x100: high bits are not truncated ⇒ MemOob, out unchanged.
+        let (_, r) = run_caps(
+            &prog(&[
+                addi(1, 0, 1),
+                slli(1, 1, 32),
+                addi(1, 1, 0x100),
+                addi(2, 0, 1),
+                c3_out_buf(1, 2),
+                EBREAK,
+            ]),
+            Cap::IoOutBounded,
+        );
+        assert_eq!(r.exit, ExitReason::Fault(FaultKind::MemOob));
+        assert!(r.out.is_empty());
+
+        // len = 0 is a no-op even with a wild ptr.
+        let (_, r) = run_caps(&prog(&[addi(1, 0, -1), c3_out_buf(1, 0), EBREAK]), Cap::IoOutBounded);
+        assert_eq!(r.exit, ExitReason::Halt);
+
+        // Both over budget and OOB: OutOverflow wins (charge-first).
+        let (_, r) = run_caps(
+            &prog(&[addi(1, 0, -1), addi(2, 0, 9), c3_out_buf(1, 2), EBREAK]),
+            Cap::IoOutBounded,
+        );
+        assert_eq!(r.exit, ExitReason::Fault(FaultKind::OutOverflow));
+    }
+
+    #[test]
+    fn bilisa64_custom3_caps_and_strict_decode() {
+        let mc = ExitReason::Fault(FaultKind::MissingCap);
+        // out / out_buf without IoOutBounded
+        assert_eq!(run_caps(&prog(&[c3_out(0), EBREAK]), Cap::Compute).1.exit, mc);
+        assert_eq!(run_caps(&prog(&[c3_out_buf(0, 0), EBREAK]), Cap::Compute).1.exit, mc);
+        // strengthen and unknown Cap byte
+        assert_eq!(run_caps(&prog(&[c3_weaken(2), EBREAK]), Cap::Compute).1.exit, mc);
+        assert_eq!(run_caps(&prog(&[c3_weaken(3), EBREAK]), Cap::IoOutBounded).1.exit, mc);
+        // weaken to None: the *next* step faults on the Compute gate
+        let (_, r) = run_caps(&prog(&[c3_weaken(0), addi(1, 0, 1), EBREAK]), Cap::Compute);
+        assert_eq!((r.exit, r.cycles, r.caps_at_exit), (mc, 2, Cap::None));
+        // strict decode ⇒ IllegalInsn(full word)
+        for w in [
+            c3_out(5) | (1 << 7),    // rd != x0
+            c3_out(5) | (1 << 12),   // funct3 != 0
+            c3_out(5) | (3 << 20),   // bil.out with rs2 != x0
+            c3_weaken(1) | (5 << 15), // bil.weaken with rs1 != x0
+            0x7b,                     // funct7 = 0
+            (4 << 25) | 0x7b,         // unallocated funct7
+        ] {
+            let (_, r) = run_caps(&prog(&[w, EBREAK]), Cap::IoOutBounded);
+            assert_eq!(r.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)), "{w:#010x}");
+        }
+        // custom-0/1/2 stay illegal on the draft
+        for w in [0x0400_000bu32, 0x0400_002b, 0x0400_005b] {
+            let (_, r) = run_caps(&prog(&[w, EBREAK]), Cap::IoOutBounded);
+            assert_eq!(r.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)));
+        }
+    }
+
+    /// Cross-XLEN differential: the 14 sealed `bilisa/2` chamber workloads (RV32 images) run
+    /// unchanged on the RV64 draft and must produce the same architectural result (exit, cycles,
+    /// out, high-water, caps at exit) — while the artifact digests never alias.
+    #[test]
+    fn bilisa64_chamber_workloads_match_rv32() {
+        use crate::bilisa::workloads as w;
+        let jobs: [(&str, ChamberFixture); 14] = [
+            ("policy_pass", w::fixture_policy_pass),
+            ("policy_fail", w::fixture_policy_fail),
+            ("rev4_pass", w::fixture_rev4_pass),
+            ("rev4_fail", w::fixture_rev4_fail),
+            ("rot4_pass", w::fixture_rot4_pass),
+            ("rot4_fail", w::fixture_rot4_fail),
+            ("sum4_pass", w::fixture_sum4_pass),
+            ("sum4_fail", w::fixture_sum4_fail),
+            ("cmp4_pass", w::fixture_cmp4_pass),
+            ("cmp4_fail", w::fixture_cmp4_fail),
+            ("lenn_pass", w::fixture_lenn_pass),
+            ("lenn_fail", w::fixture_lenn_fail),
+            ("pack2_pass", w::fixture_pack2_pass),
+            ("pack2_fail", w::fixture_pack2_fail),
+        ];
+        for (name, f) in jobs {
+            let (entry, code) = f();
+            let mut v32 = BilVm::new_v2(&code, entry, w::v2_budget(), Cap::IoOutBounded).unwrap();
+            let r32 = v32.run();
+            let mut v64 =
+                BilVm64::new(&code, entry as u64, w::v2_budget(), Cap::IoOutBounded).unwrap();
+            let r64 = v64.run();
+            assert_eq!(r32.exit, ExitReason::Halt, "{name} rv32");
+            assert_eq!(r64.exit, r32.exit, "{name} exit");
+            assert_eq!(r64.cycles, r32.cycles, "{name} cycles");
+            assert_eq!(r64.out, r32.out, "{name} out");
+            assert!(!r64.out.is_empty(), "{name} produced no out");
+            assert_eq!(r64.mem_high_water, r32.mem_high_water, "{name} hw");
+            assert_eq!(r64.caps_at_exit, r32.caps_at_exit, "{name} caps");
+            assert_eq!(r64.out_digest, r32.out_digest, "{name} out digest");
+            assert_ne!(
+                bilisa64_artifact_digest(&r64),
+                bilisa_artifact_digest(&r32),
+                "{name} artifact must not alias"
+            );
+        }
     }
 
     /// DRAFT golden (unsealed; may change). Pinned to catch accidental semantic drift only.

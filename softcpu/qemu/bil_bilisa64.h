@@ -7,10 +7,12 @@
  * magic ("BKART64D"), isa_id = 3, isa_version = 0 (draft), xlen = 64. Sealed `bilisa`/`bilisa/2`,
  * SoftISA and all v2_* goldens are untouched; this file does not include bil_bilisa.h.
  *
- * Scope (mirror of the Rust draft): RV64I base, `*W` ops, LWU/LD/SD, 6-bit shamt. No custom
- * opcodes (custom-0/1/2/3 all IllegalInsn(word); custom-1 stays unallocated), no M/A/C, no XL, no
- * out channel (`out` is always empty). ECALL -> EnvCall, EBREAK -> Halt. Flat tariff
- * (tariff_id = 1, 1 cycle / retire).
+ * Scope (mirror of the Rust draft): RV64I base, `*W` ops, LWU/LD/SD, 6-bit shamt, plus the
+ * `bilisa/2` custom-3 Crucible control ops (bil.weaken / bil.out / bil.out_buf; same encodings,
+ * strict decode and charge order as bil_bilisa.c, widened to 64-bit registers: out_buf
+ * len > UINT32_MAX -> OutOverflow with nothing charged, 64-bit ptr bounds-checked untruncated).
+ * custom-0/1/2 stay IllegalInsn(word) (custom-1 unallocated), no M/A/C, no XL. ECALL -> EnvCall,
+ * EBREAK -> Halt. Flat tariff (tariff_id = 1, 1 cycle / retire).
  *
  * Lockstep: tests/bilisa/test_bilisa64_c_fixtures.rs (Rust oracle) writes tests/bilisa64/fixtures/;
  * `make -C softcpu/qemu test-bilisa64` replays them here.
@@ -25,6 +27,7 @@
 #define BILISA64_FAULT_PC_OOB 2u
 #define BILISA64_FAULT_MEM_OOB 3u
 #define BILISA64_FAULT_MISSING_CAP 5u
+#define BILISA64_FAULT_OUT_OVERFLOW 6u
 #define BILISA64_FAULT_ENV_CALL 7u
 #define BILISA64_FAULT_ILLEGAL_INSN 8u
 
@@ -44,6 +47,9 @@ typedef struct BilVm64 {
     uint8_t caps;
     uint8_t code_digest[32];
     uint32_t code_len;
+    uint8_t *out; /* custom-3 out channel; out_len <= budget.max_out_bytes */
+    uint32_t out_len;
+    uint32_t out_cap;
 } BilVm64;
 
 typedef struct BilVm64Result {
@@ -54,7 +60,9 @@ typedef struct BilVm64Result {
     uint16_t mem_high_water;
     uint8_t caps_at_exit;
     uint8_t code_digest[32];
-    uint8_t out_digest[32]; /* SHA-256 of the (always empty) out */
+    uint8_t out_digest[32]; /* SHA-256 of out */
+    const uint8_t *out;     /* borrowed from the VM (valid until bil_bilisa64_free); may be NULL */
+    uint32_t out_len;
 } BilVm64Result;
 
 /*
@@ -76,7 +84,7 @@ void bil_bilisa64_run(BilVm64 *vm, BilVm64Result *result);
  */
 void bil_bilisa64_state_digest(const BilVm64 *vm, uint8_t out[32]);
 
-/* BKART64D bytes (33-byte header ++ code_digest ++ out_digest; out is empty) and its digest. */
+/* Digest of the BKART64D bytes (33-byte header ++ out ++ code_digest ++ out_digest). */
 void bil_bilisa64_artifact_digest(const BilVm64Result *result, uint8_t out[32]);
 
 #endif /* BIL_BILISA64_H */
