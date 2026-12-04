@@ -18,6 +18,7 @@
     <span class="crumb" id="crumb"></span>
     <span class="spacer"></span>
     <a class="pill raw" id="raw" href="#" title="Raw Markdown source">raw .md</a>
+    <a class="pill raw" id="dl" href="#" title="Download the Markdown file">download .md</a>
     <a class="pill" id="gh" href="#" title="This file on GitHub">GitHub</a>
   </nav>
   <div class="layout">
@@ -27,6 +28,7 @@
   <script type="module">
     import { marked } from "https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.esm.js";
     import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.es.mjs";
+    import markedFootnote from "https://cdn.jsdelivr.net/npm/marked-footnote@1.2.4/+esm";
 
     const doc = document.getElementById("doc");
     const toc = document.getElementById("toc");
@@ -55,10 +57,15 @@
       const u = new URL(href, base);
       return { p: decodeURIComponent(u.pathname.slice(1)), hash: u.hash };
     }
+    // Absolute links to this repo's Markdown on github.com / raw.githubusercontent.com also
+    // open in the viewer, so every Markdown link renders here.
+    const ghMd = new RegExp(`^https://(?:github\\.com/${repo}/(?:blob|tree)|raw\\.githubusercontent\\.com/${repo})/${branch}/([^?#]+\\.md)(#.*)?$`, "i");
     function rewriteHref(href) {
+      const gm = href && href.match(ghMd);
+      if (gm) return viewUrl(decodeURIComponent(gm[1]), gm[2] || "");
       if (!href || /^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href)) return null;
       const { p, hash } = resolve(href);
-      if (/\.md$/i.test(p)) return known.has(p) || !manifest ? viewUrl(p, hash) : blobUrl(p) + hash;
+      if (/\.md$/i.test(p)) return viewUrl(p, hash);
       const dir = p.replace(/\/$/, "");
       for (const idx of ["README.md", "index.md"]) {
         if (known.has(`${dir}/${idx}`)) return viewUrl(`${dir}/${idx}`, hash);
@@ -82,11 +89,15 @@
       const res = await fetch(path.startsWith("docs/") ? path.slice(5) : rawUrl(path));
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
       let src = await res.text();
+      const dl = document.getElementById("dl");
+      dl.href = URL.createObjectURL(new Blob([src], { type: "text/markdown;charset=utf-8" }));
+      dl.download = path.split("/").pop();
 
       let front = "";
       const fm = src.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
       if (fm) { front = fm[1]; src = src.slice(fm[0].length); }
 
+      marked.use(markedFootnote());
       marked.use({
         gfm: true,
         renderer: {

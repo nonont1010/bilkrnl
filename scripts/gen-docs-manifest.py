@@ -23,14 +23,16 @@ BRANCH = "main"
 
 
 def title_of(path):
+    # Read the staged/committed blob (git index), not the working tree, so local uncommitted
+    # edits cannot make --check disagree between machines.
+    text = subprocess.check_output(["git", "show", ":" + path], cwd=ROOT).decode("utf-8", "replace")
     fence = False
-    with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as f:
-        for line in f:
-            if line.lstrip().startswith(("```", "~~~")):
-                fence = not fence
-            elif not fence and re.match(r"#\s+\S", line):
-                t = re.sub(r"[`*_]", "", line[1:].strip())
-                return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    for line in text.splitlines(True):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+        elif not fence and re.match(r"#\s+\S", line):
+            t = re.sub(r"[`*_]", "", line[1:].strip())
+            return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
     return os.path.basename(path)
 
 

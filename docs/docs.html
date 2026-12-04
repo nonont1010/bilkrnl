@@ -49,8 +49,20 @@
               <span class="t"><a href="view.html?p=${encodeURIComponent(d.path)}">${esc(d.title)}</a>
                 <div class="p">${esc(d.path)}</div></span>
               <a class="pill raw" href="${raw(d.path)}" title="raw Markdown">raw</a>
+              <a class="pill raw dl" href="${raw(d.path)}" data-p="${esc(d.path)}" title="download .md">download</a>
             </li>`).join("")}</ul>
         </section>`).join("");
+      // Cross-origin <a download> is ignored by browsers: fetch and save a Blob instead.
+      groupsEl.addEventListener("click", async (ev) => {
+        const a = ev.target.closest("a.dl");
+        if (!a) return;
+        ev.preventDefault();
+        const txt = await fetch(a.href).then((r) => r.text());
+        const u = URL.createObjectURL(new Blob([txt], { type: "text/markdown;charset=utf-8" }));
+        const t = Object.assign(document.createElement("a"), { href: u, download: a.dataset.p.split("/").pop() });
+        document.body.append(t); t.click(); t.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 5000);
+      });
       q.addEventListener("input", () => {
         const s = q.value.trim().toLowerCase();
         for (const sec of groupsEl.querySelectorAll(".group")) {
