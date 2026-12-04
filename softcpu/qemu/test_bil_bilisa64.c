@@ -162,6 +162,15 @@ static void test_bkart64d_layout(void)
     r.fault_kind = BILISA64_FAULT_ENV_CALL;
     bil_bilisa64_artifact_digest(&r, d2);
     CHECK(memcmp(d1, d2, 32) != 0, "fault changes digest");
+    {
+        /* out bytes and out_len are bound (custom-3 out channel). */
+        static const uint8_t ok[2] = { 'O', 'K' };
+        uint8_t d3[32];
+        r.out = ok;
+        r.out_len = 2;
+        bil_bilisa64_artifact_digest(&r, d3);
+        CHECK(memcmp(d2, d3, 32) != 0, "out changes digest");
+    }
 }
 
 /* ---- Part 2: lockstep vs the Rust oracle ---------------------------------------------- */
@@ -199,7 +208,8 @@ static void to_hex(const uint8_t *b, size_t n, char *out)
 
 static void lockstep_case(const char *name, const uint8_t *code, uint32_t n, uint8_t caps,
                           BilBudget b, unsigned exit_tag, unsigned fault, unsigned long long cycles,
-                          unsigned mem_hw, const char *art, const char *state)
+                          unsigned mem_hw, unsigned caps_exit, const char *art,
+                          const char *state)
 {
     BilVm64 vm;
     BilVm64Result res;
@@ -218,6 +228,8 @@ static void lockstep_case(const char *name, const uint8_t *code, uint32_t n, uin
     CHECK(res.cycles == cycles, "%s: cycles %llu != %llu", name, (unsigned long long)res.cycles,
           cycles);
     CHECK(res.mem_high_water == mem_hw, "%s: mem_hw %u != %u", name, res.mem_high_water, mem_hw);
+    CHECK(res.caps_at_exit == caps_exit, "%s: caps_at_exit %u != %u", name, res.caps_at_exit,
+          caps_exit);
     bil_bilisa64_artifact_digest(&res, d);
     to_hex(d, 32, hx);
     CHECK(strcmp(hx, art) == 0, "%s: artifact digest %s != %s", name, hx, art);
@@ -227,7 +239,8 @@ static void lockstep_case(const char *name, const uint8_t *code, uint32_t n, uin
     bil_bilisa64_free(&vm);
 }
 
-/* named: `name caps max_cycles pages tag fault cycles hw art state code_hex`; corpus omits name. */
+/* named: `name caps max_cycles pages tag fault cycles hw caps_exit art state code_hex`; corpus
+ * omits name. */
 static void lockstep_file(const char *dir, const char *file, int named, int *total)
 {
     char path[512];
@@ -242,7 +255,7 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
         return;
     }
     while (fgets(line, sizeof(line), f) != NULL) {
-        unsigned caps, pages, exit_tag, fault, hw;
+        unsigned caps, pages, exit_tag, fault, hw, caps_exit;
         unsigned long long max_cycles, cycles;
         char art[65], state[65];
         static char hexbuf[8192];
@@ -256,15 +269,16 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
             continue;
         }
         if (named) {
-            got = sscanf(line, "%63s %u %llu %u %u %u %llu %u %64s %64s %8191s", name, &caps,
-                         &max_cycles, &pages, &exit_tag, &fault, &cycles, &hw, art, state, hexbuf);
+            got = sscanf(line, "%63s %u %llu %u %u %u %llu %u %u %64s %64s %8191s", name, &caps,
+                         &max_cycles, &pages, &exit_tag, &fault, &cycles, &hw, &caps_exit, art,
+                         state, hexbuf);
         } else {
             snprintf(name, sizeof(name), "corpus64_%03d", idx);
-            got = sscanf(line, "%u %llu %u %u %u %llu %u %64s %64s %8191s", &caps, &max_cycles,
-                         &pages, &exit_tag, &fault, &cycles, &hw, art, state, hexbuf);
+            got = sscanf(line, "%u %llu %u %u %u %llu %u %u %64s %64s %8191s", &caps, &max_cycles,
+                         &pages, &exit_tag, &fault, &cycles, &hw, &caps_exit, art, state, hexbuf);
             got += 1;
         }
-        if (got != 11) {
+        if (got != 12) {
             CHECK(0, "bad fixture line %d in %s", idx, file);
             idx++;
             continue;
@@ -278,8 +292,8 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
         b.max_cycles = max_cycles;
         b.max_out_bytes = 8;
         b.max_mem_pages = (uint16_t)pages;
-        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, b, exit_tag, fault, cycles, hw, art,
-                      state);
+        lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, b, exit_tag, fault, cycles, hw,
+                      caps_exit, art, state);
         idx++;
         (*total)++;
     }

@@ -22,6 +22,11 @@
 #define OP_OP_32 0x3bu
 #define OP_MISC_MEM 0x0fu
 #define OP_SYSTEM 0x73u
+#define OP_CUSTOM3 0x7bu
+
+#define F7_WEAKEN 0x01u
+#define F7_OUT 0x02u
+#define F7_OUT_BUF 0x03u
 
 /* ---- immediates (sign-extended to i64, as in Rust sx12 / imm_*) ---- */
 
@@ -81,6 +86,39 @@ static int charge_cycle(BilVm64 *vm)
     }
     vm->account.cycles = next;
     return next > vm->budget.max_cycles ? -1 : 0;
+}
+
+/* charge_out: saturating add; account unchanged on overflow. Returns -1 on overflow. */
+static int charge_out(BilVm64 *vm, uint32_t n)
+{
+    uint64_t sum = (uint64_t)vm->account.out_bytes + n;
+    uint32_t next = sum > UINT32_MAX ? UINT32_MAX : (uint32_t)sum;
+    if (next > vm->budget.max_out_bytes) {
+        return -1;
+    }
+    vm->account.out_bytes = next;
+    return 0;
+}
+
+static int out_reserve(BilVm64 *vm, uint32_t extra)
+{
+    uint64_t need = (uint64_t)vm->out_len + extra;
+    uint64_t ncap;
+    uint8_t *n;
+    if (need <= vm->out_cap) {
+        return 0;
+    }
+    ncap = vm->out_cap ? vm->out_cap : 16u;
+    while (ncap < need) {
+        ncap *= 2u;
+    }
+    n = (uint8_t *)realloc(vm->out, (size_t)ncap);
+    if (n == NULL) {
+        return -1;
+    }
+    vm->out = n;
+    vm->out_cap = (uint32_t)ncap;
+    return 0;
 }
 
 /* note_addr: page index truncates to u16 (Rust `as u16`), +1 saturating. -1 => over pages. */
@@ -196,6 +234,7 @@ void bil_bilisa64_free(BilVm64 *vm)
         return;
     }
     free(vm->mem);
+    free(vm->out);
     memset(vm, 0, sizeof(*vm));
 }
 
@@ -211,6 +250,70 @@ static int fault(BilVm64Result *res, uint16_t kind, uint32_t payload)
 
 #define FAULT(kind) return fault(res, (kind), 0)
 #define ILLEGAL() return fault(res, BILISA64_FAULT_ILLEGAL_INSN, insn)
+
+/* custom-3 Crucible control (Rust BilVm64::exec_custom3). 0 = continue, else a step code. */
+static int exec_custom3(BilVm64 *vm, BilVm64Result *res, uint32_t insn)
+{
+    uint32_t rd = (insn >> 7) & 0x1fu;
+    uint32_t f3 = (insn >> 12) & 7u;
+    uint32_t rs1 = (insn >> 15) & 0x1fu;
+    uint32_t rs2 = (insn >> 20) & 0x1fu;
+
+    if (f3 != 0 || rd != 0) {
+        ILLEGAL();
+    }
+    switch (insn >> 25) {
+    case F7_WEAKEN:
+        if (rs1 != 0) {
+            ILLEGAL();
+        }
+        /* Cap byte in the rs2 slot; unknown cap or strengthen => MissingCap. */
+        if (!bil_cap_ok((uint8_t)rs2) || (uint8_t)rs2 > vm->caps) {
+            FAULT(BILISA64_FAULT_MISSING_CAP);
+        }
+        vm->caps = (uint8_t)rs2;
+        break;
+    case F7_OUT:
+        if (rs2 != 0) {
+            ILLEGAL();
+        }
+        if (vm->caps < BIL_CAP_IO_OUT_BOUNDED) {
+            FAULT(BILISA64_FAULT_MISSING_CAP);
+        }
+        if (charge_out(vm, 1) != 0 || out_reserve(vm, 1) != 0) {
+            FAULT(BILISA64_FAULT_OUT_OVERFLOW);
+        }
+        vm->out[vm->out_len++] = (uint8_t)reg_read(vm, rs1);
+        break;
+    case F7_OUT_BUF: {
+        uint64_t ptr, len;
+        if (vm->caps < BIL_CAP_IO_OUT_BOUNDED) {
+            FAULT(BILISA64_FAULT_MISSING_CAP);
+        }
+        ptr = reg_read(vm, rs1);
+        len = reg_read(vm, rs2);
+        if (len != 0) {
+            /* 64-bit len no u32 budget can admit; then charge first (overflow wins over OOB),
+             * bounds, copy: all-or-nothing. */
+            if (len > UINT32_MAX || charge_out(vm, (uint32_t)len) != 0) {
+                FAULT(BILISA64_FAULT_OUT_OVERFLOW);
+            }
+            if (mem_range(vm, ptr, (uint32_t)len) != 0) {
+                FAULT(BILISA64_FAULT_MEM_OOB);
+            }
+            if (out_reserve(vm, (uint32_t)len) != 0) {
+                FAULT(BILISA64_FAULT_OUT_OVERFLOW);
+            }
+            memcpy(vm->out + vm->out_len, vm->mem + ptr, (size_t)len);
+            vm->out_len += (uint32_t)len;
+        }
+        break;
+    }
+    default:
+        ILLEGAL();
+    }
+    return 0;
+}
 
 int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
 {
@@ -429,8 +532,15 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
         }
         ILLEGAL();
         break;
+    case OP_CUSTOM3: {
+        int rc = exec_custom3(vm, res, insn);
+        if (rc != 0) {
+            return rc;
+        }
+        break;
+    }
     default:
-        /* custom-0/1/2/3 and everything undefined: IllegalInsn(word). custom-1 stays unallocated. */
+        /* custom-0/1/2 and everything undefined: IllegalInsn(word). custom-1 stays unallocated. */
         ILLEGAL();
     }
     vm->pc = npc;
@@ -449,7 +559,9 @@ void bil_bilisa64_run(BilVm64 *vm, BilVm64Result *result)
     r.mem_high_water = vm->account.mem_high_water_pages;
     r.caps_at_exit = vm->caps;
     memcpy(r.code_digest, vm->code_digest, 32);
-    bil_sha256((const uint8_t *)"", 0, r.out_digest);
+    r.out = vm->out;
+    r.out_len = vm->out_len;
+    bil_sha256(vm->out ? vm->out : (const uint8_t *)"", vm->out_len, r.out_digest);
     *result = r;
 }
 
@@ -482,7 +594,7 @@ void bil_bilisa64_state_digest(const BilVm64 *vm, uint8_t out[32])
 void bil_bilisa64_artifact_digest(const BilVm64Result *result, uint8_t out[32])
 {
     /* "BKART64D" || isa_id u32 || isa_version u16 || xlen u16 || tariff_id u16 || fault_kind u16
-     * || exit_tag u8 || cycles u64 || out_len u32 (always 0) || code_digest || out_digest */
+     * || exit_tag u8 || cycles u64 || out_len u32 || out || code_digest || out_digest */
     static const uint8_t magic[8] = { 'B', 'K', 'A', 'R', 'T', '6', '4', 'D' };
     uint8_t hdr[BKART64D_HEADER_LEN];
     BilSha256 ctx;
@@ -495,10 +607,13 @@ void bil_bilisa64_artifact_digest(const BilVm64Result *result, uint8_t out[32])
     put_le(hdr + 18, result->exit_kind == BIL_EXIT_FAULT ? result->fault_kind : 0u, 2);
     hdr[20] = (uint8_t)result->exit_kind;
     put_le(hdr + 21, result->cycles, 8);
-    put_le(hdr + 29, 0, 4);
+    put_le(hdr + 29, result->out_len, 4);
 
     bil_sha256_init(&ctx);
     bil_sha256_update(&ctx, hdr, sizeof(hdr));
+    if (result->out_len > 0 && result->out != NULL) {
+        bil_sha256_update(&ctx, result->out, result->out_len);
+    }
     bil_sha256_update(&ctx, result->code_digest, 32);
     bil_sha256_update(&ctx, result->out_digest, 32);
     bil_sha256_final(&ctx, out);
