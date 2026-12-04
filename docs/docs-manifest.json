@@ -1,0 +1,386 @@
+{
+ "repo": "nonont1010/bilkrnl",
+ "branch": "main",
+ "docs": [
+  {
+   "path": "README.md",
+   "title": "bilkrnl",
+   "group": "Repository"
+  },
+  {
+   "path": "docs/ARCHITECTURE.md",
+   "title": "Architecture",
+   "group": "docs"
+  },
+  {
+   "path": "docs/CHECKPOINT.md",
+   "title": "Checkpoint — bilkrnl — 2026-12-03",
+   "group": "docs"
+  },
+  {
+   "path": "docs/EVIDENCE.md",
+   "title": "Evidence",
+   "group": "docs"
+  },
+  {
+   "path": "docs/HANDOFF.md",
+   "title": "Handoff — 2026-12-03 (session 2)",
+   "group": "docs"
+  },
+  {
+   "path": "docs/HOWTO.md",
+   "title": "How-To Guide",
+   "group": "docs"
+  },
+  {
+   "path": "docs/PURPOSE.md",
+   "title": "Purpose",
+   "group": "docs"
+  },
+  {
+   "path": "docs/README.md",
+   "title": "Documentation Hub",
+   "group": "docs"
+  },
+  {
+   "path": "docs/SOFTISA-GUIDE.md",
+   "title": "SoftISA Programmer Guide",
+   "group": "docs"
+  },
+  {
+   "path": "docs/SOFTISA.md",
+   "title": "SoftISA Instruction Set Datasheet",
+   "group": "docs"
+  },
+  {
+   "path": "docs/TESTING.md",
+   "title": "Testing",
+   "group": "docs"
+  },
+  {
+   "path": "docs/TOOLING.md",
+   "title": "Documentation & visualization tooling",
+   "group": "docs"
+  },
+  {
+   "path": "docs/adr/0001-bilisa-rv-crucible.md",
+   "title": "ADR-0001: BilISA (RV32I-compatible) + Crucible + XLGFX / XLSYS",
+   "group": "docs/adr"
+  },
+  {
+   "path": "docs/adr/0002-architectural-time-tariff.md",
+   "title": "ADR-0002: Architectural time (tariff cycles) for Crucible bodies",
+   "group": "docs/adr"
+  },
+  {
+   "path": "docs/adr/0003-softisa-default-vs-bilisa.md",
+   "title": "ADR-0003: SoftISA default vs BilISA bilisa/2 sunset evaluation",
+   "group": "docs/adr"
+  },
+  {
+   "path": "docs/diagrams/README.md",
+   "title": "Diagrams catalog",
+   "group": "docs/diagrams"
+  },
+  {
+   "path": "docs/glossary/CRUCIBLE.md",
+   "title": "Glossary — Crucible / BilISA",
+   "group": "docs/glossary"
+  },
+  {
+   "path": "docs/intent/2026-11-28-bilisa-crucible.md",
+   "title": "Intent: BilISA + Crucible (RV-shaped ISA, GPU & systolic XL, chamber rename)",
+   "group": "docs/intent"
+  },
+  {
+   "path": "docs/intent/2026-11-28-bilvis.md",
+   "title": "Intent: bilvis — visual SoftISA / chamber debugger",
+   "group": "docs/intent"
+  },
+  {
+   "path": "docs/isa/BILISA-GRAPHICS.md",
+   "title": "BilISA graphics gallery",
+   "group": "docs/isa"
+  },
+  {
+   "path": "docs/isa/PARITY.md",
+   "title": "BilISA digest parity (path-tagged)",
+   "group": "docs/isa"
+  },
+  {
+   "path": "docs/isa/bilisa-rv32i.md",
+   "title": "BilISA V1 — RV32I-compatible base",
+   "group": "docs/isa"
+  },
+  {
+   "path": "docs/isa/xl-gfx.md",
+   "title": "XLGFX — graphics / math extension (BilISA)",
+   "group": "docs/isa"
+  },
+  {
+   "path": "docs/isa/xl-sys.md",
+   "title": "BilISA — XLSYS (systolic tile / mem-compute)",
+   "group": "docs/isa"
+  },
+  {
+   "path": "docs/research/2026-11-30-bilisa-crucible-isa-microarch.md",
+   "title": "Harden the contract before widening the machine",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-03-fpga-devboard-spike.md",
+   "title": "Research spike — FPGA development boards for SoftISA / BilISA",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/roadmap/1c-softcpu.md",
+   "title": "Milestone 1C — Custom soft-CPU",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/1d-fpga.md",
+   "title": "Milestone 1D — SoftISA FPGA / RTL (out-of-tree)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/2a-bilisa-crucible.md",
+   "title": "2A — BilISA / Crucible / XLGFX / XLSYS",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/3a-bilisa-crucible-evolution.md",
+   "title": "3A — BilISA / Crucible evolution (RV32+RV64, large math, µarch)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/b3-lowering.md",
+   "title": "Phase B3 — Lowering bil → BIL1 (stretch, design only)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/b3.2-dump-notes.md",
+   "title": "B3.2 — bil stack-bytecode dump notes (research)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/bil-integration.md",
+   "title": "Incorporating bsommers/bil",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/next-arc.md",
+   "title": "Next arc — chambers → monitor → primitives → RTL",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/phase3-rtl-execute.md",
+   "title": "Execute plan — Phase 3 L1 + RTL sim (parallel)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/phase5-demo.md",
+   "title": "Phase 5 — Converge demo (monitor + named blast + attestation log)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/roadmap/phase5-rtl-smoke-execute.md",
+   "title": "Execute plan — Phase 5 converge + RTL smoke (parallel)",
+   "group": "docs/roadmap"
+  },
+  {
+   "path": "docs/running.md",
+   "title": "Running",
+   "group": "docs"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-11-29-bilisa-rv32i-xl-stubs.md",
+   "title": "BilISA RV32I completion + XLGFX/XLSYS decode stubs",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-11-29-checkpoint-followons.md",
+   "title": "Checkpoint Follow-ons (cmp4 + XL encode + BilVm blast) Implementation Plan",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-11-29-lenn-pack2-xl-dot4-bilisa-pack8.md",
+   "title": "SoftISA lenN/pack2 + XLGFX dot4/madd4 + BilISA pack8 golden",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-11-30-bilisa-crucible-milestones.md",
+   "title": "BilISA / Crucible evolution — milestone plan index",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-11-30-bilisa-dotpack.md",
+   "title": "BilISA bilisadotpack crucible golden",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-bilisa-diagrams-m1-refresh.md",
+   "title": "BilISA diagrams refresh (post-M1)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-bilisa-m0-doc-freezes.md",
+   "title": "3A M0 — Doc hygiene & freezes",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-bilisa-m1-crucible-contract.md",
+   "title": "3A M1 — bilisa/2 Crucible contract",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-bilisa-m2-lifecycle-second-body.md",
+   "title": "3A M2 — BilISA lifecycle + second body",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-bilisa-nan-canonical.md",
+   "title": "BilISA XL NaN canonicalisation (M1 leftover)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-01-softcpu-live-closeout.md",
+   "title": "SoftCPU live closeout (Track D)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-adr-0003-post-m3.md",
+   "title": "ADR-0003 refresh post-M3",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-image-magic.md",
+   "title": "BilISA image magic (M1 leftover)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-m3-large-math.md",
+   "title": "3A M3 — Large math v2 (custom XL)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-m4-rtl-sim.md",
+   "title": "3A M4 — BilISA RTL simulation (out of tree)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-m4-xl-tariff2.md",
+   "title": "M4 gap — BilISA RTL tariffid=2 / XLSYS",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-m5-fpga.md",
+   "title": "3A M5 — BilISA FPGA path (sim/synth first; no fake silicon)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-sealed-spike-qemu.md",
+   "title": "Sealed full Spike / QEMU differential (custom-3)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-spike-diff.md",
+   "title": "BilISA Spike/QEMU differential (M2 deferred)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-spike-expand.md",
+   "title": "Spike differential expand + multi-page C coverage",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-spike-qemu.md",
+   "title": "Full Spike / QEMU differential (BilISA)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-bilisa-xl-gfx-c-port.md",
+   "title": "XLGFX C port (M3 leftover)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-softisa-phase-c-bus.md",
+   "title": "SoftISA Phase C — bus wrap / bring-up progress (no board required)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-softisa-rtl-phase-b.md",
+   "title": "SoftISA RTL Phase B — synthesis",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-softisa-rtl-phase-c.md",
+   "title": "SoftISA RTL Phase C — board bring-up (docs + pin scaffold)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/plans/2026-12-02-softisa-sunset-eval.md",
+   "title": "SoftISA sunset evaluation (post-M2)",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/superpowers/specs/2026-11-30-bilisa-dotpack-design.md",
+   "title": "Design: BilISA bilisadotpack crucible golden",
+   "group": "docs/superpowers"
+  },
+  {
+   "path": "docs/usermanual/README.md",
+   "title": "bilkrnl User Manual",
+   "group": "docs/usermanual"
+  },
+  {
+   "path": "softcpu/DEVICE.md",
+   "title": "bil-softcpu MMIO Device Model",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/PARITY.md",
+   "title": "1A ↔ 1C Digest Parity Fixture Plan",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/README.md",
+   "title": "Milestone 1C — Soft-CPU (softcpu/)",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/qemu-device.md",
+   "title": "QEMU -device bil-softcpu Registration",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/qemu/README.md",
+   "title": "QEMU bil-softcpu sources",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/qemu/qemu_diff/README.md",
+   "title": "BilISA QEMU differential (host)",
+   "group": "softcpu"
+  },
+  {
+   "path": "softcpu/qemu/spike_diff/README.md",
+   "title": "BilISA Spike differential (host)",
+   "group": "softcpu"
+  },
+  {
+   "path": "tools/bil1asm/README.md",
+   "title": "bil1asm — host BIL1 assembler + stack-bytecode lowerer (B3.1–B3.3)",
+   "group": "tools"
+  },
+  {
+   "path": "tools/bil1asm/examples/lower/README.md",
+   "title": "B3.2 lowering fixtures (bil stack bytecode → BIL1)",
+   "group": "tools"
+  },
+  {
+   "path": "tools/bilvis/README.md",
+   "title": "bilvis — visual SoftISA / Crucible debugger",
+   "group": "tools"
+  }
+ ]
+}

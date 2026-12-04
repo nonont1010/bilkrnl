@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>bilkrnl — documentation hub</title>
+  <meta name="description" content="Every bilkrnl Markdown document, fully rendered, with a raw Markdown link for each." />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="stylesheet" href="hub.css" />
+</head>
+<body>
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Lists docs-manifest.json (scripts/gen-docs-manifest.py; checked by verify.sh --quick). -->
+  <nav class="topbar">
+    <a class="brand" href="index.html">bilkrnl</a>
+    <span class="crumb">documentation hub</span>
+    <span class="spacer"></span>
+    <a class="pill" href="https://github.com/nonont1010/bilkrnl">GitHub</a>
+  </nav>
+  <main class="wrap hub">
+    <h1>Documentation hub</h1>
+    <p class="lede">Every Markdown document in the repository. The title opens the <strong>full rendered page</strong>;
+      <span class="pill raw" style="font-size:0.75rem">raw</span> opens the unmodified Markdown source.
+      <span id="total"></span></p>
+    <input id="q" type="search" placeholder="Filter by title or path…" autocomplete="off" />
+    <div id="groups"><p class="frontmatter">loading…</p></div>
+  </main>
+  <script type="module">
+    const groupsEl = document.getElementById("groups");
+    const q = document.getElementById("q");
+    const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    // Reading order: front-door docs first, then the rest alphabetically.
+    const ORDER = ["Repository", "docs", "docs/usermanual", "docs/isa", "docs/adr", "docs/roadmap"];
+    try {
+      const m = await fetch("docs-manifest.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      const raw = (p) => `https://raw.githubusercontent.com/${m.repo}/${m.branch}/${p}`;
+      const groups = new Map();
+      for (const d of m.docs) (groups.get(d.group) || groups.set(d.group, []).get(d.group)).push(d);
+      const names = [...groups.keys()].sort((a, b) => {
+        const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+      });
+      document.getElementById("total").textContent = `${m.docs.length} documents.`;
+      groupsEl.innerHTML = names.map((g) => `
+        <section class="group" data-group="${esc(g)}">
+          <h2>${esc(g)} <span class="count">(${groups.get(g).length})</span></h2>
+          <ul>${groups.get(g).map((d) => `
+            <li data-k="${esc((d.title + " " + d.path).toLowerCase())}">
+              <span class="t"><a href="view.html?p=${encodeURIComponent(d.path)}">${esc(d.title)}</a>
+                <div class="p">${esc(d.path)}</div></span>
+              <a class="pill raw" href="${raw(d.path)}" title="raw Markdown">raw</a>
+            </li>`).join("")}</ul>
+        </section>`).join("");
+      q.addEventListener("input", () => {
+        const s = q.value.trim().toLowerCase();
+        for (const sec of groupsEl.querySelectorAll(".group")) {
+          let shown = 0;
+          for (const li of sec.querySelectorAll("li")) {
+            const ok = !s || li.dataset.k.includes(s);
+            li.style.display = ok ? "" : "none";
+            shown += ok;
+          }
+          sec.style.display = shown ? "" : "none";
+        }
+      });
+    } catch (e) {
+      groupsEl.innerHTML = `<p class="err">Could not load docs-manifest.json (${esc(String(e.message || e))}).</p>`;
+    }
+  </script>
+</body>
+</html>

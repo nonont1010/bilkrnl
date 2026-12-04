@@ -143,6 +143,9 @@ run_softcpu_isa() {
   # DRAFT (unsealed) bilisa64/draft C body vs Rust BilVm64 oracle.
   make -C "$ROOT/softcpu/qemu" test-bilisa64 >/dev/null
   pass "bilisa64/draft C body lockstep (test-bilisa64, DRAFT)"
+  # GitHub Pages docs hub: manifest must list every tracked Markdown file.
+  python3 "$ROOT/scripts/gen-docs-manifest.py" --check
+  pass "docs hub manifest current (docs/docs-manifest.json)"
 }
 
 run_softcpu_qemu() {
