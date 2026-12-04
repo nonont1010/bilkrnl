@@ -2,8 +2,8 @@
 //! (`softcpu/qemu/bil_bilisa64.c`). Sibling of `test_bilisa_c_fixtures.rs` (sealed `bilisa/2`).
 //!
 //! The Rust draft oracle (`BilVm64`) is the source of truth. This test builds every case the C
-//! body must reproduce (named RV64I + custom-3 edge programs, the 14 sealed `bilisa/2` chamber
-//! workloads run on RV64, and a deterministic random RV64I + custom-3 corpus), runs
+//! body must reproduce (named RV64IM + custom-3 edge programs, the 14 sealed `bilisa/2` chamber
+//! workloads run on RV64, and a deterministic random RV64IM + custom-3 corpus), runs
 //! them on `BilVm64`, and checks the committed files under `tests/bilisa64/fixtures/` are exactly
 //! what that run generates — so `make -C softcpu/qemu test-bilisa64` feeds C the same bytes the
 //! oracle ran. There are NO sealed goldens here; draft digests may change without notice.
@@ -261,7 +261,87 @@ fn named_cases() -> Vec<Case> {
     v.push(case("d64_custom1", c, b1(), &[0x0000_002b, EBREAK]));
     v.push(case("d64_custom2", c, b1(), &[0x0000_005b, EBREAK]));
     v.push(case("d64_custom3", c, b1(), &[0x0000_007b, EBREAK]));
-    v.push(case("d64_mext_mul", c, b1(), &[enc_r(0x33, 1, 0, 1, 0, 0), EBREAK]));
+    // RV64M (draft: live, flat tariff). x5 = -1, x6 = 1<<63 (MIN), x7 = 7, x8 = -7, x9 = 0.
+    let m_pre = [
+        addi(5, 0, -1),
+        addi(6, 0, 1),
+        slli(6, 6, 63),
+        addi(7, 0, 7),
+        addi(8, 0, -7),
+        lui(10, 0x12345),
+        addi(10, 10, 0x678),
+        slli(10, 10, 20),
+        addi(10, 10, -0x123), // x10: genuinely 64-bit, odd
+    ];
+    let m = |ops: &[u32]| -> Vec<u32> {
+        let mut w = m_pre.to_vec();
+        w.extend_from_slice(ops);
+        w.push(EBREAK);
+        w
+    };
+    v.push(case(
+        "d64_m_mul",
+        c,
+        b1(),
+        &m(&[
+            enc_r(0x33, 1, 0, 11, 10, 10), // mul
+            enc_r(0x33, 1, 1, 12, 6, 6),   // mulh MIN*MIN
+            enc_r(0x33, 1, 1, 13, 10, 5),  // mulh x10*-1
+            enc_r(0x33, 1, 2, 14, 5, 5),   // mulhsu -1 * (2^64-1)
+            enc_r(0x33, 1, 2, 15, 10, 6),  // mulhsu
+            enc_r(0x33, 1, 3, 16, 5, 5),   // mulhu
+            enc_r(0x33, 1, 3, 17, 10, 10), // mulhu
+            enc_r(0x33, 1, 0, 0, 5, 5),    // mul to x0 discarded
+        ]),
+    ));
+    v.push(case(
+        "d64_m_div",
+        c,
+        b1(),
+        &m(&[
+            enc_r(0x33, 1, 4, 11, 8, 7),   // div -7/7
+            enc_r(0x33, 1, 4, 12, 7, 9),   // div /0 => -1
+            enc_r(0x33, 1, 4, 13, 6, 5),   // div MIN/-1 => MIN
+            enc_r(0x33, 1, 5, 14, 5, 7),   // divu
+            enc_r(0x33, 1, 5, 15, 7, 9),   // divu /0
+            enc_r(0x33, 1, 6, 16, 8, 10),  // rem -7 % big
+            enc_r(0x33, 1, 6, 17, 10, 8),  // rem big % -7
+            enc_r(0x33, 1, 6, 18, 6, 5),   // rem MIN % -1 => 0
+            enc_r(0x33, 1, 6, 19, 8, 9),   // rem /0 => dividend
+            enc_r(0x33, 1, 7, 20, 10, 7),  // remu
+            enc_r(0x33, 1, 7, 21, 5, 9),   // remu /0
+        ]),
+    ));
+    v.push(case(
+        "d64_m_w",
+        c,
+        b1(),
+        &m(&[
+            enc_r(0x3b, 1, 0, 11, 10, 10), // mulw (sext of low32 product)
+            enc_r(0x3b, 1, 0, 12, 6, 5),   // mulw low32(MIN)=0
+            enc_r(0x3b, 1, 4, 13, 10, 8),  // divw
+            enc_r(0x3b, 1, 4, 14, 7, 6),   // divw /0 (low32(MIN) = 0)
+            enc_r(0x3b, 1, 5, 15, 5, 7),   // divuw 0xffffffff/7
+            enc_r(0x3b, 1, 6, 16, 10, 8),  // remw
+            enc_r(0x3b, 1, 7, 17, 5, 9),   // remuw /0 => sext(0xffffffff)
+            enc_r(0x3b, 1, 7, 18, 10, 7),  // remuw
+        ]),
+    ));
+    v.push(case(
+        "d64_m_w_overflow",
+        c,
+        b1(),
+        &[
+            lui(5, 0x80000), // x5 = sext(0x8000_0000) = 0xffff_ffff_8000_0000
+            addi(6, 0, -1),
+            enc_r(0x3b, 1, 4, 7, 5, 6), // divw MIN32/-1 => sext(MIN32)
+            enc_r(0x3b, 1, 6, 8, 5, 6), // remw MIN32 % -1 => 0
+            EBREAK,
+        ],
+    ));
+    // OP-32 funct7=1 funct3=1/2/3 has no RV64M meaning (no MULHW*): IllegalInsn.
+    v.push(case("d64_m_mulhw_illegal", c, b1(), &[enc_r(0x3b, 1, 1, 1, 0, 0), EBREAK]));
+    v.push(case("d64_m_op32_f3_3_illegal", c, b1(), &[enc_r(0x3b, 1, 3, 1, 0, 0), EBREAK]));
     v.push(case("d64_slli_bit25_w", c, b1(), &[enc_i(0x1b, 1, 1, 0, 32), EBREAK]));
     v.push(case("d64_fence_i", c, b1(), &[0x0000_100f, EBREAK]));
     v.push(case("d64_fence_tso_ok", c, b1(), &[0x0330_000f, EBREAK]));
@@ -391,7 +471,7 @@ fn named_cases() -> Vec<Case> {
     v
 }
 
-// --- deterministic random RV64I corpus -------------------------------------------------
+// --- deterministic random RV64IM corpus -------------------------------------------------
 
 struct Rng(u64);
 impl Rng {
@@ -469,16 +549,22 @@ fn tame_word(r: &mut Rng) -> u32 {
     match r.below(16) {
         0..=1 => enc_i(0x13, [0, 4, 6, 7, 2, 3][r.below(6) as usize], rd, rs1, r.simm(8)),
         2..=4 => {
-            const OPS: [(u32, u32); 10] = [
+            // RV64I OP plus the eight RV64M ops (funct7 = 1).
+            const OPS: [(u32, u32); 18] = [
                 (0x00, 0), (0x20, 0), (0x00, 1), (0x00, 2), (0x00, 3),
                 (0x00, 4), (0x00, 5), (0x20, 5), (0x00, 6), (0x00, 7),
+                (0x01, 0), (0x01, 1), (0x01, 2), (0x01, 3),
+                (0x01, 4), (0x01, 5), (0x01, 6), (0x01, 7),
             ];
-            let (f7, f3) = OPS[r.below(10) as usize];
+            let (f7, f3) = OPS[r.below(18) as usize];
             enc_r(0x33, f7, f3, rd, rs1, rs2)
         }
         5..=6 => {
-            const OPS: [(u32, u32); 5] = [(0x00, 0), (0x20, 0), (0x00, 1), (0x00, 5), (0x20, 5)];
-            let (f7, f3) = OPS[r.below(5) as usize];
+            const OPS: [(u32, u32); 10] = [
+                (0x00, 0), (0x20, 0), (0x00, 1), (0x00, 5), (0x20, 5),
+                (0x01, 0), (0x01, 4), (0x01, 5), (0x01, 6), (0x01, 7),
+            ];
+            let (f7, f3) = OPS[r.below(10) as usize];
             enc_r(0x3b, f7, f3, rd, rs1, rs2)
         }
         7 => (r.below(0x100000) << 12) | (rd << 7) | 0x37,
@@ -586,7 +672,7 @@ fn manifest() -> String {
 
 fn corpus() -> String {
     let mut s = String::from(
-        "# DRAFT bilisa64/draft deterministic RV64I + custom-3 corpus (xorshift64*, unsealed; may change).\n\
+        "# DRAFT bilisa64/draft deterministic RV64IM + custom-3 corpus (xorshift64*, unsealed; may change).\n\
          # caps max_cycles pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest code_hex\n",
     );
     let mut kinds = [0usize; 3];
