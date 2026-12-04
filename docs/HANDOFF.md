@@ -4,7 +4,7 @@ next: `cd /home/bill/src/os/bilkrnl && git checkout main && git pull && ./script
 depends: [bil-softcpu-rtl]
 ---
 
-# Handoff — 2026-12-03 (session 2)
+# Handoff — 2026-12-03 (session 2) + 2026-12-04
 
 Read [`docs/CHECKPOINT.md`](CHECKPOINT.md) for the full arc; this file records what landed after it.
 
@@ -16,6 +16,7 @@ Read [`docs/CHECKPOINT.md`](CHECKPOINT.md) for the full arc; this file records w
 | bilkrnl | [#42](https://github.com/nonont1010/bilkrnl/pull/42) → `main` @ `49ed933` | `bilisa64/draft` custom-3 (`bil.weaken/out/out_buf`) Rust+C, C out channel, cross-XLEN chamber differential (14 workloads identical on RV32/RV64), fixtures 60 named + 320 corpus + `caps_exit` column (re-blessed, draft) | `cargo test -p bilkrnl-core --lib bilisa64` 10/10; `make -C softcpu/qemu test-bilisa64` 3070/3070; `verify.sh --quick` OK |
 | bilkrnl | [#43](https://github.com/nonont1010/bilkrnl/pull/43) → `main` @ `59c1b45` | GitHub Pages docs hub: `docs/docs.html` (76 docs, raw + download per doc), `docs/view.html?p=<repo path>` full GFM render (footnotes, Mermaid, anchors, TOC, front matter), every .md link opens in viewer; `scripts/gen-docs-manifest.py --check` in verify; fixed broken User manual link | live https://nonont1010.github.io/bilkrnl/docs.html ; headless Chromium on om1 |
 | bilkrnl | [#45](https://github.com/nonont1010/bilkrnl/pull/45) → `main` @ `a2f9fa7` | `bilisa64/draft` Spike/QEMU reference differential (`scripts/bilisa64-ref-diff.sh`, `softcpu/qemu/ref64_diff/`): 60 named + 320 corpus unmodified behind out-of-arena trap shim; x1..x31, mepc, mcause/mtval, arena bytes, digest vs Rust golden; deviations DEV-JALIGN / DEV-FENCE XFAIL (`docs/isa/PARITY.md`) | om1: Spike 204/0 fail/11 xfail/165 skip; QEMU 11.1.2 141/0/11/228; inject control fails; shared Rust+C SRAW mutation caught while lockstep 3070/3070 |
+| bilkrnl | `feat/bilisa64-rv64m` (2026-12-04) | `bilisa64/draft` **RV64M**: `MUL*`/`DIV*`/`REM*` + `*W` forms in Rust (`mext64`/`mext32`) and C, RISC-V results (no traps), flat 1-cycle draft tariff; `OP-32` `funct7=1` `funct3∈{1,2,3}` illegal; 6 named `d64_m_*` (replace `d64_mext_mul`), M ops in the tame corpus, fixtures re-blessed (65 named + 320); Spike `rv64im`, QEMU `rv64i,m=true` | unit 11/11; lockstep 3110/3110; Spike 208/0/12 xfail/165 skip, QEMU 145/0/12/228; all `d64_m_*` PASS on both; shared Rust+C `REM x/0` mutation caught by both refs while lockstep 3110/3110; inject control fails |
 
 Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not in CHECKPOINT.md).
 
@@ -24,6 +25,7 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 - "yes, push both, open PRs and merge" — executed; that approval is spent.
 - "documenation hub on github pages - need to show FULL rendered Markdown and link for raw Markdown"; "any markdown links need to fully render faithful markdowns with raw option button available too for downloads"; "commit and push. update github pages" — done (#43 merged, Pages built 59c1b45).
 - "go with option 3" (wire RV64 into Spike/QEMU diff); "yes, push, open PR and merge" — done (#45); approval spent.
+- 2026-12-04: "do 3; then do push/PR/merge as needed" — picked RV64M for option 3 (outside reference available in Spike/QEMU).
 - "use linux system om1 whereever possible for tasks" — saved as memory `use-om1-for-tasks`; scratch clones `om1:~/work/bilkrnl-docs`, `om1:~/work/bilkrnl-rv64` (never touch om1 `~/src/os/*`, dirty user work).
 
 ## Draft rules introduced (unsealed, documented in roadmap)
@@ -39,6 +41,6 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 ## Next (pick one)
 1. Board: order ULX3S-85F (user decision).
 2. Vex guest: BilISA 256-case corpus / error-path cases from the guest; or XL_ARRAY through the bridge.
-3. `bilisa64/draft`: XL on RV64, or M extension.
+3. `bilisa64/draft`: ~~M extension~~ (done 2026-12-04); XL on RV64, or A/C next.
 4. RV64 ref-diff follow-ups: compare budget exits vs reference instret; Spike page-crossing misaligned access; QEMU arena-exact RAM to stop skipping MemOob/PcOob.
 5. Docs hub follow-ups: math/emoji not rendered (docs' `$` are shell vars); `.planning/` excluded from hub by design.

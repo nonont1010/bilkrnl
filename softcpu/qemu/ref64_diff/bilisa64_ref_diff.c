@@ -383,9 +383,9 @@ static int run_spike(const char *bin, const char *work, const fixture_case *c, r
     for (uint32_t a = 0; a < arena; a += 8) fprintf(f, "mem 0 0x%x\n", a);
     fprintf(f, "q\n");
     fclose(f);
-    /* rv64i + Zicsr (shim only) + Zicclsm (draft allows in-page misaligned data access). */
+    /* rv64im + Zicsr (shim only) + Zicclsm (draft allows in-page misaligned data access). */
     snprintf(cmd, sizeof(cmd),
-             "timeout 20 '%s' --isa=rv64i_zicsr_zicclsm --priv=m --no-dm --disable-dtb "
+             "timeout 20 '%s' --isa=rv64im_zicsr_zicclsm --priv=m --no-dm --disable-dtb "
              "-m0x0:0x%x,0x%llx:0x1000 -d --debug-cmd='%s' '%s' >'%s' 2>&1 </dev/null",
              bin, arena, (unsigned long long)SHIM_BASE, cmds, elf, out);
     int rc = system(cmd);
@@ -454,7 +454,7 @@ static int run_qemu(const char *bin, const char *work, const fixture_case *c, re
                  "(sleep %s; echo stop; echo 'info registers'; echo 'pmemsave 0 %u \"%s\"'; sleep 0.1; "
                  "echo quit) | timeout 20 '%s' -nodefaults -display none -serial none -monitor stdio "
                  "-object memory-backend-ram,id=ram,size=2G -machine none,memory-backend=ram "
-                 "-cpu rv64i,zicsr=true,zifencei=false "
+                 "-cpu rv64i,m=true,zicsr=true,zifencei=false "
                  "-device loader,file='%s',addr=0x0,force-raw=on "
                  "-device loader,file='%s',addr=0x%llx,force-raw=on "
                  "-device loader,addr=0x%llx,cpu-num=0 >'%s' 2>&1",

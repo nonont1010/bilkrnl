@@ -14,7 +14,9 @@
 //! `bilisa/2` custom-3 Crucible control ops (`bil.weaken` / `bil.out` / `bil.out_buf`,
 //! `docs/isa/bilisa-rv32i.md` §7.1) with the same encodings, strict decode, charge order and
 //! fault mapping, widened to 64-bit registers (see [`BilVm64::exec_custom3`]). custom-0/1/2 stay
-//! illegal (custom-1 unallocated), no M/A/C, no XL.
+//! illegal (custom-1 unallocated), no A/C, no XL. **RV64M** (`MUL*`/`DIV*`/`REM*` and the `*W`
+//! forms) is live with standard RISC-V results (division by zero and signed overflow do not
+//! trap) at the flat 1-cycle draft tariff.
 //! `EBREAK` halts, `ECALL` faults `EnvCall`, undefined encodings fault `IllegalInsn(word)`.
 //! Cycle tariff is flat 1 per instruction (`tariff_id = 1`). Guest addresses must fit the
 //! linear arena (< 4 GiB, in practice ≤ 1 MiB) else `MemOob`.
@@ -351,6 +353,7 @@ impl BilVm64 {
                     (0x20, 5) => ((a as i64) >> sh) as u64,
                     (0, 6) => a | b,
                     (0, 7) => a & b,
+                    (1, _) => mext64(f3, a, b),
                     _ => return illegal(),
                 };
                 self.rw(rd, v);
@@ -364,6 +367,7 @@ impl BilVm64 {
                     (0, 1) => sext32(a32 << sh),             // SLLW
                     (0, 5) => sext32(a32 >> sh),             // SRLW
                     (0x20, 5) => sext32(((a32 as i32) >> sh) as u32), // SRAW
+                    (1, 0 | 4..=7) => mext32(f3, a32, b32), // MULW DIVW DIVUW REMW REMUW
                     _ => return illegal(),
                 };
                 self.rw(rd, v);
@@ -403,6 +407,42 @@ impl BilVm64 {
             caps_at_exit: self.caps,
         }
     }
+}
+
+/// RV64M `OP` (`funct7 = 1`): MUL MULH MULHSU MULHU DIV DIVU REM REMU, RISC-V semantics
+/// (no traps: `/0` ⇒ all-ones quotient and dividend remainder; `MIN / -1` ⇒ `MIN`, remainder 0).
+fn mext64(f3: u32, a: u64, b: u64) -> u64 {
+    let (sa, sb) = (a as i64, b as i64);
+    match f3 {
+        0 => a.wrapping_mul(b),
+        1 => ((sa as i128 * sb as i128) >> 64) as u64,
+        2 => ((sa as i128 * b as i128) >> 64) as u64,
+        3 => ((a as u128 * b as u128) >> 64) as u64,
+        4 if b == 0 => u64::MAX,
+        4 => sa.wrapping_div(sb) as u64,
+        5 if b == 0 => u64::MAX,
+        5 => a / b,
+        6 if b == 0 => a,
+        6 => sa.wrapping_rem(sb) as u64,
+        _ if b == 0 => a,
+        _ => a % b,
+    }
+}
+
+/// RV64M `OP-32` (`funct7 = 1`, `funct3` ∈ {0,4,5,6,7}): 32-bit result sign-extended to 64.
+fn mext32(f3: u32, a: u32, b: u32) -> u64 {
+    let (sa, sb) = (a as i32, b as i32);
+    sext32(match f3 {
+        0 => a.wrapping_mul(b),
+        4 if b == 0 => u32::MAX,
+        4 => sa.wrapping_div(sb) as u32,
+        5 if b == 0 => u32::MAX,
+        5 => a / b,
+        6 if b == 0 => a,
+        6 => sa.wrapping_rem(sb) as u32,
+        _ if b == 0 => a,
+        _ => a % b,
+    })
 }
 
 /// DRAFT `BKART64D` bytes:
@@ -513,6 +553,58 @@ mod tests {
         assert_ne!(PATH_TAG_V64, PATH_TAG_V2);
         assert_ne!(BKART64D_MAGIC[..7], super::super::digest::BKART2_MAGIC[..7]);
         assert_ne!(ISA_ID_BILISA64, super::super::digest::ISA_ID_BILISA);
+    }
+
+    /// RV64M vectors from the RISC-V unprivileged spec (M chapter, division-by-zero / overflow
+    /// table) and hand-computed products; independent of `mext64` / `mext32`.
+    #[test]
+    fn bilisa64_m_extension_results() {
+        const MIN: u64 = 1 << 63;
+        const M1: u64 = u64::MAX;
+        let r = |f7: u32, f3: u32, op: u32| (f7 << 25) | (2 << 20) | (1 << 15) | (f3 << 12) | (3 << 7) | op;
+        let cases: &[(u32, u64, u64, u64)] = &[
+            (r(1, 0, 0x33), 7, 6, 42),                                       // mul
+            (r(1, 0, 0x33), M1, M1, 1),                                      // mul -1*-1
+            (r(1, 1, 0x33), M1, M1, 0),                                      // mulh -1*-1 hi
+            (r(1, 1, 0x33), MIN, MIN, 1 << 62),                              // mulh MIN*MIN
+            (r(1, 2, 0x33), M1, M1, M1),                                     // mulhsu -1*(2^64-1)
+            (r(1, 3, 0x33), M1, M1, M1 - 1),                                 // mulhu
+            (r(1, 3, 0x33), 1 << 32, 1 << 32, 1),                            // mulhu 2^64
+            (r(1, 4, 0x33), (-7i64) as u64, 2, (-3i64) as u64),              // div truncates
+            (r(1, 4, 0x33), 5, 0, M1),                                       // div /0
+            (r(1, 4, 0x33), MIN, M1, MIN),                                   // div overflow
+            (r(1, 5, 0x33), 5, 0, M1),                                       // divu /0
+            (r(1, 5, 0x33), M1, 2, M1 >> 1),                                 // divu
+            (r(1, 6, 0x33), (-7i64) as u64, 2, M1),                          // rem sign of dividend
+            (r(1, 6, 0x33), 5, 0, 5),                                        // rem /0
+            (r(1, 6, 0x33), MIN, M1, 0),                                     // rem overflow
+            (r(1, 7, 0x33), 5, 0, 5),                                        // remu /0
+            (r(1, 7, 0x33), M1, 10, 5),                                      // remu
+            (r(1, 0, 0x3b), 0x1_0000_0003, 0x8000_0000, 0xffff_ffff_8000_0000),           // mulw sext
+            (r(1, 4, 0x3b), 0xdead_8000_0000, M1, 0xffff_ffff_8000_0000),    // divw overflow
+            (r(1, 4, 0x3b), 9, 0x1_0000_0000, M1),                           // divw /0 (low32 = 0)
+            (r(1, 5, 0x3b), 0xffff_fffe, 1, M1 - 1),                         // divuw sext of 0xffff_fffe
+            (r(1, 6, 0x3b), 0x1_ffff_fff9, 2, M1),                           // remw -7 % 2 = -1
+            (r(1, 6, 0x3b), 0x8000_0000, M1, 0),                             // remw overflow
+            (r(1, 7, 0x3b), 0x8000_0005, 0, 0xffff_ffff_8000_0005),          // remuw /0 sext
+        ];
+        for &(insn, a, b, want) in cases {
+            let code: Vec<u8> = [insn, EBREAK].iter().flat_map(|x| x.to_le_bytes()).collect();
+            let mut vm = BilVm64::new(&code, 0, budget(), Cap::Compute).unwrap();
+            vm.x[1] = a;
+            vm.x[2] = b;
+            let res = vm.run();
+            assert_eq!(res.exit, ExitReason::Halt, "{insn:#010x}");
+            assert_eq!(res.cycles, 2, "flat draft tariff: {insn:#010x}");
+            assert_eq!(vm.x[3], want, "{insn:#010x} a={a:#x} b={b:#x}");
+        }
+        // OP-32 funct7=1 with funct3 1/2/3 (there is no MULHW*) stays illegal.
+        for f3 in 1..=3 {
+            let w = r(1, f3, 0x3b);
+            let code: Vec<u8> = [w, EBREAK].iter().flat_map(|x| x.to_le_bytes()).collect();
+            let (_, res) = run64(&code);
+            assert_eq!(res.exit, ExitReason::Fault(FaultKind::IllegalInsn(w)));
+        }
     }
 
     #[test]

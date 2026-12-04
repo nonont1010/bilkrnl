@@ -1,5 +1,5 @@
 /*
- * DRAFT `bilisa64/draft` C body — C port of bilkrnl-core::bilisa::bilisa64::BilVm64 (RV64I).
+ * DRAFT `bilisa64/draft` C body — C port of bilkrnl-core::bilisa::bilisa64::BilVm64 (RV64IM).
  * See bil_bilisa64.h. Every branch mirrors a line of bilisa64.rs `BilVm64::step`; keep them in
  * lockstep (test_bil_bilisa64.c replays the Rust oracle's corpus).
  */
@@ -27,6 +27,48 @@
 #define F7_WEAKEN 0x01u
 #define F7_OUT 0x02u
 #define F7_OUT_BUF 0x03u
+
+/* ---- RV64M (funct7 = 1), mirrors bilisa64.rs mext64 / mext32: no traps; x/0 => all ones
+ * quotient and dividend remainder; MIN / -1 => MIN quotient, 0 remainder. ---- */
+
+static uint64_t mext64(uint32_t f3, uint64_t a, uint64_t b)
+{
+    int64_t sa = (int64_t)a, sb = (int64_t)b;
+    switch (f3) {
+    case 0: return a * b;
+    case 1: return (uint64_t)(((__int128)sa * (__int128)sb) >> 64);
+    case 2: return (uint64_t)(((__int128)sa * (__int128)(unsigned __int128)b) >> 64);
+    case 3: return (uint64_t)(((unsigned __int128)a * (unsigned __int128)b) >> 64);
+    case 4:
+        if (b == 0) return UINT64_MAX;
+        if (a == (1ull << 63) && sb == -1) return a;
+        return (uint64_t)(sa / sb);
+    case 5: return b == 0 ? UINT64_MAX : a / b;
+    case 6:
+        if (b == 0) return a;
+        if (a == (1ull << 63) && sb == -1) return 0;
+        return (uint64_t)(sa % sb);
+    default: return b == 0 ? a : a % b;
+    }
+}
+
+static uint64_t mext32(uint32_t f3, uint32_t a, uint32_t b)
+{
+    int32_t sa = (int32_t)a, sb = (int32_t)b;
+    uint32_t v;
+    switch (f3) {
+    case 0: v = a * b; break;
+    case 4:
+        v = b == 0 ? UINT32_MAX : (a == 0x80000000u && sb == -1) ? a : (uint32_t)(sa / sb);
+        break;
+    case 5: v = b == 0 ? UINT32_MAX : a / b; break;
+    case 6:
+        v = b == 0 ? a : (a == 0x80000000u && sb == -1) ? 0 : (uint32_t)(sa % sb);
+        break;
+    default: v = b == 0 ? a : a % b; break;
+    }
+    return (uint64_t)(int64_t)(int32_t)v;
+}
 
 /* ---- immediates (sign-extended to i64, as in Rust sx12 / imm_*) ---- */
 
@@ -489,6 +531,8 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
             v = a - b;
         } else if (f7 == 0x20 && f3 == 5) {
             v = sra64(a, sh);
+        } else if (f7 == 1) {
+            v = mext64(f3, a, b);
         } else {
             ILLEGAL();
         }
@@ -508,6 +552,8 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
             v = sext32(a32 >> sh);
         } else if (f7 == 0x20 && f3 == 5) {
             v = sext32(sra32(a32, sh));
+        } else if (f7 == 1 && (f3 == 0 || f3 >= 4)) {
+            v = mext32(f3, a32, b32);
         } else {
             ILLEGAL();
         }

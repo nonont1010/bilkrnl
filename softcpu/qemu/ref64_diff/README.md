@@ -2,7 +2,7 @@
 
 `bilisa64/draft` has two bodies, the Rust `BilVm64` oracle and the C [`bil_bilisa64.c`](../bil_bilisa64.c).
 Lockstep (`make test-bilisa64`) checks that they **agree with each other**. A bug in both of them
-would pass lockstep. This harness compares both against an **independent** RV64I implementation:
+would pass lockstep. This harness compares both against an **independent** RV64IM implementation:
 [Spike](https://github.com/riscv-software-src/riscv-isa-sim) or `qemu-system-riscv64`.
 
 ```sh
@@ -18,7 +18,7 @@ are missing (honest SKIP), and 2 on any FAIL or XPASS.
 
 ## What is compared
 
-The inputs are every case in [`tests/bilisa64/fixtures/`](../../../tests/bilisa64/fixtures/): the 60
+The inputs are every case in [`tests/bilisa64/fixtures/`](../../../tests/bilisa64/fixtures/): the 65
 named cases in `manifest.txt` and the 320-case corpus in `corpus.txt`. All of them start at entry 0.
 
 1. The C oracle runs the case. It must reproduce the Rust golden `state_digest` and exit kind
@@ -58,8 +58,8 @@ Reference configuration:
 
 | Reference | ISA | Notes |
 | :--- | :--- | :--- |
-| Spike | `--isa=rv64i_zicsr_zicclsm --priv=m --no-dm --disable-dtb` | Zicsr is used only by the shim. Zicclsm because the draft permits misaligned data access within a page. |
-| QEMU | `-cpu rv64i,zicsr=true,zifencei=false` | QEMU 10.2 and 11.1 both perform misaligned RAM accesses natively. |
+| Spike | `--isa=rv64im_zicsr_zicclsm --priv=m --no-dm --disable-dtb` | M because the draft implements RV64M. Zicsr is used only by the shim. Zicclsm because the draft permits misaligned data access within a page. |
+| QEMU | `-cpu rv64i,m=true,zicsr=true,zifencei=false` | QEMU 10.2 and 11.1 both perform misaligned RAM accesses natively. |
 
 ## Classes
 
@@ -76,13 +76,15 @@ RISC-V without `FENCE.I` allows fetch to miss prior stores, and QEMU's translati
 does miss them. The oracle flags any case that executes a word differing from the loaded image.
 QEMU skips those cases and Spike checks them.
 
-## Last live run (2026-12-03)
+## Last live run (2026-12-04, RV64M added)
 
 | Host | Reference | Pass | Fail | XFAIL | Skip |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| om1 | Spike 1.1.1-dev | 204 | 0 | 11 | 165 |
-| om1 | QEMU 11.1.2 | 141 | 0 | 11 | 228 |
-| local | Spike 1.1.1-dev, QEMU 10.2.1 | 204 / 141 | 0 | 11 | 165 / 228 |
+| Linux host | Spike 1.1.1-dev | 208 | 0 | 12 | 165 |
+| Linux host | QEMU 11.1.2 | 145 | 0 | 12 | 228 |
+
+The previous run (2026-12-03, RV64I only, 60 named cases) was Spike 204 / QEMU 141 pass, 11 XFAIL,
+on two Linux hosts (QEMU 11.1.2 and 10.2.1).
 
 Checks that the harness detects errors:
 - `BILISA64_REF_INJECT=1` (one flipped oracle bit) fails on both references.
@@ -90,6 +92,8 @@ Checks that the harness detects errors:
   changed to a logical shift in both `bilisa64.rs` and `bil_bilisa64.c`, and the fixtures were
   re-blessed. Lockstep then still reported 3070/3070. The harness failed `d64_wops` on both
   references and `corpus#295` on Spike.
+- A shared RV64M bug (`REM x/0` returning 0 instead of the dividend) in both bodies, re-blessed:
+  lockstep 3110/3110, harness fails `d64_m_div` on both references.
 
 Tool installs are the same user-local ones as the RV32 harnesses: Spike in
 [`../spike_diff/README.md`](../spike_diff/README.md#user-local-toolchain-no-sudo), QEMU in

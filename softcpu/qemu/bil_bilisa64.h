@@ -1,6 +1,6 @@
 /*
  * **DRAFT / UNSEALED** `bilisa64/draft` C body — sibling of bil_bilisa.c (which is `bilisa/2`,
- * RV32). C port of bilkrnl-core::bilisa::bilisa64::BilVm64 (RV64I only).
+ * RV32). C port of bilkrnl-core::bilisa::bilisa64::BilVm64 (RV64IM).
  *
  * Nothing here is frozen: encodings, fault mapping and the BKART64D framing may change without a
  * version bump. It never aliases a sealed artifact: distinct path tag ("bilisa64/draft"), distinct
@@ -11,7 +11,7 @@
  * `bilisa/2` custom-3 Crucible control ops (bil.weaken / bil.out / bil.out_buf; same encodings,
  * strict decode and charge order as bil_bilisa.c, widened to 64-bit registers: out_buf
  * len > UINT32_MAX -> OutOverflow with nothing charged, 64-bit ptr bounds-checked untruncated).
- * custom-0/1/2 stay IllegalInsn(word) (custom-1 unallocated), no M/A/C, no XL. ECALL -> EnvCall,
+ * custom-0/1/2 stay IllegalInsn(word) (custom-1 unallocated), RV64M live (no traps), no A/C, no XL. ECALL -> EnvCall,
  * EBREAK -> Halt. Flat tariff (tariff_id = 1, 1 cycle / retire).
  *
  * Lockstep: tests/bilisa/test_bilisa64_c_fixtures.rs (Rust oracle) writes tests/bilisa64/fixtures/;

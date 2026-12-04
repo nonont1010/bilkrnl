@@ -139,8 +139,8 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 [`scripts/bilisa64-ref-diff.sh`](../../scripts/bilisa64-ref-diff.sh) runs
 [`softcpu/qemu/ref64_diff/`](../../softcpu/qemu/ref64_diff/README.md) (`make -C softcpu/qemu ref64-diff`).
 It checks the C `bil_bilisa64.c` body **and** the Rust `BilVm64` golden `state_digest`s against an
-independent RV64I implementation, using every row of `tests/bilisa64/fixtures/` (60 named and 320
-corpus cases).
+independent RV64IM implementation, using every row of `tests/bilisa64/fixtures/` (65 named and 320
+corpus cases). Spike runs `rv64im`, QEMU `rv64i,m=true`.
 
 The reference runs the unmodified guest image. A trap shim outside the arena skips only the
 custom-3 words that the draft retired successfully; any other trap stops the run with all GPRs
@@ -154,12 +154,15 @@ For each case the harness compares:
 - every arena byte
 - the reference end state re-digested in the `state_digest64` shape, against the Rust golden
 
-Live 2026-12-03 on Spike 1.1.1-dev:
+Live 2026-12-04 (RV64M added):
 
 | Reference | Pass | Fail | XFAIL | Skip |
 | :--- | :--- | :--- | :--- | :--- |
-| Spike 1.1.1-dev | 204 | 0 | 11 | 165 |
-| QEMU 11.1.2 / 10.2.1 | 141 | 0 | 11 | 228 |
+| Spike 1.1.1-dev | 208 | 0 | 12 | 165 |
+| QEMU 11.1.2 | 145 | 0 | 12 | 228 |
+
+RV64M coverage: all 6 named `d64_m_*` cases pass on both references. Of the corpus cases that
+contain M words, 121 pass on Spike and 70 on QEMU (266 and 137 M words in total).
 
 Skips have no reference analogue: Crucible budget, caps and out-channel exits, custom-3 decode
 faults, and CSR access. Spike also skips `FENCE.I`. QEMU also skips arena faults and
@@ -167,7 +170,8 @@ self-modifying code.
 
 The harness catches both an injected oracle bit flip and a **shared** Rust+C SRAW bug with
 re-blessed fixtures. In the second case lockstep stays 3070/3070, so only this harness sees the
-bug.
+bug. The same holds for RV64M: a shared `REM x/0 ⇒ 0` bug (RISC-V says ⇒ dividend), re-blessed,
+keeps lockstep at 3110/3110 and fails `d64_m_div` on both Spike and QEMU.
 
 **Documented deviations (draft vs RISC-V).** These are deliberate draft semantics, run as
 `XFAIL`; the case must actually differ, otherwise it counts as `XPASS` and fails:
