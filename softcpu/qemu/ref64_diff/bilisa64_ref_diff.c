@@ -194,6 +194,8 @@ typedef struct {
     uint32_t mem_bytes;
     uint8_t state[32];
     uint64_t want_cause; /* RISC-V mcause the draft exit maps to */
+    uint64_t alt_cause;  /* also accepted (0 = none): misaligned atomic, access fault allowed */
+    int qemu_sc;         /* SC whose QEMU result is value/width-defined (see classify) */
     int smc;             /* executed a word that differs from the loaded image */
     int xl;              /* retired an XL op (custom-0 XL_GFX / custom-2 tile): no reference analogue */
 } oracle_run;
@@ -225,12 +227,28 @@ static int run_oracle(const fixture_case *c, oracle_run *o)
     /* Same loop as bil_bilisa64_run, plus: did the guest execute an instruction that differs
      * from the loaded image (self-modifying code)? IALIGN = 16: 16- or 32-bit at any even pc. */
     memset(&r, 0, sizeof(r));
+    uint32_t lr_w = 0;
+    int resv_dirty = 0;
     for (;;) {
         uint32_t now = insn_at(vm.mem, vm.mem_bytes, vm.pc), orig = 0, n = insn_len(now);
         for (unsigned i = 0; i < n; i++)
             if (vm.pc + i < c->code_len) orig |= (uint32_t)c->code[vm.pc + i] << (8 * i);
         if (now != orig) o->smc = 1;
         uint32_t op = n == 4u ? now & 0x7fu : 0u;
+        uint32_t e = n == 4u ? now : bil_bilisa64_expand_c((uint16_t)now), eop = e & 0x7fu;
+        if (eop == 0x2fu) {
+            uint32_t f5 = e >> 27, ew = (e >> 12) & 7u;
+            uint64_t ea = vm.x[(e >> 15) & 0x1fu];
+            if (f5 == 0x02u) {
+                lr_w = ew;
+                resv_dirty = 0;
+            } else if (f5 == 0x03u && vm.resv_valid && vm.resv_addr == ea &&
+                       (ew != lr_w || resv_dirty || ea % (ew == 3u ? 8u : 4u)))
+                o->qemu_sc = 1;
+            else if (vm.resv_valid)
+                resv_dirty = 1;
+        } else if (eop == 0x23u && vm.resv_valid)
+            resv_dirty = 1;
         if (bil_bilisa64_step(&vm, &r) != BIL_STEP_CONTINUE) break;
         if (op == 0x0bu || op == 0x5bu) o->xl = 1;
     }
@@ -254,6 +272,10 @@ static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
     uint32_t op = w & 0x7fu, f3 = (w >> 12) & 7u;
     *v = V_SKIP;
     if (o->xl) return "XL op retired (custom-0 XL_GFX / custom-2 tile): reference has no XL";
+    if (o->qemu_sc && k == REF_QEMU)
+        return "SC with a held reservation after a store, at another width than its LR, or misaligned: "
+               "QEMU's SC is a value compare-exchange against the LR data (the draft and Spike decide "
+               "on the reserved address)";
     if (o->smc && k == REF_QEMU)
         return "self-modifying code: without FENCE.I RISC-V lets fetch miss prior stores (QEMU TB "
                "cache); the draft fetch is coherent — Spike checks it";
@@ -285,12 +307,14 @@ static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
         if (op == 0x7b) return "bil.out_buf MemOob: Crucible op";
         if (op == 0x0b || op == 0x5b) return "XL descriptor MemOob: reference has no XL";
         if (op == 0x2f) {
-            /* RV64A: misaligned is an address-misaligned trap (LR: load 4, SC/AMO: store/AMO 6),
-             * outside the arena an access fault (5 / 7). QEMU traps misalignment exactly too. */
+            /* RV64A: a misaligned LR/SC/AMO raises address-misaligned (LR 4, SC/AMO 6) or —
+             * equally allowed by the A spec, and what Spike does — an access fault (5 / 7);
+             * outside the arena it is an access fault. */
             uint64_t addr = o->x[(w >> 15) & 0x1fu], n = f3 == 3u ? 8u : 4u;
             int lr = (w >> 27) == 0x02u;
             if (addr % n) {
                 o->want_cause = lr ? 4 : 6;
+                o->alt_cause = lr ? 5 : 7;
                 return NULL;
             }
             if (k == REF_QEMU) return "MemOob: QEMU -machine none RAM is not the exact guest arena";
@@ -538,7 +562,7 @@ static int compare(const fixture_case *c, const oracle_run *o, const ref_state *
     if (o->pc != rs->mepc)
         MISMATCH("pc oracle 0x%llx ref mepc 0x%llx", (unsigned long long)o->pc,
                  (unsigned long long)rs->mepc);
-    if (rs->mcause != o->want_cause)
+    if (rs->mcause != o->want_cause && !(o->alt_cause && rs->mcause == o->alt_cause))
         MISMATCH("mcause ref %llu, draft exit maps to %llu", (unsigned long long)rs->mcause,
                  (unsigned long long)o->want_cause);
     /* RISC-V reports the faulting instruction in mtval: the 32-bit word, or for a 16-bit
