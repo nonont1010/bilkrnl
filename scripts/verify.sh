@@ -29,6 +29,8 @@ run_unit() {
   cargo test -p bil1asm -q
   # DRAFT (unsealed) bilisa64/draft RV64 soft-emu skeleton; not a sealed golden gate.
   cargo test -p bilkrnl-core --lib bilisa64 -q
+  # XL_GFX / XL_SYS engines are shared by bilisa/2 and bilisa64 (xl_host::XlHost).
+  cargo test -p bilkrnl-core --lib bilisa::xl -q
   cargo test -p bilkrnl-tests --test test_cap_poset --test test_budget \
     --test test_outbuf --test test_linear_as --test test_isa_faults \
     --test test_single_enclave --test test_chamber --test test_digest_oracle \
@@ -36,7 +38,7 @@ run_unit() {
     --test test_pack8_golden --test test_dotpack_golden \
     --test test_bilisa2_workloads --test test_bilisa_c_fixtures \
     --test test_bilisa_xl_tensor --test test_bilisa_xl_gfx_c \
-    --test test_bilisa64_c_fixtures --test test_bilisa_xl_draft_c -q
+    --test test_bilisa64_c_fixtures --test test_bilisa64_xl --test test_bilisa_xl_draft_c -q
   # 1C host MMIO soft-CPU seam (always; no QEMU fork required).
   cargo test -p softcpu -q
   # C SoftISA oracle used by the QEMU device (no forked QEMU required).
