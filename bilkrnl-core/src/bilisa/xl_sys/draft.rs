@@ -98,7 +98,7 @@ fn atomic_add_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultK
     if let Some(exit) = surcharge(vm, atomic_add_surcharge(m, n)) {
         return Ok(Some(exit));
     }
-    let desc = read_desc(vm, vm.reg_read(rs1))?;
+    let desc = read_desc(vm, vm.reg_read(rs1) as u64)?;
     let count = m as u32 * n as u32;
     if desc.len_elems != count || desc.width_bytes != 4 {
         return Err(FaultKind::MemOob);

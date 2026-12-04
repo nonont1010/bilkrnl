@@ -22,6 +22,7 @@ pub mod slot;
 pub mod tensor;
 mod xl_ctrl;
 mod xl_gfx;
+mod xl_host;
 pub mod xl_sys;
 pub mod workloads;
 
@@ -455,7 +456,11 @@ impl BilVm {
                 }
             }
             OP_SYSTEM => illegal(),
-            OP_CUSTOM0 => xl_gfx::execute(self, insn, next_pc),
+            OP_CUSTOM0 => {
+                xl_gfx::execute(self, insn)?;
+                self.pc = next_pc;
+                Ok(None)
+            }
             OP_CUSTOM1 => illegal(),
             OP_CUSTOM2 => {
                 // `Some(exit)`: an XL surcharge overran `max_cycles` (tariff_id = 2 only).
@@ -692,6 +697,45 @@ pub fn demo_dotpack_spec() -> RatifySpec {
         max_out_bytes: 8,
         required_caps_ceiling: Cap::Compute,
         out_predicate: OutPred::ExactBytes(b""),
+    }
+}
+
+impl xl_host::XlHost for BilVm {
+    fn xl_reg(&self, r: usize) -> u64 {
+        self.reg_read(r) as u64
+    }
+
+    fn xl_set_reg32(&mut self, rd: usize, v: u32) {
+        if rd != 0 {
+            self.x[rd] = v;
+        }
+    }
+
+    fn xl_load_u32(&mut self, addr: u64) -> Result<u32, FaultKind> {
+        self.load_word(xl_host::addr32(addr)?)
+    }
+
+    fn xl_load_u8(&mut self, addr: u64) -> Result<u8, FaultKind> {
+        Ok(self.load_u8(xl_host::addr32(addr)?)? as u8)
+    }
+
+    fn xl_store(&mut self, addr: u64, bytes: &[u8]) -> Result<(), FaultKind> {
+        self.store_bytes(xl_host::addr32(addr)?, bytes)
+    }
+
+    fn xl_sys(&mut self) -> &mut xl_sys::XlSysState {
+        &mut self.xl_sys
+    }
+
+    fn xl_charge_cycles(&mut self, extra: u64) -> Option<ExitReason> {
+        if extra == 0 {
+            return None;
+        }
+        match self.account.charge_cycles(extra, &self.budget) {
+            Ok(()) => None,
+            Err(BudgetError::CyclesExceeded { .. }) => Some(ExitReason::BudgetExceeded),
+            Err(_) => unreachable!(),
+        }
     }
 }
 

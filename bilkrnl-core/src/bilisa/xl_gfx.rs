@@ -1,4 +1,8 @@
-use super::BilVm;
+//! XL_GFX (`custom-0`): `gfx.dot4` / `gfx.madd4` / `gfx.pack_rgba8` over 16-byte f32
+//! descriptors. Generic over [`XlHost`], so `bilisa/2` (RV32) and the DRAFT `bilisa64/draft`
+//! (RV64) run the same engine; see `xl_host.rs` for the two XLEN rules.
+
+use super::xl_host::XlHost;
 use crate::isa::FaultKind;
 
 const FUNCT7_DOT4: u32 = 0b0000001;
@@ -22,11 +26,9 @@ struct GfxDescriptor {
     stride: u32,
 }
 
-pub(super) fn execute(
-    vm: &mut BilVm,
-    insn: u32,
-    next_pc: u32,
-) -> Result<Option<crate::isa::ExitReason>, FaultKind> {
+/// One `custom-0` instruction. Bad `funct3` / `funct7` ⇒ `IllegalOpcode(0x0b)` (the caller maps
+/// it to `IllegalInsn(word)` on `bilisa/2` and on the RV64 draft). The caller advances `pc`.
+pub(super) fn execute<H: XlHost>(vm: &mut H, insn: u32) -> Result<(), FaultKind> {
     let funct3 = (insn >> 12) & 0x7;
     let funct7 = (insn >> 25) & 0x7f;
     if funct3 != 0 {
@@ -37,33 +39,28 @@ pub(super) fn execute(
     let rs1 = ((insn >> 15) & 0x1f) as usize;
     let rs2 = ((insn >> 20) & 0x1f) as usize;
     match funct7 {
-        FUNCT7_DOT4 => execute_dot4(vm, rd, rs1, rs2)?,
-        FUNCT7_MADD4 => execute_madd4(vm, rd, rs1, rs2)?,
-        FUNCT7_PACK_RGBA8 => execute_pack_rgba8(vm, rd, rs1)?,
-        _ => return Err(FaultKind::IllegalOpcode(0x0b)),
+        FUNCT7_DOT4 => execute_dot4(vm, rd, rs1, rs2),
+        FUNCT7_MADD4 => execute_madd4(vm, rd, rs1, rs2),
+        FUNCT7_PACK_RGBA8 => execute_pack_rgba8(vm, rd, rs1),
+        _ => Err(FaultKind::IllegalOpcode(0x0b)),
     }
-
-    vm.pc = next_pc;
-    Ok(None)
 }
 
-fn execute_dot4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
-    let a = load_descriptor(vm, reg_read(vm, rs1))?;
-    let b = load_descriptor(vm, reg_read(vm, rs2))?;
+fn execute_dot4<H: XlHost>(vm: &mut H, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
+    let a = load_descriptor(vm, vm.xl_reg(rs1))?;
+    let b = load_descriptor(vm, vm.xl_reg(rs2))?;
     let mut sum = 0.0f32;
     for lane in 0..4 {
         sum += load_lane(vm, a, lane)? * load_lane(vm, b, lane)?;
     }
-    if rd != 0 {
-        vm.x[rd] = f32_bits_canonical(sum);
-    }
+    vm.xl_set_reg32(rd, f32_bits_canonical(sum));
     Ok(())
 }
 
-fn execute_madd4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
-    let destination_addr = reg_read(vm, rd);
-    let a = load_descriptor(vm, reg_read(vm, rs1))?;
-    let b = load_descriptor(vm, reg_read(vm, rs2))?;
+fn execute_madd4<H: XlHost>(vm: &mut H, rd: usize, rs1: usize, rs2: usize) -> Result<(), FaultKind> {
+    let destination_addr = vm.xl_reg(rd);
+    let a = load_descriptor(vm, vm.xl_reg(rs1))?;
+    let b = load_descriptor(vm, vm.xl_reg(rs2))?;
     let destination = load_descriptor(vm, destination_addr)?;
 
     let mut destination_lanes = [0u32; 4];
@@ -71,41 +68,38 @@ fn execute_madd4(vm: &mut BilVm, rd: usize, rs1: usize, rs2: usize) -> Result<()
     for lane in 0..4 {
         let lane_index = lane as u32;
         destination_lanes[lane] = lane_addr(destination, lane_index)?;
-        let c = f32::from_bits(load_u32(vm, destination_lanes[lane])?);
+        let c = f32::from_bits(vm.xl_load_u32(destination_lanes[lane] as u64)?);
         results[lane] = load_lane(vm, a, lane_index)? * load_lane(vm, b, lane_index)? + c;
     }
     for lane in 0..4 {
-        vm.store_bytes(
-            destination_lanes[lane],
+        vm.xl_store(
+            destination_lanes[lane] as u64,
             &f32_bits_canonical(results[lane]).to_le_bytes(),
         )?;
     }
     Ok(())
 }
 
-fn execute_pack_rgba8(vm: &mut BilVm, rd: usize, rs1: usize) -> Result<(), FaultKind> {
-    let descriptor = load_descriptor(vm, reg_read(vm, rs1))?;
+fn execute_pack_rgba8<H: XlHost>(vm: &mut H, rd: usize, rs1: usize) -> Result<(), FaultKind> {
+    let descriptor = load_descriptor(vm, vm.xl_reg(rs1))?;
     let mut packed = 0u32;
     for lane in 0..4 {
         let value = load_lane(vm, descriptor, lane)?;
         let byte = (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
         packed |= byte << (lane * 8);
     }
-    if rd != 0 {
-        vm.x[rd] = packed;
-    }
+    vm.xl_set_reg32(rd, packed);
     Ok(())
 }
 
-fn load_descriptor(vm: &mut BilVm, descriptor_addr: u32) -> Result<GfxDescriptor, FaultKind> {
-    let base = load_u32(vm, descriptor_addr)?;
-    let len_elems = load_u32(vm, descriptor_addr.checked_add(4).ok_or(FaultKind::MemOob)?)?;
-    let stride_bytes = load_u32(vm, descriptor_addr.checked_add(8).ok_or(FaultKind::MemOob)?)?;
-    let width_bytes = load_u32(
-        vm,
-        descriptor_addr.checked_add(12).ok_or(FaultKind::MemOob)?,
-    )?;
-
+/// Four word loads at `d+0..d+12`. `d` is the full register: an address past `u32` (only possible
+/// on RV64, or `d+12` wrapping past 4 GiB on RV32) faults `MemOob` like any other access.
+fn load_descriptor<H: XlHost>(vm: &mut H, descriptor_addr: u64) -> Result<GfxDescriptor, FaultKind> {
+    let at = |i: u64| descriptor_addr.checked_add(4 * i).ok_or(FaultKind::MemOob);
+    let base = vm.xl_load_u32(at(0)?)?;
+    let len_elems = vm.xl_load_u32(at(1)?)?;
+    let stride_bytes = vm.xl_load_u32(at(2)?)?;
+    let width_bytes = vm.xl_load_u32(at(3)?)?;
     if len_elems < 4 || width_bytes != 4 {
         return Err(FaultKind::MemOob);
     }
@@ -117,8 +111,8 @@ fn load_descriptor(vm: &mut BilVm, descriptor_addr: u32) -> Result<GfxDescriptor
     Ok(GfxDescriptor { base, stride })
 }
 
-fn load_lane(vm: &mut BilVm, descriptor: GfxDescriptor, lane: u32) -> Result<f32, FaultKind> {
-    Ok(f32::from_bits(load_u32(vm, lane_addr(descriptor, lane)?)?))
+fn load_lane<H: XlHost>(vm: &mut H, descriptor: GfxDescriptor, lane: u32) -> Result<f32, FaultKind> {
+    Ok(f32::from_bits(vm.xl_load_u32(lane_addr(descriptor, lane)? as u64)?))
 }
 
 fn lane_addr(descriptor: GfxDescriptor, lane: u32) -> Result<u32, FaultKind> {
@@ -126,19 +120,6 @@ fn lane_addr(descriptor: GfxDescriptor, lane: u32) -> Result<u32, FaultKind> {
         .checked_mul(descriptor.stride)
         .ok_or(FaultKind::MemOob)?;
     descriptor.base.checked_add(offset).ok_or(FaultKind::MemOob)
-}
-
-fn reg_read(vm: &BilVm, register: usize) -> u32 {
-    if register == 0 {
-        0
-    } else {
-        vm.x[register]
-    }
-}
-
-fn load_u32(vm: &mut BilVm, addr: u32) -> Result<u32, FaultKind> {
-    // Same bounds + mem high-water accounting as RV32I `LW` (start and last byte).
-    vm.load_word(addr)
 }
 
 #[cfg(test)]

@@ -195,6 +195,7 @@ typedef struct {
     uint8_t state[32];
     uint64_t want_cause; /* RISC-V mcause the draft exit maps to */
     int smc;             /* executed a word that differs from the loaded image */
+    int xl;              /* retired an XL op (custom-0 XL_GFX / custom-2 tile): no reference analogue */
 } oracle_run;
 
 static int run_oracle(const fixture_case *c, oracle_run *o)
@@ -217,7 +218,10 @@ static int run_oracle(const fixture_case *c, oracle_run *o)
                     if (vm.pc + i < c->code_len) orig |= (uint32_t)c->code[vm.pc + i] << (8 * i);
             if (now != orig) o->smc = 1;
         }
+        uint32_t op = 0;
+        if ((vm.pc & 3u) == 0 && vm.pc + 4u <= vm.mem_bytes) op = vm.mem[vm.pc] & 0x7fu;
         if (bil_bilisa64_step(&vm, &r) != BIL_STEP_CONTINUE) break;
+        if (op == 0x0bu || op == 0x5bu) o->xl = 1;
     }
     memcpy(o->x, vm.x, sizeof(o->x));
     o->pc = vm.pc;
@@ -236,6 +240,7 @@ static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
 {
     uint32_t op = o->word & 0x7fu, f3 = (o->word >> 12) & 7u;
     *v = V_SKIP;
+    if (o->xl) return "XL op retired (custom-0 XL_GFX / custom-2 tile): reference has no XL";
     if (o->smc && k == REF_QEMU)
         return "self-modifying code: without FENCE.I RISC-V lets fetch miss prior stores (QEMU TB "
                "cache); the draft fetch is coherent — Spike checks it";
@@ -265,6 +270,7 @@ static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
         return NULL;
     case BILISA64_FAULT_MEM_OOB:
         if (op == 0x7b) return "bil.out_buf MemOob: Crucible op";
+        if (op == 0x0b || op == 0x5b) return "XL descriptor MemOob: reference has no XL";
         if (k == REF_QEMU) return "MemOob: QEMU -machine none RAM is not the exact guest arena";
         o->want_cause = op == 0x23 ? 7 : 5;
         return NULL;

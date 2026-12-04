@@ -57,6 +57,8 @@ any future RV64 execution path. `rs1` contains descriptor A's `u32` offset.
 unused. `rd` names a destination descriptor offset or, where specified, the
 scalar result GPR.
 
+**RV64 register binding (DRAFT, `bilisa64/draft`, 2026-12-04):** the register holding a descriptor offset is read as the full 64-bit value and is **not** truncated: a value `≥ 2^32` faults `MemOob` at its first access (no load is performed, exactly like `LW` from that address). A 32-bit scalar result written to a GPR is **sign-extended** (the `LW` / `*W` / `FMV.X.W` rule). Unsealed; see [`PARITY.md`](PARITY.md#xl-on-rv64-bilisa64draft).
+
 V1 reads each descriptor as four 4-byte accesses at `D + 0`, `D + 4`, `D + 8`,
 and `D + 12`, in that order. Checked-address overflow or any descriptor-field
 access outside guest RAM faults with `MemOob`. A decoded descriptor must have

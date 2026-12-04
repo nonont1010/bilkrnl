@@ -68,7 +68,7 @@ The class is decided per case from the C oracle run, and the reason is printed.
 | Class | Meaning |
 | :--- | :--- |
 | `PASS` / `FAIL` | Compared as above. |
-| `SKIP` | No reference analogue: `BudgetExceeded`, `MissingCap`, `OutOverflow`, custom-3 strict-decode faults, `bil.out_buf` `MemOob`, CSR access (the shim needs Zicsr). On Spike also `FENCE.I`, which Spike decodes regardless of `--isa`. On QEMU also arena faults (`MemOob`, `PcOob`; its RAM is not the arena) and **self-modifying code** (see below). |
+| `SKIP` | No reference analogue: `BudgetExceeded`, `MissingCap`, `OutOverflow`, custom-3 strict-decode faults, `bil.out_buf` `MemOob`, a retired XL op or an XL descriptor `MemOob` (no reference has XL; the XL fixtures in `xl.txt` are not fed to this harness), CSR access (the shim needs Zicsr). On Spike also `FENCE.I`, which Spike decodes regardless of `--isa`. On QEMU also arena faults (`MemOob`, `PcOob`; its RAM is not the arena) and **self-modifying code** (see below). |
 | `XFAIL` | A documented draft-vs-RISC-V deviation ([`PARITY.md`](../../../docs/isa/PARITY.md#bilisa64draft-reference-differential-spike--qemu-rv64)). The case is still run and **must differ**; an `XPASS` is a failure, meaning the table is stale. |
 
 Self-modifying code: the draft's instruction fetch is coherent with stores, and so is Spike's.

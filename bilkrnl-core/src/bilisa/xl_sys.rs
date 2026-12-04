@@ -83,6 +83,20 @@ pub(super) fn step(
     }
 }
 
+/// `custom-2` for the DRAFT RV64 guest under `tariff_id = 2`: the int8 tile v2 only (no scalar
+/// stub, no `0xD002` draft ops). Bad `funct3` / `funct7` / preconditions ⇒ `IllegalOpcode(0x5b)`.
+pub(super) fn tile_step<H: super::xl_host::XlHost>(
+    vm: &mut H,
+    funct3: u32,
+    funct7: u32,
+    rs1: usize,
+) -> Result<Option<ExitReason>, FaultKind> {
+    if funct3 != 0 {
+        return Err(FaultKind::IllegalOpcode(OP_CUSTOM2));
+    }
+    tile::step(vm, funct7, rs1)
+}
+
 fn scalar_step(vm: &mut BilVm, funct7: u32, rs1: usize) -> Result<(), FaultKind> {
     match funct7 {
         CFG_TILE => {
