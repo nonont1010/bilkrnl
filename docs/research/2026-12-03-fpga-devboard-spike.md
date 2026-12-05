@@ -1,6 +1,6 @@
 # Research spike — FPGA development boards for SoftISA / BilISA
 
-**Date:** 2026-12-03  
+**Date:** 2026-12-03 (updated 2026-12-05: §12, RV64 + systolic pass)  
 **Status:** Recommendations for purchasing / Phase C + M5 board choice  
 **Audience:** bilkrnl controller (Non)  
 **Sibling evidence:** [bil-softcpu-rtl](https://github.com/nonont1010/bil-softcpu-rtl) SoftISA HX8K synth (~97% LC), BilISA ECP5-45F P&R green @ 12 MHz (`bilisa-ecp5`, pin-light wrap)
@@ -158,6 +158,44 @@ Open decisions today: AXI-Lite vs Wishbone vs APB; LiteX vs bare vs PCIe.
 ## 11. Bottom line
 
 **Buy a ULX3S-85F as the primary development board.** It is the only common, in-stock, open-toolchain board that comfortably covers SoftISA bring-up *with* an on-chip host **and** BilISA M5 P&R headroom. Keep an HX8K module only if you want silicon parity with the existing SoftISA CI synth. Defer Artix/Zynq until you deliberately accept a vendor-tool second track.
+
+## 12. Update 2026-12-05 — boards for RV64 + XL systolic, and a QEMU link
+
+**Question:** which orderable board best tests the `bilisa64/draft` RV64 extensions (M/A/C) and XL (XL_GFX + XL_SYS tile v2 / `0xD002` systolic draft), with the board's chamber reachable from QEMU?
+
+**Sizing (estimate, not measured).** Today's RTL is RV32 `bilisa/2`: ~13.5k LUT4 on ECP5-45F, plus a 4×4 int8 weight-stationary PE array (`bil_bilisa_xl_array.sv`) that is sim-only. **No RV64 RTL exists yet.** An RV64 core with M/A/C, XL_GFX f32 maths and the tile is estimated at **~35–60k LUT4 and a few dozen hard multipliers**. Writing that core, not the board, is the long pole.
+
+| Board | Where / price (late 2026, verify before ordering) | Size | Host / QEMU link | Verdict |
+|-------|------|------|------|---------|
+| **ULX3S-85F** | Crowd Supply $235, listed in stock; Mouser stock varies; Lectronz out of stock | 84k LUT4, 156 MULT18, 32 MB SDRAM | USB-UART (LiteX UARTbone, up to ~3 Mbaud) | **Buy.** Same open flow as §4.1; ECP5 P&R already green; LiteX target |
+| Digilent Arty A7-100T | DigiKey / Hackster ~$299 | ~101k logic cells, 240 DSP48, 256 MB DDR3 | 100 Mb Ethernet (Etherbone) | Best step up if the RV64 core overflows 84k LUT4. Vivado for reliable builds; openXC7 targets the 100T but is young |
+| QMTech Wukong A7-100T | AliExpress ~$100 (old, unverified price) | Same die as Arty, GbE | Etherbone | Cheapest Artix with a LiteX target; thin docs, check board revision |
+| Sipeed Tang Console / Mega 138K | Sipeed $99–119; AliExpress ~$102; Newegg ~$190 | 138k LUT4, ~300 DSP, DDR3; PCIe on Mega Pro | PCIe or USB | Most logic per dollar, but apicula/nextpnr-himbaechel still had routing bugs on GW5AST-138 in Nov 2026. Second board, not first |
+| Used Acorn CLE-215+ / NiteFury | eBay €60–100 (discontinued) | Artix-200T, M.2 PCIe Gen2 x4 | LitePCIe | Only for PCIe passthrough into QEMU; open tools reported non-functional on the 200T (2023) ⇒ Vivado |
+| Colorlight i9 (ECP5-45F) | AliExpress, cheap | 44k LUT4 | Ethernet | Probably too small for RV64 + XL; fine as a spare |
+| iCEBreaker / Tang Primer 25K / any iCE40 | — | too small | — | Skip |
+
+Shops checked: Adafruit had no relevant FPGA board; no Elecrow FPGA boards were found; no US Amazon listing was found for these boards (Tang boards appear on Walmart / Newegg / Amazon India at reseller markups); AliExpress is the real source for Colorlight, QMTech and Sipeed.
+
+**QEMU link plan.** Keep the existing QEMU `bilisa64` device model as the front end and add a backend that forwards its register reads/writes to the board's Wishbone bus through LiteX `litex_server` (UARTbone on ULX3S, Etherbone on Arty). LiteX's published QEMU↔Verilator co-simulation bridges MMIO over TCP the same way, so the bridge can be built and tested against the Verilator sim (sibling `litex-vex-chamber`) before any board arrives. PCIe/VFIO passthrough is a later upgrade.
+
+**Order of work:** (1) order the ULX3S-85F; (2) run a synth-only size check (Yosys `synth_ecp5`) of the first RV64 core — if it overflows 84k LUT4, move to the Arty A7-100T or Tang 138K; (3) build the QEMU → `litex_server` bridge against Verilator first. Same honesty rule as §3: no on-silicon claim until MAGIC → digests → zeroize pass on the board.
+
+**Sources (2026-12-05 pass):**
+[Crowd Supply ULX3S](https://crowdsupply.com/radiona/ulx3s) ·
+[Mouser Radiona](https://mouser.co.uk/c/?m=Radiona) ·
+[Lectronz ULX3S-85F](https://lectronz.com/products/ulx3s-85f-v3-1-8) ·
+[DigiKey Arty A7-100T](https://www.digikey.com/en/products/detail/digilent-inc/410-319-1/9445912) ·
+[QMTech Wukong](https://github.com/ChinaQMTECH/QM_XC7A100T_WUKONG_BOARD) ·
+[Hackster: Tang Console](https://www.hackster.io/news/sipeed-takes-on-the-mighty-mister-with-its-tang-console-fpga-development-board-112a417b3ec6) ·
+[CNX: Tang Console](https://www.cnx-software.com/2025/05/27/sipeed-tang-console-a-gowin-gw5ast-gw5at-board-with-60k-or-138k-lut-for-fpga-development-and-retro-gaming/) ·
+[apicula GW5AST-138 routing issue](https://github.com/YosysHQ/apicula/issues/636) ·
+[openXC7](https://github.com/openXC7) ·
+[Libre-SOC XC7A200T bug](https://bugs.libre-soc.org/show_bug.cgi?id=1004) ·
+[LiteX on Acorn CLE-215](https://github.com/enjoy-digital/litex/wiki/Use-LiteX-on-the-Acorn-CLE-215) ·
+[LiteX QEMU co-sim](https://enjoy-digital.github.io/posts/qemu-litex-cosim/) ·
+[Renode + Etherbone](https://renode.readthedocs.io/en/latest/tutorials/fomu-example.html) ·
+[1BitSquared FPGA shop](https://1bitsquared.com/collections/fpga)
 
 ## Sources
 
