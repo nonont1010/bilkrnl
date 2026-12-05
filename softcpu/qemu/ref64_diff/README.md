@@ -46,8 +46,8 @@ named cases in `manifest.txt` and the 320-case corpus in `corpus.txt`. All of th
      | :--- | :--- |
      | Halt / `EBREAK` | 3 |
      | `EnvCall` | 11 |
-     | `IllegalInsn(w)` | 2, with `mtval` = `w`; only the first 16-bit parcel when `w[1:0] != 0b11`, because RISC-V reads that as a 16-bit-length encoding |
-     | `MemOob` | 5 for a load, 7 for a store |
+     | `IllegalInsn(w)` | 2, with `mtval` = `w` (the 16-bit parcel for a reserved RV64C encoding) |
+     | `MemOob` | 5 for a load, 7 for a store; a misaligned `LR` 4 or 5, a misaligned `SC`/`AMO` 6 or 7 (the A spec allows either) |
      | `PcOob` (aligned) | 1 |
 
    - Every arena byte is equal.
@@ -58,8 +58,8 @@ Reference configuration:
 
 | Reference | ISA | Notes |
 | :--- | :--- | :--- |
-| Spike | `--isa=rv64im_zicsr_zicclsm --priv=m --no-dm --disable-dtb` | M because the draft implements RV64M. Zicsr is used only by the shim. Zicclsm because the draft permits misaligned data access within a page. |
-| QEMU | `-cpu rv64i,m=true,zicsr=true,zifencei=false` | QEMU 10.2 and 11.1 both perform misaligned RAM accesses natively. |
+| Spike | `--isa=rv64imac_zicsr_zicclsm --priv=m --no-dm --disable-dtb` | M, A and C because the draft implements RV64IMAC. Zicsr is used only by the shim. Zicclsm because the draft permits misaligned data access within a page. |
+| QEMU | `-cpu rv64i,m=true,a=true,c=true,zicsr=true,zifencei=false` | QEMU 10.2 and 11.1 both perform misaligned RAM accesses natively. |
 
 ## Classes
 
@@ -68,7 +68,7 @@ The class is decided per case from the C oracle run, and the reason is printed.
 | Class | Meaning |
 | :--- | :--- |
 | `PASS` / `FAIL` | Compared as above. |
-| `SKIP` | No reference analogue: `BudgetExceeded`, `MissingCap`, `OutOverflow`, custom-3 strict-decode faults, `bil.out_buf` `MemOob`, a retired XL op or an XL descriptor `MemOob` (no reference has XL; the XL fixtures in `xl.txt` are not fed to this harness), CSR access (the shim needs Zicsr). On Spike also `FENCE.I`, which Spike decodes regardless of `--isa`. On QEMU also arena faults (`MemOob`, `PcOob`; its RAM is not the arena) and **self-modifying code** (see below). |
+| `SKIP` | No reference analogue: `BudgetExceeded`, `MissingCap`, `OutOverflow`, custom-3 strict-decode faults, `bil.out_buf` `MemOob`, a retired XL op or an XL descriptor `MemOob` (no reference has XL; the XL fixtures in `xl.txt` are not fed to this harness), CSR access (the shim needs Zicsr). On Spike also `FENCE.I`, which Spike decodes regardless of `--isa`. On QEMU also arena faults (`MemOob`, `PcOob`; its RAM is not the arena), **self-modifying code** (see below), and an `SC` on a held reservation that is mixed-width, misaligned or after an intervening store (QEMU's `SC` compares the `LR` data). |
 | `XFAIL` | A documented draft-vs-RISC-V deviation ([`PARITY.md`](../../../docs/isa/PARITY.md#bilisa64draft-reference-differential-spike--qemu-rv64)). The case is still run and **must differ**; an `XPASS` is a failure, meaning the table is stale. |
 
 Self-modifying code: the draft's instruction fetch is coherent with stores, and so is Spike's.
