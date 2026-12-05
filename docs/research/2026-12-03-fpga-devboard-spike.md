@@ -162,7 +162,7 @@ Open decisions today: AXI-Lite vs Wishbone vs APB; LiteX vs bare vs PCIe.
 ## Sources
 
 - Project docs: `docs/roadmap/1d-fpga.md`, sibling `docs/board-bringup.md`, `docs/bilisa-m5.md`, ADR-0003  
-- Measured: SoftISA HX8K ~97% LC; BilISA `bilisa-ecp5` LFE5U-45F PASS @ 12 MHz (om1, 2026-12-03)  
+- Measured: SoftISA HX8K ~97% LC; BilISA `bilisa-ecp5` LFE5U-45F PASS @ 12 MHz (Linux build host, 2026-12-03)  
 - [FPGA Guide — open-source ecosystem](https://www.fpgaguide.com/vendors/opensource/)  
 - [LiteX boards](https://github.com/litex-hub/litex-boards)  
 - [YosysHQ nextpnr](https://github.com/YosysHQ/nextpnr/)  
