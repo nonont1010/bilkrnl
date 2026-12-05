@@ -11,7 +11,8 @@
  * `bilisa/2` custom-3 Crucible control ops (bil.weaken / bil.out / bil.out_buf; same encodings,
  * strict decode and charge order as bil_bilisa.c, widened to 64-bit registers: out_buf
  * len > UINT32_MAX -> OutOverflow with nothing charged, 64-bit ptr bounds-checked untruncated).
- * custom-1 stays IllegalInsn(word) (unallocated), RV64M live (no traps), no A/C. XL: custom-0
+ * custom-1 stays IllegalInsn(word) (unallocated), RV64M live (no traps), RV64A (LR/SC/AMO, .W/.D,
+ * misaligned -> MemOob) and RV64C (IALIGN 16, no F/D parcels; illegal parcel payload = parcel). XL: custom-0
  * XL_GFX (dot4 / madd4 / pack_rgba8) under every tariff; custom-2 XL_SYS int8 tile v2 only under
  * tariff_id = 2 (IllegalInsn under the flat tariff). XLEN rules: register operands are untruncated
  * 64-bit addresses (>= 2^32 -> MemOob), 32-bit results are sign-extended. ECALL -> EnvCall,
@@ -66,6 +67,9 @@ typedef struct BilVm64 {
     int8_t t_a[BILISA64_TILE_M_MAX * BILISA64_TILE_K_MAX];
     int8_t t_b[BILISA64_TILE_N_MAX * BILISA64_TILE_K_MAX];
     int32_t t_acc[BILISA64_TILE_M_MAX * BILISA64_TILE_N_MAX];
+    /* RV64A LR reservation (exact address; cleared by every SC; not in any digest). */
+    uint8_t resv_valid;
+    uint64_t resv_addr;
 } BilVm64;
 
 typedef struct BilVm64Result {
@@ -93,6 +97,10 @@ int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint6
 int bil_bilisa64_init_tariff(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
                              BilBudget budget, uint8_t caps, uint16_t tariff);
 void bil_bilisa64_free(BilVm64 *vm);
+
+/* RV64C: the 32-bit equivalent of a 16-bit parcel; 0 for a reserved / F-D parcel or a parcel
+ * with low bits 0b11. Rust twin: bilisa64::expand_c. */
+uint32_t bil_bilisa64_expand_c(uint16_t parcel);
 
 /* One retire. BIL_STEP_CONTINUE / BIL_STEP_EXIT / BIL_STEP_FAULT. pc unchanged on fault. */
 int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res);

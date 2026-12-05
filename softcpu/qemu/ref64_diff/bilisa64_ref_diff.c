@@ -194,9 +194,28 @@ typedef struct {
     uint32_t mem_bytes;
     uint8_t state[32];
     uint64_t want_cause; /* RISC-V mcause the draft exit maps to */
+    uint64_t alt_cause;  /* also accepted (0 = none): misaligned atomic, access fault allowed */
+    int qemu_sc;         /* SC whose QEMU result is value/width-defined (see classify) */
     int smc;             /* executed a word that differs from the loaded image */
     int xl;              /* retired an XL op (custom-0 XL_GFX / custom-2 tile): no reference analogue */
 } oracle_run;
+
+/* RV64C fetch: the 16-bit parcel at pc, or the 32-bit word when its low bits are 0b11; 0 when
+ * pc is odd or the (first) parcel is outside the arena; a word whose second parcel is outside
+ * reads that half as 0. */
+static uint32_t insn_at(const uint8_t *mem, uint32_t mem_bytes, uint64_t pc)
+{
+    uint32_t w;
+    if ((pc & 1u) || mem_bytes < 2u || pc > mem_bytes - 2u) return 0;
+    w = (uint32_t)mem[pc] | (uint32_t)mem[pc + 1] << 8;
+    if ((w & 3u) == 3u && pc + 4u <= mem_bytes) w |= (uint32_t)mem[pc + 2] << 16 | (uint32_t)mem[pc + 3] << 24;
+    return w;
+}
+
+static uint32_t insn_len(uint32_t w)
+{
+    return (w & 3u) == 3u ? 4u : 2u;
+}
 
 static int run_oracle(const fixture_case *c, oracle_run *o)
 {
@@ -205,21 +224,31 @@ static int run_oracle(const fixture_case *c, oracle_run *o)
     BilBudget b = { c->max_cycles, 8, (uint16_t)c->pages };
     memset(o, 0, sizeof(*o));
     if (bil_bilisa64_init(&vm, c->code, c->code_len, 0, b, c->caps) != 0) return -1;
-    /* Same loop as bil_bilisa64_run, plus: did the guest execute a word that differs from the
-     * loaded image (self-modifying code)? */
+    /* Same loop as bil_bilisa64_run, plus: did the guest execute an instruction that differs
+     * from the loaded image (self-modifying code)? IALIGN = 16: 16- or 32-bit at any even pc. */
     memset(&r, 0, sizeof(r));
+    uint32_t lr_w = 0;
+    int resv_dirty = 0;
     for (;;) {
-        if ((vm.pc & 3u) == 0 && vm.pc + 4u <= vm.mem_bytes) {
-            uint32_t now, orig = 0;
-            memcpy(&now, vm.mem + vm.pc, 4);
-            if (vm.pc + 4u <= c->code_len) memcpy(&orig, c->code + vm.pc, 4);
-            else
-                for (unsigned i = 0; i < 4; i++)
-                    if (vm.pc + i < c->code_len) orig |= (uint32_t)c->code[vm.pc + i] << (8 * i);
-            if (now != orig) o->smc = 1;
-        }
-        uint32_t op = 0;
-        if ((vm.pc & 3u) == 0 && vm.pc + 4u <= vm.mem_bytes) op = vm.mem[vm.pc] & 0x7fu;
+        uint32_t now = insn_at(vm.mem, vm.mem_bytes, vm.pc), orig = 0, n = insn_len(now);
+        for (unsigned i = 0; i < n; i++)
+            if (vm.pc + i < c->code_len) orig |= (uint32_t)c->code[vm.pc + i] << (8 * i);
+        if (now != orig) o->smc = 1;
+        uint32_t op = n == 4u ? now & 0x7fu : 0u;
+        uint32_t e = n == 4u ? now : bil_bilisa64_expand_c((uint16_t)now), eop = e & 0x7fu;
+        if (eop == 0x2fu) {
+            uint32_t f5 = e >> 27, ew = (e >> 12) & 7u;
+            uint64_t ea = vm.x[(e >> 15) & 0x1fu];
+            if (f5 == 0x02u) {
+                lr_w = ew;
+                resv_dirty = 0;
+            } else if (f5 == 0x03u && vm.resv_valid && vm.resv_addr == ea &&
+                       (ew != lr_w || resv_dirty || ea % (ew == 3u ? 8u : 4u)))
+                o->qemu_sc = 1;
+            else if (vm.resv_valid)
+                resv_dirty = 1;
+        } else if (eop == 0x23u && vm.resv_valid)
+            resv_dirty = 1;
         if (bil_bilisa64_step(&vm, &r) != BIL_STEP_CONTINUE) break;
         if (op == 0x0bu || op == 0x5bu) o->xl = 1;
     }
@@ -229,7 +258,7 @@ static int run_oracle(const fixture_case *c, oracle_run *o)
     o->fault_kind = r.fault_kind;
     o->mem_bytes = vm.mem_bytes;
     memcpy(o->mem, vm.mem, vm.mem_bytes);
-    if ((vm.pc & 3u) == 0 && vm.pc + 4u <= vm.mem_bytes) memcpy(&o->word, vm.mem + vm.pc, 4);
+    o->word = insn_at(vm.mem, vm.mem_bytes, vm.pc);
     bil_bilisa64_state_digest(&vm, o->state);
     bil_bilisa64_free(&vm);
     return 0;
@@ -238,9 +267,15 @@ static int run_oracle(const fixture_case *c, oracle_run *o)
 /* NULL = compare; otherwise *v is SKIP or XFAIL and the string is the reason. */
 static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
 {
-    uint32_t op = o->word & 0x7fu, f3 = (o->word >> 12) & 7u;
+    /* a compressed parcel is classified by its 32-bit expansion (it cannot be custom/XL/CSR) */
+    uint32_t w = insn_len(o->word) == 2u && bil_bilisa64_expand_c((uint16_t)o->word) ? bil_bilisa64_expand_c((uint16_t)o->word) : o->word;
+    uint32_t op = w & 0x7fu, f3 = (w >> 12) & 7u;
     *v = V_SKIP;
     if (o->xl) return "XL op retired (custom-0 XL_GFX / custom-2 tile): reference has no XL";
+    if (o->qemu_sc && k == REF_QEMU)
+        return "SC with a held reservation after a store, at another width than its LR, or misaligned: "
+               "QEMU's SC is a value compare-exchange against the LR data (the draft and Spike decide "
+               "on the reserved address)";
     if (o->smc && k == REF_QEMU)
         return "self-modifying code: without FENCE.I RISC-V lets fetch miss prior stores (QEMU TB "
                "cache); the draft fetch is coherent — Spike checks it";
@@ -271,15 +306,25 @@ static const char *classify(enum ref_kind k, oracle_run *o, enum verdict *v)
     case BILISA64_FAULT_MEM_OOB:
         if (op == 0x7b) return "bil.out_buf MemOob: Crucible op";
         if (op == 0x0b || op == 0x5b) return "XL descriptor MemOob: reference has no XL";
+        if (op == 0x2f) {
+            /* RV64A: a misaligned LR/SC/AMO raises address-misaligned (LR 4, SC/AMO 6) or —
+             * equally allowed by the A spec, and what Spike does — an access fault (5 / 7);
+             * outside the arena it is an access fault. */
+            uint64_t addr = o->x[(w >> 15) & 0x1fu], n = f3 == 3u ? 8u : 4u;
+            int lr = (w >> 27) == 0x02u;
+            if (addr % n) {
+                o->want_cause = lr ? 4 : 6;
+                o->alt_cause = lr ? 5 : 7;
+                return NULL;
+            }
+            if (k == REF_QEMU) return "MemOob: QEMU -machine none RAM is not the exact guest arena";
+            o->want_cause = lr ? 5 : 7;
+            return NULL;
+        }
         if (k == REF_QEMU) return "MemOob: QEMU -machine none RAM is not the exact guest arena";
         o->want_cause = op == 0x23 ? 7 : 5;
         return NULL;
     case BILISA64_FAULT_PC_OOB:
-        if (o->pc & 3u) {
-            *v = V_XFAIL;
-            return "DEV-JALIGN: draft takes a misaligned jump then faults PcOob at the target; RISC-V "
-                   "(IALIGN=32) traps at the jump without writing rd";
-        }
         if (k == REF_QEMU) return "PcOob: QEMU -machine none RAM is not the exact guest arena";
         o->want_cause = 1;
         return NULL;
@@ -391,7 +436,7 @@ static int run_spike(const char *bin, const char *work, const fixture_case *c, r
     fclose(f);
     /* rv64im + Zicsr (shim only) + Zicclsm (draft allows in-page misaligned data access). */
     snprintf(cmd, sizeof(cmd),
-             "timeout 20 '%s' --isa=rv64im_zicsr_zicclsm --priv=m --no-dm --disable-dtb "
+             "timeout 20 '%s' --isa=rv64imac_zicsr_zicclsm --priv=m --no-dm --disable-dtb "
              "-m0x0:0x%x,0x%llx:0x1000 -d --debug-cmd='%s' '%s' >'%s' 2>&1 </dev/null",
              bin, arena, (unsigned long long)SHIM_BASE, cmds, elf, out);
     int rc = system(cmd);
@@ -460,7 +505,7 @@ static int run_qemu(const char *bin, const char *work, const fixture_case *c, re
                  "(sleep %s; echo stop; echo 'info registers'; echo 'pmemsave 0 %u \"%s\"'; sleep 0.1; "
                  "echo quit) | timeout 20 '%s' -nodefaults -display none -serial none -monitor stdio "
                  "-object memory-backend-ram,id=ram,size=2G -machine none,memory-backend=ram "
-                 "-cpu rv64i,m=true,zicsr=true,zifencei=false "
+                 "-cpu rv64i,m=true,a=true,c=true,zicsr=true,zifencei=false "
                  "-device loader,file='%s',addr=0x0,force-raw=on "
                  "-device loader,file='%s',addr=0x%llx,force-raw=on "
                  "-device loader,addr=0x%llx,cpu-num=0 >'%s' 2>&1",
@@ -517,12 +562,11 @@ static int compare(const fixture_case *c, const oracle_run *o, const ref_state *
     if (o->pc != rs->mepc)
         MISMATCH("pc oracle 0x%llx ref mepc 0x%llx", (unsigned long long)o->pc,
                  (unsigned long long)rs->mepc);
-    if (rs->mcause != o->want_cause)
+    if (rs->mcause != o->want_cause && !(o->alt_cause && rs->mcause == o->alt_cause))
         MISMATCH("mcause ref %llu, draft exit maps to %llu", (unsigned long long)rs->mcause,
                  (unsigned long long)o->want_cause);
-    /* RISC-V reports the faulting instruction in mtval; a word whose low bits are not 0b11 is a
-     * 16-bit-length encoding, so only its first parcel is reported. The draft's IllegalInsn
-     * payload is always the 32-bit word (it is not bound into BKART64D or state_digest64). */
+    /* RISC-V reports the faulting instruction in mtval: the 32-bit word, or for a 16-bit
+     * encoding its parcel — which is exactly what the draft fetched (o->word). */
     if (o->want_cause == 2) {
         uint64_t want = (o->word & 3u) == 3u ? o->word : (o->word & 0xffffu);
         if (rs->mtval != want)

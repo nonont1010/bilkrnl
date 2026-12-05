@@ -139,8 +139,8 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 [`scripts/bilisa64-ref-diff.sh`](../../scripts/bilisa64-ref-diff.sh) runs
 [`softcpu/qemu/ref64_diff/`](../../softcpu/qemu/ref64_diff/README.md) (`make -C softcpu/qemu ref64-diff`).
 It checks the C `bil_bilisa64.c` body **and** the Rust `BilVm64` golden `state_digest`s against an
-independent RV64IM implementation, using every row of `tests/bilisa64/fixtures/` (65 named and 320
-corpus cases). Spike runs `rv64im`, QEMU `rv64i,m=true`.
+independent RV64IMAC implementation, using every row of `tests/bilisa64/fixtures/` (112 named and
+480 corpus cases). Spike runs `rv64imac`, QEMU `rv64i,m=true,a=true,c=true`.
 
 The reference runs the unmodified guest image. A trap shim outside the arena skips only the
 custom-3 words that the draft retired successfully; any other trap stops the run with all GPRs
@@ -150,16 +150,22 @@ For each case the harness compares:
 - `x1..x31`
 - the pc against `mepc`
 - the trap cause the draft exit maps to: Halt→3, EnvCall→11, IllegalInsn→2 with `mtval`,
-  MemOob→5 or 7, PcOob→1
+  MemOob→5 or 7, PcOob→1 (a misaligned LR/SC/AMO: 4 or 5 for LR, 6 or 7 for SC/AMO — the A spec
+  allows either the misaligned trap or an access fault; Spike raises the access fault, QEMU the
+  misaligned trap)
 - every arena byte
 - the reference end state re-digested in the `state_digest64` shape, against the Rust golden
 
-Live 2026-12-04 (RV64M added):
+Live 2026-12-04 (RV64A and RV64C added):
 
 | Reference | Pass | Fail | XFAIL | Skip |
 | :--- | :--- | :--- | :--- | :--- |
-| Spike 1.1.1-dev | 208 | 0 | 12 | 165 |
-| QEMU 11.1.2 | 145 | 0 | 12 | 228 |
+| Spike 1.1.1-dev | 406 | 0 | 3 | 183 |
+| QEMU 11.1.2 | 282 | 0 | 3 | 307 |
+
+RV64A / RV64C coverage: Spike passes 29 of the named `d64_a_*`, all 18 `d64_c_*` and 145 of the
+160 A/C corpus cases (lines 320..479); QEMU 28, 16 and 91. With IALIGN = 16 a jump can no longer
+leave `pc` misaligned, so `DEV-JALIGN` is retired and its nine former XFAILs now pass.
 
 RV64M coverage: all 6 named `d64_m_*` cases pass on both references. Of the corpus cases that
 contain M words, 121 pass on Spike and 70 on QEMU (266 and 137 M words in total).
@@ -171,20 +177,26 @@ self-modifying code.
 The harness catches both an injected oracle bit flip and a **shared** Rust+C SRAW bug with
 re-blessed fixtures. In the second case lockstep stays 3070/3070, so only this harness sees the
 bug. The same holds for RV64M: a shared `REM x/0 ⇒ 0` bug (RISC-V says ⇒ dividend), re-blessed,
-keeps lockstep at 3110/3110 and fails `d64_m_div` on both Spike and QEMU.
+keeps lockstep at 3110/3110 and fails `d64_m_div` on both Spike and QEMU. And for RV64A: a shared
+`AMOMAXU`-as-signed bug, re-blessed, keeps lockstep at 12155/12155 and fails `d64_a_amomaxu_{w,d}`
+on both references (and the spec test `bilisa64_ac_named_semantics`).
 
 **Documented deviations (draft vs RISC-V).** These are deliberate draft semantics, run as
 `XFAIL`; the case must actually differ, otherwise it counts as `XPASS` and fails:
 
 | Tag | Draft | RISC-V (Spike / QEMU) |
 | :--- | :--- | :--- |
-| `DEV-JALIGN` | A jump to a target with `pc[1:0] != 0` writes `rd`, sets `pc` = target, then the next step faults `PcOob` at the target. | With IALIGN=32 there is an instruction-address-misaligned trap (`mcause` 0) **on the jump**: `mepc` = jump, and `rd` is not written. |
 | `DEV-FENCE` | `FENCE` with `fm != 0` (incl. `FENCE.TSO`) and `PAUSE` (`0x0100000f`) are `IllegalInsn`. | Both execute as fences/hints. |
 
 **Differences that are not deviations** (the harness models them):
-- `IllegalInsn` payload: the draft reports the 32-bit word. RISC-V `mtval` holds only the first
-  16-bit parcel when `word[1:0] != 0b11`, because that is a 16-bit-length encoding. The payload
-  is bound into neither BKART64D nor `state_digest64`.
+- `IllegalInsn` payload: the 32-bit word, or the 16-bit parcel for a reserved RV64C encoding —
+  the same value RISC-V puts in `mtval`. It is bound into neither BKART64D nor `state_digest64`.
+- Misaligned `LR`/`SC`/`AMO`: the draft faults `MemOob`; RISC-V raises the address-misaligned or
+  the access-fault trap (both allowed), and the harness accepts either.
+- `LR`/`SC` reservation: the draft (like Spike) lets `SC` succeed iff it targets the exact address
+  of the last `LR`, at either width, even after an ordinary store by the same hart. QEMU's `SC` is
+  a compare-exchange against the value `LR` loaded, so its outcome then depends on data; QEMU skips
+  cases with a mixed-width, misaligned or store-intervened `SC` on a held reservation.
 - Fetch coherence: the draft and Spike fetch coherently with stores. RISC-V without `FENCE.I`
   allows a stale fetch, and QEMU's TB cache shows it, so QEMU skips self-modifying cases.
 - Misaligned data access within a page is allowed by the draft, by Spike with `zicclsm`, and by
