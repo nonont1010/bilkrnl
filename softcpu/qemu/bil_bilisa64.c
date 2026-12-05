@@ -261,7 +261,8 @@ int bil_bilisa64_init_tariff(BilVm64 *vm, const uint8_t *code, uint32_t code_len
     if (!bil_cap_ok(caps)) {
         return -1;
     }
-    if (tariff != BILISA64_TARIFF_FLAT1 && tariff != BILISA64_TARIFF_XL_PULSE) {
+    if (tariff != BILISA64_TARIFF_FLAT1 && tariff != BILISA64_TARIFF_XL_PULSE &&
+        tariff != BILISA64_TARIFF_XL_DRAFT) {
         return -1;
     }
     vm->mem = (uint8_t *)calloc(1, (size_t)mem_bytes);
@@ -306,6 +307,12 @@ void bil_bilisa64_free(BilVm64 *vm)
 #define SYS_LOAD_COL_B 0x43u
 #define SYS_PULSE_MAC 0x44u
 #define SYS_STORE_SLICE_C 0x46u
+/* DRAFT tariff_id 0xD002 only (Rust xl_sys/draft.rs). */
+#define SYS_SYNC_TILE 0x47u
+#define SYS_ZERO_TILE 0x48u
+#define SYS_HALT_TILE 0x49u
+#define SYS_ATOMIC_ADD_C 0x4au
+#define SYS_PULSE_RUN 0x4bu
 #define F32_CANON_NAN 0x7fc00000u
 
 /* XL op outcome: 0 ok, XL_ILLEGAL (IllegalInsn(word)), XL_OOB (MemOob), XL_BUDGET (surcharge
@@ -498,7 +505,12 @@ static int exec_tile(BilVm64 *vm, uint32_t insn)
 {
     uint32_t rs1 = (insn >> 15) & 0x1fu, w[4], i, stride, count, a;
     uint64_t v;
+    int draft = vm->tariff == BILISA64_TARIFF_XL_DRAFT;
     if (((insn >> 12) & 7u) != 0) {
+        return XL_ILLEGAL;
+    }
+    /* 0xD002: a halted tile accepts only a fresh cfg_tile. */
+    if (draft && vm->t_halted && (insn >> 25) != SYS_CFG_TILE) {
         return XL_ILLEGAL;
     }
     switch (insn >> 25) {
@@ -522,6 +534,8 @@ static int exec_tile(BilVm64 *vm, uint32_t insn)
         vm->t_k = (uint16_t)k;
         vm->t_rows = vm->t_cols = vm->t_kctr = 0;
         vm->t_cfg = 1;
+        vm->t_halted = 0;
+        vm->t_sync = 0;
         return 0;
     }
     case SYS_LOAD_ROW_A:
@@ -554,23 +568,72 @@ static int exec_tile(BilVm64 *vm, uint32_t insn)
         }
         return 0;
     }
-    case SYS_PULSE_MAC: {
-        uint32_t mi, ni, k = vm->t_k, kk = vm->t_kctr;
+    case SYS_PULSE_MAC:
+    case SYS_PULSE_RUN: {
+        /* pulse_run (0xD002): all r = K - k_ctr remaining pulses, surcharge r*(1+ceil(MN/16)) - 1,
+         * charged up front; on an overrun no pulse is performed. */
+        int run = (insn >> 25) == SYS_PULSE_RUN;
+        uint64_t per = ceil_div((uint64_t)vm->t_m * vm->t_n, 16), r;
+        uint32_t mi, ni, k = vm->t_k;
+        if (run && !draft) {
+            return XL_ILLEGAL;
+        }
         if (!vm->t_cfg || vm->t_rows != vm->t_m || vm->t_cols != vm->t_n || vm->t_kctr >= vm->t_k) {
             return XL_ILLEGAL;
         }
-        if (xl_surcharge(vm, ceil_div((uint64_t)vm->t_m * vm->t_n, 16)) != 0) {
+        r = run ? (uint64_t)(vm->t_k - vm->t_kctr) : 1u;
+        if (xl_surcharge(vm, run ? r * (1u + per) - 1u : per) != 0) {
             return XL_BUDGET;
         }
-        for (mi = 0; mi < vm->t_m; mi++) {
-            for (ni = 0; ni < vm->t_n; ni++) {
-                uint32_t *acc = (uint32_t *)&vm->t_acc[mi * vm->t_n + ni];
-                *acc += (uint32_t)((int32_t)vm->t_a[mi * k + kk] * (int32_t)vm->t_b[ni * k + kk]);
+        for (; r > 0; r--) {
+            uint32_t kk = vm->t_kctr;
+            for (mi = 0; mi < vm->t_m; mi++) {
+                for (ni = 0; ni < vm->t_n; ni++) {
+                    uint32_t *acc = (uint32_t *)&vm->t_acc[mi * vm->t_n + ni];
+                    *acc += (uint32_t)((int32_t)vm->t_a[mi * k + kk] * (int32_t)vm->t_b[ni * k + kk]);
+                }
             }
+            vm->t_kctr++;
         }
-        vm->t_kctr++;
         return 0;
     }
+    case SYS_SYNC_TILE:
+    case SYS_ZERO_TILE:
+    case SYS_HALT_TILE:
+        if (!draft || !vm->t_cfg) {
+            return XL_ILLEGAL;
+        }
+        if ((insn >> 25) == SYS_SYNC_TILE) {
+            vm->t_sync++;
+        } else if ((insn >> 25) == SYS_ZERO_TILE) {
+            /* acc and k_ctr reset; staging, dims, rows/cols kept. */
+            memset(vm->t_acc, 0, sizeof(vm->t_acc));
+            vm->t_kctr = 0;
+        } else {
+            vm->t_halted = 1;
+        }
+        return 0;
+    case SYS_ATOMIC_ADD_C:
+        /* C[i] <- C[i] + acc[i] (u32 wrap), element by element: load then store. */
+        if (!draft || !vm->t_cfg || vm->t_kctr != vm->t_k) {
+            return XL_ILLEGAL;
+        }
+        count = (uint32_t)vm->t_m * vm->t_n;
+        if (xl_surcharge(vm, 2u * ceil_div(count, 4)) != 0) {
+            return XL_BUDGET;
+        }
+        if (xl_words(vm, reg_read(vm, rs1), w) != 0 || w[1] != count || w[3] != 4u) {
+            return XL_OOB;
+        }
+        stride = w[2] == 0 ? 4u : w[2];
+        for (i = 0; i < count; i++) {
+            uint32_t old;
+            if (xl_elem(w[0], i, stride, &a) != 0 || xl_ld32(vm, a, &old) != 0 ||
+                store_n(vm, a, 4, old + (uint32_t)vm->t_acc[i]) != 0) {
+                return XL_OOB;
+            }
+        }
+        return 0;
     case SYS_STORE_SLICE_C:
         if (!vm->t_cfg || vm->t_kctr != vm->t_k) {
             return XL_ILLEGAL;
@@ -591,7 +654,7 @@ static int exec_tile(BilVm64 *vm, uint32_t insn)
         }
         return 0;
     default:
-        return XL_ILLEGAL; /* drain_acc, 0xD002 draft ops, unallocated */
+        return XL_ILLEGAL; /* drain_acc, unallocated */
     }
 }
 
@@ -1112,7 +1175,7 @@ int bil_bilisa64_step(BilVm64 *vm, BilVm64Result *res)
     case OP_CUSTOM0:
     case OP_CUSTOM2: {
         int rc;
-        if ((insn & 0x7fu) == OP_CUSTOM2 && vm->tariff != BILISA64_TARIFF_XL_PULSE) {
+        if ((insn & 0x7fu) == OP_CUSTOM2 && vm->tariff == BILISA64_TARIFF_FLAT1) {
             ILLEGAL();
         }
         rc = (insn & 0x7fu) == OP_CUSTOM0 ? exec_gfx(vm, insn) : exec_tile(vm, insn);

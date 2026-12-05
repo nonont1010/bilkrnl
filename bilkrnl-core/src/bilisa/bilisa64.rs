@@ -24,13 +24,17 @@
 //!   flat 1 cycle, as on `bilisa/2`.
 //! * The XL_SYS int8 tile v2 (`custom-2`) is live only under `tariff_id = 2`
 //!   ([`BilVm64::new_tariff2`]), with the sealed pulse surcharges; under the flat tariff `custom-2`
-//!   is `IllegalInsn` (no V1 scalar stub). The `0xD002` systolic draft profile is not offered.
+//!   is `IllegalInsn` (no V1 scalar stub).
+//! * The **DRAFT** XL_SYS systolic profile (`tariff_id = 0xD002`, [`BilVm64::new_xl_draft`]) is the
+//!   same `bilisa/2` draft engine (`xl_sys/draft.rs`): the tile v2 plus `sys.sync_tile`,
+//!   `sys.zero_tile`, `sys.halt_tile`, `sys.atomic_add_c` and `sys.pulse_run`, same surcharges.
 //! * Draft XLEN rules: descriptors stay the frozen u32 arena offsets; a register operand is the
 //!   full 64-bit value, **not** truncated (`≥ 2^32` ⇒ `MemOob` at its first access); a 32-bit
 //!   result (`gfx.dot4` f32 bits, `gfx.pack_rgba8`) is **sign-extended** into `rd`.
 //!
 //! `EBREAK` halts, `ECALL` faults `EnvCall`, undefined encodings fault `IllegalInsn(word)`.
-//! Cycle tariff is flat 1 per instruction (`tariff_id = 1`) unless built with `tariff_id = 2`.
+//! Cycle tariff is flat 1 per instruction (`tariff_id = 1`) unless built with `tariff_id = 2` or
+//! `0xD002`.
 //! Guest addresses must fit the linear arena (< 4 GiB, in practice ≤ 1 MiB) else `MemOob`.
 
 use alloc::vec::Vec;
@@ -70,9 +74,9 @@ pub struct BilVm64 {
     pub budget: ResourceBudget,
     pub caps: Cap,
     pub code_digest: [u8; 32],
-    /// XL_SYS tile state (`tariff_id = 2` only; default otherwise).
+    /// XL_SYS tile state (`tariff_id = 2` / `0xD002` only; default otherwise).
     pub xl_sys: XlSysState,
-    /// [`BilTariff::Flat1`] (default) or [`BilTariff::XlPulse`]; never `XlDraft` on RV64.
+    /// [`BilTariff::Flat1`] (default), [`BilTariff::XlPulse`] or [`BilTariff::XlDraft`].
     tariff: BilTariff,
     /// RV64A `LR` reservation: the exact address of the last `LR.W`/`LR.D`, cleared by every `SC`.
     /// Not architectural state for the digests.
@@ -124,6 +128,17 @@ impl BilVm64 {
         caps: Cap,
     ) -> Result<Self, FaultKind> {
         Self::new_with_tariff(code, entry, budget, caps, BilTariff::XlPulse)
+    }
+
+    /// DRAFT RV64 under `tariff_id = 0xD002`: the unsealed `bilisa/2` XL_SYS systolic draft profile
+    /// (tile v2 plus the draft ops), as [`super::BilVm::new_v2_xl_draft`].
+    pub fn new_xl_draft(
+        code: &[u8],
+        entry: u64,
+        budget: ResourceBudget,
+        caps: Cap,
+    ) -> Result<Self, FaultKind> {
+        Self::new_with_tariff(code, entry, budget, caps, BilTariff::XlDraft)
     }
 
     fn new_with_tariff(
@@ -447,11 +462,14 @@ impl BilVm64 {
             0x7b => self.exec_custom3(insn)?,
             // XL_GFX: tariff-independent, as on `bilisa/2`.
             0x0b => super::xl_gfx::execute(self, insn).map_err(|k| xl_fault(k, insn))?,
-            // XL_SYS int8 tile: `tariff_id = 2` only; illegal under the flat tariff.
-            0x5b if self.tariff == BilTariff::XlPulse => {
-                if let Some(exit) =
-                    xl_sys::tile_step(self, f3, f7, rs1).map_err(|k| xl_fault(k, insn))?
-                {
+            // XL_SYS int8 tile: `tariff_id = 2`, or the `0xD002` draft profile; illegal under flat.
+            0x5b if self.tariff != BilTariff::Flat1 => {
+                let r = if self.tariff == BilTariff::XlDraft {
+                    xl_sys::draft_step(self, f3, f7, rs1)
+                } else {
+                    xl_sys::tile_step(self, f3, f7, rs1)
+                };
+                if let Some(exit) = r.map_err(|k| xl_fault(k, insn))? {
                     return Ok(Some(exit));
                 }
             }

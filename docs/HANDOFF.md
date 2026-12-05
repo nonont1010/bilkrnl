@@ -19,6 +19,7 @@ Read [`docs/CHECKPOINT.md`](CHECKPOINT.md) for the full arc; this file records w
 | bilkrnl | [#47](https://github.com/nonont1010/bilkrnl/pull/47) → `main` @ `e85b97d` | `bilisa64/draft` **RV64M**: `MUL*`/`DIV*`/`REM*` + `*W` forms in Rust (`mext64`/`mext32`) and C, RISC-V results (no traps), flat 1-cycle draft tariff; `OP-32` `funct7=1` `funct3∈{1,2,3}` illegal; 6 named `d64_m_*` (replace `d64_mext_mul`), M ops in the tame corpus, fixtures re-blessed (65 named + 320); Spike `rv64im`, QEMU `rv64i,m=true` | unit 11/11; lockstep 3110/3110; Spike 208/0/12 xfail/165 skip, QEMU 145/0/12/228; all `d64_m_*` PASS on both; shared Rust+C `REM x/0` mutation caught by both refs while lockstep 3110/3110; inject control fails |
 | bilkrnl | [#48](https://github.com/nonont1010/bilkrnl/pull/48) → `main` @ `dfa364e` | XL on RV64: XL_GFX (`custom-0`, every tariff) + XL_SYS int8 tile v2 (`custom-2`, `BilVm64::new_tariff2`, BKART64D `tariff_id` 2); Rust engines generic over new `xl_host::XlHost` (shared with `bilisa/2`), independent C port (`bil_bilisa64_init_tariff`); draft XLEN rules: untruncated 64-bit operands (`≥2^32` ⇒ MemOob), sign-extended 32-bit results; `tests/bilisa64/fixtures/xl.txt` (923); ref-diff SKIPs XL | sealed RV32 suites unchanged; cross-XLEN per-instruction lockstep 910/910 sealed XL fixtures agree (4929 XL ops, 0 base divergences); C lockstep 10495/10495; 3 mutations caught; Spike 208 / QEMU 145 pass unchanged |
 | bilkrnl | [#49](https://github.com/nonont1010/bilkrnl/pull/49) → `main` @ `594a5fb` | `bilisa64/draft` **RV64A + RV64C**: `LR`/`SC`/`AMO*` `.W`/`.D` (misaligned ⇒ `MemOob`, exact-address reservation) and all non-F/D RV64C parcels (IALIGN 16, reserved ⇒ `IllegalInsn(parcel)`) in Rust (`amo`, `expand_c`) and C (`exec_amo`, independent `c_expand`); 47 named `d64_a_*`/`d64_c_*` + 160 A/C corpus; `cexpand.txt` table digest; `DEV-JALIGN` retired; ref-diff `rv64imac` (misaligned atomic accepts access fault; QEMU SKIPs value-defined SC) | spec test `bilisa64_ac_named_semantics`; C lockstep 12155/12155; Spike 406/0 fail/3 xfail, QEMU 282/0/3; shared `AMOMAXU` mutation caught by both refs while lockstep green; inject control fails |
+| bilkrnl | #51 (this PR) | `bilisa64/draft` **`0xD002` systolic draft on RV64**: `xl_sys/draft.rs` generic over `XlHost`, `BilVm64::new_xl_draft`, BKART64D `tariff_id` `0xD002`; C `BILISA64_TARIFF_XL_DRAFT` (`sync/zero/halt_tile`, `atomic_add_c`, `pulse_run`); 400-case RV32 draft corpus + 7 `d64x_draft_*` edges in `xl.txt` | cross-XLEN 1310/1310 agree (400 draft), 0 base divergences; C lockstep 15411/15411; C surcharge + Rust `atomic_add_c` mutations caught |
 
 Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not in CHECKPOINT.md).
 
@@ -29,6 +30,7 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 - "go with option 3" (wire RV64 into Spike/QEMU diff); "yes, push, open PR and merge" — done (#45); approval spent.
 - 2026-12-04: "do 3; then do push/PR/merge as needed" — picked RV64M for option 3 (outside reference available in Spike/QEMU).
 - 2026-12-04: "do XL on RV64; then push/PR/merge as needed" — GFX + tariff-2 tile, shared Rust engine; `0xD002` deferred.
+- 2026-12-04: "do 0xD002 on RV64; then push/PR/merge as needed" — same Rust draft engine via `XlHost` + independent C port; draft ops illegal under RV64 tariffs 1/2.
 - 2026-12-04: "do A/C on RV64; then push/PR/merge as needed" — RV64A + RV64C always on in the draft (no profile gate); `SC` reservation rule follows Spike (exact address, either width).
 - "use linux system om1 whereever possible for tasks" — saved as memory `use-om1-for-tasks`; scratch clones `om1:~/work/bilkrnl-docs`, `om1:~/work/bilkrnl-rv64` (never touch om1 `~/src/os/*`, dirty user work).
 
@@ -45,6 +47,6 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 ## Next (pick one)
 1. Board: order ULX3S-85F (user decision).
 2. Vex guest: BilISA 256-case corpus / error-path cases from the guest; or XL_ARRAY through the bridge.
-3. `bilisa64/draft`: ~~M extension~~, ~~XL on RV64~~, ~~A/C~~ (done 2026-12-04); next: the `0xD002` systolic draft on RV64, or XL in the Spike/QEMU legs (native custom-0/2 interceptor).
+3. `bilisa64/draft`: ~~M extension~~, ~~XL on RV64~~, ~~A/C~~, ~~`0xD002`~~ (done 2026-12-04); next: XL in the Spike/QEMU legs (native custom-0/2 interceptor).
 4. RV64 ref-diff follow-ups: compare budget exits vs reference instret; Spike page-crossing misaligned access; QEMU arena-exact RAM to stop skipping MemOob/PcOob.
 5. Docs hub follow-ups: math/emoji not rendered (docs' `$` are shell vars); `.planning/` excluded from hub by design.

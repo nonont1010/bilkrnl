@@ -208,30 +208,39 @@ misaligned accesses that Spike would trap on. None occurred in the current corpu
 ## XL on RV64 (`bilisa64/draft`)
 
 **DRAFT, unsealed (2026-12-04).** XL_GFX (`custom-0`, every tariff) and the XL_SYS int8 tile v2
-(`custom-2`, `tariff_id = 2` only) run on the RV64 draft.
+(`custom-2`, `tariff_id = 2`) run on the RV64 draft, and so does the unsealed XL_SYS systolic
+draft profile (`tariff_id = 0xD002`, `BilVm64::new_xl_draft`, added later the same day).
 
 - **One Rust engine, two XLENs.** `xl_gfx.rs` and `xl_sys/tile.rs` are generic over
   `bilisa/xl_host.rs::XlHost`. `BilVm` (RV32) and `BilVm64` (RV64) implement it. The sealed
   `bilisa/2` goldens (`v2g_*`, `v2t2_*`, the corpora) are unchanged and still pass, which shows the
-  refactor kept RV32 behaviour bit for bit. The `0xD002` draft profile and the V1 scalar stub stay
-  RV32-only.
+  refactor kept RV32 behaviour bit for bit. `xl_sys/draft.rs` (`0xD002`) is generic over `XlHost`
+  too; the V1 scalar stub stays RV32-only (`custom-2` under the flat tariff is `IllegalInsn` on
+  RV64).
 - **XLEN rules (draft):** descriptors stay u32 arena offsets. A register operand is the full
   64-bit value, not truncated: `≥ 2^32` ⇒ `MemOob`. 32-bit results (`gfx.dot4`,
   `gfx.pack_rgba8`) are sign-extended. Bad encodings report `IllegalInsn(word)`. BKART64D binds
-  `tariff_id` (1 or 2).
+  `tariff_id` (1, 2 or `0xD002`).
 - **Cross-XLEN lockstep** (`tests/bilisa/test_bilisa64_xl.rs`): all 910 sealed `bilisa/2` XL
-  fixtures (34 + 320 XL_GFX, 4 + 552 tile) are replayed on `BilVm64` beside `BilVm`, one
-  instruction at a time. After every step the exit, `pc`, cycles (including tile surcharges), every
-  arena byte and `x64 == sext32(x32)` must match. All 910 agree end to end, including `out`,
-  high-water and caps; 866 of them execute 4929 XL ops, and there are 0 base-ISA divergences.
+  fixtures (34 + 320 XL_GFX, 4 + 552 tile) and the 400-case `0xD002` draft corpus
+  (`corpus_xl_draft.txt`) are replayed on `BilVm64` beside `BilVm`, one instruction at a time.
+  After every step the exit, `pc`, cycles (including tile and draft surcharges), every arena byte
+  and `x64 == sext32(x32)` must match. All 1310 agree end to end, including `out`, high-water and
+  caps; 1228 of them execute 8607 XL ops, and there are 0 base-ISA divergences.
 - **RV64-only edges** (hand-written expectations): sign extension of `dot4` / `pack_rgba8`;
   operands with bit 32 set ⇒ `MemOob` for `dot4` / `pack_rgba8` / `madd4` destination (no partial
-  store) / `cfg_tile`; `custom-2` under the flat tariff ⇒ `IllegalInsn`.
+  store) / `cfg_tile` / `atomic_add_c` (C untouched); `custom-2` under the flat tariff ⇒
+  `IllegalInsn`; a draft op under tariff 2 or flat ⇒ `IllegalInsn`; a full `0xD002` epoch
+  (`pulse_run`, `atomic_add_c`, `zero_tile` re-run, `halt_tile` then re-`cfg_tile`) with
+  hand-computed `C` and cycle count.
 - **C body** `bil_bilisa64.c` (independent port, `bil_bilisa64_init_tariff`) replays
-  `tests/bilisa64/fixtures/xl.txt` (923 cases, 559 at tariff 2): exit / fault / cycles / high-water
-  / caps / BKART64D / end-state digest all match; `make -C softcpu/qemu test-bilisa64` 10495/10495.
+  `tests/bilisa64/fixtures/xl.txt` (1330 cases, 560 at tariff 2, 405 at `0xD002`): exit / fault /
+  cycles / high-water / caps / BKART64D / end-state digest all match; `make -C softcpu/qemu
+  test-bilisa64` 15411/15411 (with the base RV64 fixtures).
 - **Mutation controls:** a C zero-extension of `dot4`, a C pulse surcharge with 8 PE lanes, and a
-  Rust RV64 host that truncates operands to u32 are each caught.
+  Rust RV64 host that truncates operands to u32 are each caught. For `0xD002`: a C `pulse_run`
+  surcharge one cycle high fails C lockstep, and a Rust `atomic_add_c` that subtracts fails the
+  RV64 edges and the fixture check.
 - **Spike / QEMU:** no reference has XL. `xl.txt` is not fed to the reference differential, and a
   manifest or corpus case that retires an XL op or faults on an XL descriptor is classified
   `SKIP`. The reference results are unchanged (Spike 208 / QEMU 145 pass, 0 fail).

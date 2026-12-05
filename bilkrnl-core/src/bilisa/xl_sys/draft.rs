@@ -25,8 +25,8 @@
 //! (separate pulses would have completed a prefix). `atomic_add_c` makes K-tiling (`K > 64`) and
 //! output accumulation across epochs expressible: the "atomic" is trivially so on a single tile.
 
+use super::super::xl_host::XlHost;
 use super::tile::{self, elem_addr, illegal, read_desc, surcharge, store_surcharge, pulse_surcharge};
-use crate::bilisa::BilVm;
 use crate::isa::{ExitReason, FaultKind};
 
 pub const SYNC_TILE: u32 = 0b1000111;
@@ -46,18 +46,19 @@ pub const fn pulse_run_surcharge(m: u16, n: u16, r: u16) -> u64 {
     r as u64 * (1 + pulse_surcharge(m, n)) - 1
 }
 
-pub(super) fn step(
-    vm: &mut BilVm,
+/// Shared by `bilisa/2` ([`crate::bilisa::BilVm`]) and the DRAFT RV64 guest through [`XlHost`].
+pub(super) fn step<H: XlHost>(
+    vm: &mut H,
     funct7: u32,
     rs1: usize,
 ) -> Result<Option<ExitReason>, FaultKind> {
     // A halted tile only accepts a fresh `cfg_tile` (which wipes the latch).
-    if vm.xl_sys.halted && funct7 != tile::CFG_TILE {
+    if vm.xl_sys().halted && funct7 != tile::CFG_TILE {
         return Err(illegal());
     }
     match funct7 {
         SYNC_TILE => {
-            let st = &mut vm.xl_sys;
+            let st = vm.xl_sys();
             if !st.configured {
                 return Err(illegal());
             }
@@ -65,7 +66,7 @@ pub(super) fn step(
             Ok(None)
         }
         ZERO_TILE => {
-            let st = &mut vm.xl_sys;
+            let st = vm.xl_sys();
             if !st.configured {
                 return Err(illegal());
             }
@@ -75,7 +76,7 @@ pub(super) fn step(
             Ok(None)
         }
         HALT_TILE => {
-            let st = &mut vm.xl_sys;
+            let st = vm.xl_sys();
             if !st.configured {
                 return Err(illegal());
             }
@@ -89,8 +90,8 @@ pub(super) fn step(
     }
 }
 
-fn atomic_add_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
-    let st = &vm.xl_sys;
+fn atomic_add_c<H: XlHost>(vm: &mut H, rs1: usize) -> Result<Option<ExitReason>, FaultKind> {
+    let st = vm.xl_sys();
     if !st.configured || st.k_ctr != st.k {
         return Err(illegal());
     }
@@ -98,7 +99,7 @@ fn atomic_add_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultK
     if let Some(exit) = surcharge(vm, atomic_add_surcharge(m, n)) {
         return Ok(Some(exit));
     }
-    let desc = read_desc(vm, vm.reg_read(rs1) as u64)?;
+    let desc = read_desc(vm, vm.xl_reg(rs1))?;
     let count = m as u32 * n as u32;
     if desc.len_elems != count || desc.width_bytes != 4 {
         return Err(FaultKind::MemOob);
@@ -106,15 +107,15 @@ fn atomic_add_c(vm: &mut BilVm, rs1: usize) -> Result<Option<ExitReason>, FaultK
     let stride = if desc.stride_bytes == 0 { 4 } else { desc.stride_bytes };
     for i in 0..count {
         let a = elem_addr(desc.base, i, stride)?;
-        let old = vm.load_word(a)?;
-        let new = old.wrapping_add(vm.xl_sys.tile_acc[i as usize] as u32);
-        vm.store_bytes(a, &new.to_le_bytes())?;
+        let old = vm.xl_load_u32(a as u64)?;
+        let new = old.wrapping_add(vm.xl_sys().tile_acc[i as usize] as u32);
+        vm.xl_store(a as u64, &new.to_le_bytes())?;
     }
     Ok(None)
 }
 
-fn pulse_run(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
-    let st = &vm.xl_sys;
+fn pulse_run<H: XlHost>(vm: &mut H) -> Result<Option<ExitReason>, FaultKind> {
+    let st = vm.xl_sys();
     if !st.configured || st.rows != st.m || st.cols != st.n || st.k_ctr >= st.k {
         return Err(illegal());
     }
@@ -123,7 +124,7 @@ fn pulse_run(vm: &mut BilVm) -> Result<Option<ExitReason>, FaultKind> {
         return Ok(Some(exit));
     }
     for _ in 0..r {
-        tile::mac_one(&mut vm.xl_sys);
+        tile::mac_one(vm.xl_sys());
     }
     Ok(None)
 }
@@ -134,7 +135,7 @@ mod tests {
     use super::super::XlSysState;
     use super::*;
     use crate::bilisa::digest::{bilisa_artifact_digest_tariff, TARIFF_ID_XL_DRAFT};
-    use crate::bilisa::BilTariff;
+    use crate::bilisa::{BilTariff, BilVm};
     use crate::budget::ResourceBudget;
     use crate::cap::Cap;
     use alloc::vec::Vec;

@@ -1,8 +1,9 @@
 //! **DRAFT / UNSEALED** XL on RV64: XL_GFX (`custom-0`, every tariff) and the XL_SYS int8 tile
-//! (`custom-2`, `tariff_id = 2`) on `bilisa64/draft`.
+//! (`custom-2`, `tariff_id = 2`, and the unsealed systolic draft profile `tariff_id = 0xD002`) on
+//! `bilisa64/draft`.
 //!
 //! 1. **Cross-XLEN lockstep.** Every sealed `bilisa/2` XL fixture (34 named + 320 corpus XL_GFX,
-//!    4 named + 552 corpus tile) is replayed on `BilVm64` next to the RV32 `BilVm`, one
+//!    4 named + 552 corpus tile, 400 corpus `0xD002` draft) is replayed on `BilVm64` next to the RV32 `BilVm`, one
 //!    instruction at a time. After each step the two must agree on the exit / fault, `pc`, cycles,
 //!    every arena byte, and `x64[i] == sext32(x32[i])` (an RV32 value in canonical RV64 form).
 //!    The first disagreement is classified by the instruction that caused it:
@@ -13,7 +14,8 @@
 //!    Cases that agree to the end must also agree on `out`, high-water and caps-at-exit.
 //! 2. **RV64-only XL edges** with hand-written expectations: 64-bit descriptor operands are not
 //!    truncated (`≥ 2^32` ⇒ `MemOob`), 32-bit results are sign-extended, `custom-2` stays illegal
-//!    under the flat tariff.
+//!    under the flat tariff, the `0xD002` draft ops (`pulse_run`, `atomic_add_c`, `zero_tile`,
+//!    `halt_tile`, `sync_tile`) are illegal outside `tariff_id = 0xD002`.
 //! 3. Writes `tests/bilisa64/fixtures/xl.txt` (all of the above, RV64 oracle results) for the C
 //!    body (`make -C softcpu/qemu test-bilisa64`). `BILISA_BLESS=1` regenerates.
 
@@ -83,7 +85,11 @@ fn rv32_cases() -> Vec<Case> {
             });
         }
     }
-    for (file, tariff, tag) in [("corpus_gfx.txt", BilTariff::Flat1, "gfxc"), ("corpus_xl.txt", BilTariff::XlPulse, "xlc")] {
+    for (file, tariff, tag) in [
+        ("corpus_gfx.txt", BilTariff::Flat1, "gfxc"),
+        ("corpus_xl.txt", BilTariff::XlPulse, "xlc"),
+        ("corpus_xl_draft.txt", BilTariff::XlDraft, "xldc"),
+    ] {
         // caps max_cycles max_out pages ... code_hex
         for (i, l) in read(file).lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).enumerate() {
             let f: Vec<&str> = l.split_whitespace().collect();
@@ -103,7 +109,7 @@ fn vm64(c: &Case) -> BilVm64 {
     match c.tariff {
         BilTariff::Flat1 => BilVm64::new(&c.code, 0, c.budget, c.caps),
         BilTariff::XlPulse => BilVm64::new_tariff2(&c.code, 0, c.budget, c.caps),
-        BilTariff::XlDraft => panic!("XlDraft is not offered on RV64"),
+        BilTariff::XlDraft => BilVm64::new_xl_draft(&c.code, 0, c.budget, c.caps),
     }
     .expect("BilVm64")
 }
@@ -111,7 +117,8 @@ fn vm64(c: &Case) -> BilVm64 {
 fn vm32(c: &Case) -> BilVm {
     match c.tariff {
         BilTariff::Flat1 => BilVm::new_v2(&c.code, 0, c.budget, c.caps),
-        _ => BilVm::new_v2_tariff2(&c.code, 0, c.budget, c.caps),
+        BilTariff::XlPulse => BilVm::new_v2_tariff2(&c.code, 0, c.budget, c.caps),
+        BilTariff::XlDraft => BilVm::new_v2_xl_draft(&c.code, 0, c.budget, c.caps),
     }
     .expect("BilVm")
 }
@@ -162,7 +169,7 @@ fn lockstep(c: &Case) -> Lock {
 #[test]
 fn bilisa64_xl_matches_rv32_bilisa2() {
     let cases = rv32_cases();
-    assert_eq!(cases.len(), 34 + 320 + 4 + 552, "sealed XL fixture count changed");
+    assert_eq!(cases.len(), 34 + 320 + 4 + 552 + 400, "XL fixture count changed");
     let (mut agree, mut base, mut xl_ops, mut agree_xl_cases) = (0, 0, 0u32, 0);
     let mut by_set = std::collections::BTreeMap::<String, (u32, u32)>::new();
     for c in &cases {
@@ -305,7 +312,86 @@ fn rv64_edges() -> Vec<(Case, ExitReason, Option<u64>)> {
     // pulse before ingest ⇒ IllegalInsn(word).
     let pulse = custom2(0x44, 0);
     v.push((edge("d64x_sys_pulse_unstaged", BilTariff::XlPulse, image(&[cfg, pulse, EBREAK], one, one, one)), ExitReason::Fault(FaultKind::IllegalInsn(pulse)), None));
+
+    // --- DRAFT `tariff_id = 0xD002` (1x1x1 tile, see `draft_image`) ---
+    let (row, col) = (custom2(LOAD_ROW_A, 6), custom2(LOAD_COL_B, 7));
+    let (run, atomic) = (custom2(PULSE_RUN, 0), custom2(ATOMIC_ADD_C, 8));
+    let sync = custom2(SYNC_TILE, 0);
+    // A draft op is illegal under tariff 2 and under the flat tariff on RV64, as on bilisa/2.
+    v.push((edge("d64x_draft_sync_t2_illegal", BilTariff::XlPulse, draft_image(&[cfg, sync, EBREAK])), ExitReason::Fault(FaultKind::IllegalInsn(sync)), None));
+    v.push((edge("d64x_draft_sync_flat_illegal", BilTariff::Flat1, draft_image(&[sync, EBREAK])), ExitReason::Fault(FaultKind::IllegalInsn(sync)), None));
+    // Full epoch: A = 3, B = -5 (0xfb), pulse_run, atomic_add_c onto C = 100 ⇒ 85; `lw` sign-extends.
+    v.push((
+        edge("d64x_draft_atomic_ok", BilTariff::XlDraft, draft_image(&[cfg, row, col, run, sync, atomic, lw(5, 0, 0x1f0), EBREAK])),
+        ExitReason::Halt,
+        Some(85),
+    ));
+    // Twice into the same C: 100 - 15 - 15 = 70 (zero_tile keeps staging, re-run, add again).
+    v.push((
+        edge(
+            "d64x_draft_zero_rerun",
+            BilTariff::XlDraft,
+            draft_image(&[cfg, row, col, run, atomic, custom2(ZERO_TILE, 0), run, atomic, lw(5, 0, 0x1f0), EBREAK]),
+        ),
+        ExitReason::Halt,
+        Some(70),
+    ));
+    // atomic_add_c through a descriptor register with bit 32 set ⇒ MemOob, C untouched.
+    let mut p = vec![cfg, row, col, run];
+    p.extend(hi(8));
+    p.extend([atomic, EBREAK]);
+    v.push((edge("d64x_draft_atomic_hi", BilTariff::XlDraft, draft_image(&p)), ExitReason::Fault(FaultKind::MemOob), None));
+    // halt_tile latches: pulse_run is then illegal until a fresh cfg_tile.
+    v.push((
+        edge("d64x_draft_halted_run", BilTariff::XlDraft, draft_image(&[cfg, row, col, custom2(HALT_TILE, 0), run, EBREAK])),
+        ExitReason::Fault(FaultKind::IllegalInsn(run)),
+        None,
+    ));
+    v.push((
+        edge(
+            "d64x_draft_halt_recfg",
+            BilTariff::XlDraft,
+            draft_image(&[cfg, custom2(HALT_TILE, 0), cfg, row, col, run, atomic, lw(5, 0, 0x1f0), EBREAK]),
+        ),
+        ExitReason::Halt,
+        Some(85),
+    ));
     v
+}
+
+const LOAD_ROW_A: u32 = 0x42;
+const LOAD_COL_B: u32 = 0x43;
+const SYNC_TILE: u32 = 0x47;
+const ZERO_TILE: u32 = 0x48;
+const HALT_TILE: u32 = 0x49;
+const ATOMIC_ADD_C: u32 = 0x4a;
+const PULSE_RUN: u32 = 0x4b;
+
+fn lw(rd: u32, rs1: u32, imm: i32) -> u32 {
+    (((imm as u32) & 0xfff) << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x03
+}
+
+/// 1x1x1 draft tile: cfg at 0x200 (`x4`), A desc at 0x1c0 (`x6`, byte 3 at 0x1e0), B desc at
+/// 0x1d0 (`x7`, byte -5 at 0x1e8), C desc at 0x1b0 (`x8`, word 100 at 0x1f0).
+fn draft_image(prog: &[u32]) -> Vec<u8> {
+    let mut m = vec![0u8; 0x220];
+    let pro = [addi(4, 0, 0x200), addi(6, 0, 0x1c0), addi(7, 0, 0x1d0), addi(8, 0, 0x1b0)];
+    for (i, w) in pro.iter().chain(prog).enumerate() {
+        m[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    let put = |m: &mut Vec<u8>, at: usize, w: &[u32]| {
+        for (i, x) in w.iter().enumerate() {
+            m[at + 4 * i..at + 4 * i + 4].copy_from_slice(&x.to_le_bytes());
+        }
+    };
+    put(&mut m, 0x200, &[1 | (1 << 16), 1 | (32 << 16), 1, 0]);
+    put(&mut m, 0x1c0, &[0x1e0, 1, 0, 1]);
+    put(&mut m, 0x1d0, &[0x1e8, 1, 0, 1]);
+    put(&mut m, 0x1b0, &[0x1f0, 1, 0, 4]);
+    m[0x1e0] = 3;
+    m[0x1e8] = (-5i8) as u8;
+    put(&mut m, 0x1f0, &[100]);
+    m
 }
 
 #[test]
@@ -320,6 +406,13 @@ fn bilisa64_xl_rv64_edges() {
         }
         if c.name == "d64x_madd4_rd_hi" {
             assert_eq!(vm.mem[0x180..0x190], before[0x180..0x190], "madd4: no partial store");
+        }
+        if c.name == "d64x_draft_atomic_hi" {
+            assert_eq!(vm.mem[0x1f0..0x1f4], before[0x1f0..0x1f4], "atomic_add_c: C untouched");
+        }
+        if c.name == "d64x_draft_atomic_ok" {
+            // 4 prologue + 8 base (cfg..EBREAK) + ingest 1 + 1 + pulse_run 1·(1+1)−1 + atomic 2·1.
+            assert_eq!(vm.account.cycles, 4 + 8 + 1 + 1 + 1 + 2, "draft cycle tariff");
         }
         if c.name == "d64x_madd4_ok" {
             let lane = f32::from_le_bytes(vm.mem[0x180..0x184].try_into().unwrap());
@@ -360,7 +453,7 @@ fn row(c: &Case) -> String {
 #[test]
 fn bilisa64_xl_c_fixture_matches_rust_oracle() {
     let mut s = String::from(
-        "# DRAFT bilisa64/draft XL (custom-0 XL_GFX, custom-2 int8 tile under tariff_id 2); unsealed.\n\
+        "# DRAFT bilisa64/draft XL (custom-0 XL_GFX, custom-2 int8 tile under tariff_id 2 / 0xD002); unsealed.\n\
          # Generated by tests/bilisa/test_bilisa64_xl.rs (BILISA_BLESS=1). x32_* = sealed bilisa/2 XL\n\
          # fixtures replayed on RV64; d64x_* = RV64-only edges. All start at entry 0.\n\
          # name tariff_id caps max_cycles max_out pages exit_tag fault_code cycles mem_hw caps_exit artifact_digest state_digest code_hex\n",
