@@ -139,29 +139,46 @@ A second, independently written implementation of the `bilisa/2` contract: [`sof
 [`scripts/bilisa64-ref-diff.sh`](../../scripts/bilisa64-ref-diff.sh) runs
 [`softcpu/qemu/ref64_diff/`](../../softcpu/qemu/ref64_diff/README.md) (`make -C softcpu/qemu ref64-diff`).
 It checks the C `bil_bilisa64.c` body **and** the Rust `BilVm64` golden `state_digest`s against an
-independent RV64IMAC implementation, using every row of `tests/bilisa64/fixtures/` (112 named and
-480 corpus cases). Spike runs `rv64imac`, QEMU `rv64i,m=true,a=true,c=true`.
+independent RV64IMAC implementation, using every row of `tests/bilisa64/fixtures/` (112 named,
+480 corpus and 1330 XL cases). Spike runs `rv64imafc`, QEMU `rv64i,m=true,a=true,c=true,f=true`;
+F is used only by the XL interceptor (the guest runs with `mstatus.FS` off, so a guest F
+instruction still traps illegal, as in the draft).
 
 The reference runs the unmodified guest image. A trap shim outside the arena skips only the
-custom-3 words that the draft retired successfully; any other trap stops the run with all GPRs
-intact.
+custom-3 words that the draft retired successfully. A custom-0 / custom-2 (XL) word goes to the
+**XL interceptor** (below); any other trap stops the run with all GPRs intact.
 
 For each case the harness compares:
 - `x1..x31`
 - the pc against `mepc`
 - the trap cause the draft exit maps to: Halt→3, EnvCall→11, IllegalInsn→2 with `mtval`,
-  MemOob→5 or 7, PcOob→1 (a misaligned LR/SC/AMO: 4 or 5 for LR, 6 or 7 for SC/AMO — the A spec
+  MemOob→5 or 7 (24 for an XL op, reported by the interceptor), PcOob→1 (a misaligned LR/SC/AMO: 4 or 5 for LR, 6 or 7 for SC/AMO — the A spec
   allows either the misaligned trap or an access fault; Spike raises the access fault, QEMU the
   misaligned trap)
 - every arena byte
 - the reference end state re-digested in the `state_digest64` shape, against the Rust golden
 
-Live 2026-12-04 (RV64A and RV64C added):
+Live 2026-12-04 (XL legs added; the base cases are unchanged from the RV64A/C run, Spike 406 /
+QEMU 282 pass):
 
 | Reference | Pass | Fail | XFAIL | Skip |
 | :--- | :--- | :--- | :--- | :--- |
-| Spike 1.1.1-dev | 406 | 0 | 3 | 183 |
-| QEMU 11.1.2 | 282 | 0 | 3 | 307 |
+| Spike 1.1.1-dev | 1457 | 0 | 3 | 462 |
+| QEMU 11.1.2 | 1333 | 0 | 3 | 586 |
+
+**XL interceptor.** Neither reference has XL, so the harness loads a small freestanding RV64
+program ([`ref64_diff/xl_intercept/`](../../softcpu/qemu/ref64_diff/xl_intercept/), checked in as a
+generated header) at a 64 KiB region outside the arena. On the illegal-instruction trap of an XL
+word it carries out the op on the reference: the `gfx.*` f32 lanes use the reference FPU
+(`fmul.s` / `fadd.s` / `fcvt.wu.s`, no fused ops), and every guest byte goes through the
+reference's own loads and stores against the exact arena size. The XL semantics (descriptors,
+tile state, preconditions, the `0xD002` draft ops, fault order, partial stores) are a third
+from-the-spec implementation, since no reference defines them; cycle surcharges are not modelled
+(`BudgetExceeded` stays `SKIP`). Result: of the 1330 `xl.txt` cases, 1051 pass on **both**
+references: XL_GFX 33 of 34 named and 272 of 320 corpus, tile v2 all 4 named and 469 of 552
+corpus, `0xD002` 253 of 400 corpus, and all 20 RV64 edges. The other 279 end `BudgetExceeded`
+or in a caps/out-channel fault. XL MemOob is compared on QEMU too, because
+the interceptor checks the arena bound itself.
 
 RV64A / RV64C coverage: Spike passes 29 of the named `d64_a_*`, all 18 `d64_c_*` and 145 of the
 160 A/C corpus cases (lines 320..479); QEMU 28, 16 and 91. With IALIGN = 16 a jump can no longer
@@ -241,9 +258,10 @@ draft profile (`tariff_id = 0xD002`, `BilVm64::new_xl_draft`, added later the sa
   Rust RV64 host that truncates operands to u32 are each caught. For `0xD002`: a C `pulse_run`
   surcharge one cycle high fails C lockstep, and a Rust `atomic_add_c` that subtracts fails the
   RV64 edges and the fixture check.
-- **Spike / QEMU:** no reference has XL. `xl.txt` is not fed to the reference differential, and a
-  manifest or corpus case that retires an XL op or faults on an XL descriptor is classified
-  `SKIP`. The reference results are unchanged (Spike 208 / QEMU 145 pass, 0 fail).
+- **Spike / QEMU:** no reference has XL; since 2026-12-04 the reference differential runs XL
+  through an interceptor on the reference (see
+  [the reference differential](#bilisa64draft-reference-differential-spike--qemu-rv64)), and
+  `xl.txt` is part of it: 1051 of the 1330 cases pass on both Spike and QEMU.
 
 ## `bilisa/2` `tariff_id = 2` — XL pulse tariff + int8 tile (3A M3)
 

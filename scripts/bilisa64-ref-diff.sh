@@ -61,6 +61,15 @@ for c in "${BILISA_QEMU64_BIN:-}" "$USER_QEMU/root/usr/bin/qemu-system-riscv64" 
   if [[ -n "$c" ]] && is_qemu_rv64 "$c"; then QEMU="$c"; break; fi
 done
 
+# The XL interceptor blob (softcpu/qemu/ref64_diff/xl_intercept_blob.h) is checked in; when a
+# bare-metal RISC-V gcc is around, make sure it still matches its sources.
+XLGCC="${RISCV_GCC:-$(command -v riscv-none-elf-gcc 2>/dev/null || ls -d "$HOME"/tools/xpack-riscv-none-elf-gcc-*/bin/riscv-none-elf-gcc 2>/dev/null | tail -1 || true)}"
+if [[ -n "$XLGCC" && -x "$XLGCC" ]]; then
+  RISCV_GCC="$XLGCC" "$ROOT/softcpu/qemu/ref64_diff/xl_intercept/gen_blob.sh" --check || exit 2
+else
+  echo "bilisa64-ref-diff: no riscv-none-elf-gcc; using the checked-in XL interceptor blob unchecked"
+fi
+
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/bilisa64-ref.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
