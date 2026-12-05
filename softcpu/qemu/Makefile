@@ -52,7 +52,7 @@ $(QEMU_DIFF): $(QEMU_DIFF_DIR)/bilisa_qemu_diff.c bil_bilisa.c bil_isa.c sha256.
 $(NATIVE_DIFF): $(SPIKE_DIFF_DIR)/bilisa_native_diff.c bil_bilisa.c bil_isa.c sha256.c
 	$(CC) $(CFLAGS) -o $@ $(SPIKE_DIFF_DIR)/bilisa_native_diff.c bil_bilisa.c bil_isa.c sha256.c
 
-$(REF64_DIFF): ref64_diff/bilisa64_ref_diff.c bil_bilisa64.c bil_isa.c sha256.c bil_bilisa64.h
+$(REF64_DIFF): ref64_diff/bilisa64_ref_diff.c ref64_diff/xl_intercept_blob.h bil_bilisa64.c bil_isa.c sha256.c bil_bilisa64.h
 	$(CC) $(CFLAGS) -o $@ ref64_diff/bilisa64_ref_diff.c bil_bilisa64.c bil_isa.c sha256.c
 
 %.o: %.c bil_isa.h bil_bilisa.h bil_bilisa64.h sha256.h
