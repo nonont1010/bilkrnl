@@ -92,7 +92,7 @@ guest RAM arena**, never host pointers. Future descriptor-bearing SYS
 operations retain this `u32` offset model even on a separate RV64 execution
 path.
 
-**RV64 register binding (DRAFT, `bilisa64/draft`, 2026-12-04):** the register holding a descriptor offset is read as the full 64-bit value and is **not** truncated: a value `≥ 2^32` faults `MemOob` at its first access (no load is performed, exactly like `LW` from that address). Unsealed; see [`PARITY.md`](PARITY.md#xl-on-rv64-bilisa64draft). On RV64 the int8 tile v2 runs only under `tariff_id = 2` with the sealed surcharges; under the flat tariff `custom-2` is `IllegalInsn` (no V1 scalar stub), and the `0xD002` draft profile is not offered.
+**RV64 register binding (DRAFT, `bilisa64/draft`, 2026-12-04):** the register holding a descriptor offset is read as the full 64-bit value and is **not** truncated: a value `≥ 2^32` faults `MemOob` at its first access (no load is performed, exactly like `LW` from that address). Unsealed; see [`PARITY.md`](PARITY.md#xl-on-rv64-bilisa64draft). On RV64 the int8 tile v2 runs only under `tariff_id = 2` with the sealed surcharges; under the flat tariff `custom-2` is `IllegalInsn` (no V1 scalar stub). The `0xD002` draft profile below runs on RV64 too (`BilVm64::new_xl_draft`; C `bil_bilisa64_init_tariff(.., BILISA64_TARIFF_XL_DRAFT)`), with the same rule for the `atomic_add_c` descriptor register.
 
 ## Capability gate (sketch)
 
@@ -252,7 +252,7 @@ Notes:
 - `sync_tile`/`zero_tile`/`halt_tile` fill the three `TBD` rows of the table above with a minimal single-tile meaning and no register binding (`rs1` unused); `atomic_add_c` binds `rs1` to a descriptor. Multi-tile barriers, `sync_group` and the cap gate (`SysCompute`) stay open.
 - All draft ops need only `caps ≥ Compute`; none touch `out`. Dispose zeroes `halted`/`sync_gen` with the rest of row 7.
 
-**Soft-emu status:** Rust `bilkrnl-core/src/bilisa/xl_sys/draft.rs` (15 unit tests, incl. sealed-tariff-stays-illegal, superset equivalence with tariff 2, K-tiling vs host matmul); C twin in `softcpu/qemu/bil_bilisa.c` (tariff `3`). Lockstep: `tests/bilisa/test_bilisa_xl_draft_c.rs` writes `tests/bilisa/fixtures/corpus_xl_draft.txt` (400 randomly planned epochs + mutations + cycle-ceiling sweeps; clean epochs cross-checked against an independent host matmul read back from guest RAM) and `make -C softcpu/qemu test-bilisa` replays it. `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_xl_draft_c` regenerates.
+**Soft-emu status:** Rust `bilkrnl-core/src/bilisa/xl_sys/draft.rs` (15 unit tests, incl. sealed-tariff-stays-illegal, superset equivalence with tariff 2, K-tiling vs host matmul); C twin in `softcpu/qemu/bil_bilisa.c` (tariff `3`). Lockstep: `tests/bilisa/test_bilisa_xl_draft_c.rs` writes `tests/bilisa/fixtures/corpus_xl_draft.txt` (400 randomly planned epochs + mutations + cycle-ceiling sweeps; clean epochs cross-checked against an independent host matmul read back from guest RAM) and `make -C softcpu/qemu test-bilisa` replays it. `BILISA_BLESS=1 cargo test -p bilkrnl-tests --test test_bilisa_xl_draft_c` regenerates. **RV64 (`bilisa64/draft`, 2026-12-04):** the same Rust engine (generic over `XlHost`) and an independent C port in `bil_bilisa64.c`; every corpus case agrees per instruction with RV32 (`tests/bilisa/test_bilisa64_xl.rs`) and is replayed by the RV64 C body from `tests/bilisa64/fixtures/xl.txt` ([`PARITY.md`](PARITY.md#xl-on-rv64-bilisa64draft)).
 
 ## Faults
 

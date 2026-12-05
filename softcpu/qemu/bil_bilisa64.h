@@ -14,7 +14,8 @@
  * custom-1 stays IllegalInsn(word) (unallocated), RV64M live (no traps), RV64A (LR/SC/AMO, .W/.D,
  * misaligned -> MemOob) and RV64C (IALIGN 16, no F/D parcels; illegal parcel payload = parcel). XL: custom-0
  * XL_GFX (dot4 / madd4 / pack_rgba8) under every tariff; custom-2 XL_SYS int8 tile v2 only under
- * tariff_id = 2 (IllegalInsn under the flat tariff). XLEN rules: register operands are untruncated
+ * tariff_id = 2, plus the DRAFT systolic ops (sync/zero/halt_tile, atomic_add_c, pulse_run) under
+ * tariff_id = 0xD002 (IllegalInsn under the flat tariff). XLEN rules: register operands are untruncated
  * 64-bit addresses (>= 2^32 -> MemOob), 32-bit results are sign-extended. ECALL -> EnvCall,
  * EBREAK -> Halt. Tariff 1: 1 cycle / retire; tariff 2 adds the sealed tile pulse surcharges.
  *
@@ -40,6 +41,7 @@
 #define BILISA64_XLEN 64u
 #define BILISA64_TARIFF_FLAT1 1u
 #define BILISA64_TARIFF_XL_PULSE 2u /* XL_SYS int8 tile v2 + pulse surcharges */
+#define BILISA64_TARIFF_XL_DRAFT 0xD002u /* DRAFT: tile v2 + sync/zero/halt/atomic_add_c/pulse_run */
 
 /* XL_SYS int8 tile v2 limits (Rust xl_sys::tile, docs/isa/xl-sys.md M3). */
 #define BILISA64_TILE_M_MAX 16u
@@ -60,9 +62,11 @@ typedef struct BilVm64 {
     uint8_t *out; /* custom-3 out channel; out_len <= budget.max_out_bytes */
     uint32_t out_len;
     uint32_t out_cap;
-    uint16_t tariff; /* BILISA64_TARIFF_FLAT1 or BILISA64_TARIFF_XL_PULSE */
-    /* XL_SYS int8 tile v2 (tariff 2 only). t_a: M rows x K; t_b: N cols x K; t_acc: M x N. */
+    uint16_t tariff; /* BILISA64_TARIFF_FLAT1, _XL_PULSE or _XL_DRAFT */
+    /* XL_SYS int8 tile v2 (tariff 2 / 0xD002). t_a: M rows x K; t_b: N cols x K; t_acc: M x N. */
     uint8_t t_cfg;
+    uint8_t t_halted;  /* 0xD002 sys.halt_tile latch; cleared by a successful cfg_tile */
+    uint32_t t_sync;   /* 0xD002 sys.sync_tile generation (not observable; Rust sync_gen) */
     uint16_t t_m, t_n, t_k, t_rows, t_cols, t_kctr;
     int8_t t_a[BILISA64_TILE_M_MAX * BILISA64_TILE_K_MAX];
     int8_t t_b[BILISA64_TILE_N_MAX * BILISA64_TILE_K_MAX];
@@ -92,8 +96,8 @@ typedef struct BilVm64Result {
  */
 int bil_bilisa64_init(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
                       BilBudget budget, uint8_t caps);
-/* Same, with an explicit tariff (BILISA64_TARIFF_FLAT1 / _XL_PULSE); -1 for any other id.
- * Rust twin: BilVm64::new / BilVm64::new_tariff2. */
+/* Same, with an explicit tariff (BILISA64_TARIFF_FLAT1 / _XL_PULSE / _XL_DRAFT); -1 for any other
+ * id. Rust twin: BilVm64::new / BilVm64::new_tariff2 / BilVm64::new_xl_draft. */
 int bil_bilisa64_init_tariff(BilVm64 *vm, const uint8_t *code, uint32_t code_len, uint64_t entry,
                              BilBudget budget, uint8_t caps, uint16_t tariff);
 void bil_bilisa64_free(BilVm64 *vm);

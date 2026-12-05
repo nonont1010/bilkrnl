@@ -304,7 +304,7 @@ static void lockstep_file(const char *dir, const char *file, int named, int *tot
 
 /* xl.txt: `name tariff caps max_cycles max_out pages tag fault cycles hw caps_exit art state
  * code_hex` (tests/bilisa/test_bilisa64_xl.rs). */
-static void lockstep_xl_file(const char *dir, int *total, int *tariff2)
+static void lockstep_xl_file(const char *dir, int *total, int *tariff2, int *draft)
 {
     char path[512];
     static char line[1 << 18];
@@ -348,6 +348,7 @@ static void lockstep_xl_file(const char *dir, int *total, int *tariff2)
         lockstep_case(name, code, (uint32_t)n, (uint8_t)caps, (uint16_t)tariff, b, exit_tag, fault,
                       cycles, hw, caps_exit, art, state);
         *tariff2 += tariff == BILISA64_TARIFF_XL_PULSE;
+        *draft += tariff == BILISA64_TARIFF_XL_DRAFT;
         idx++;
         (*total)++;
     }
@@ -391,14 +392,16 @@ static void check_cexpand(const char *dir)
 static void run_lockstep(const char *dir)
 {
     check_cexpand(dir);
-    int named = 0, corpus = 0, xl = 0, xl_t2 = 0;
+    int named = 0, corpus = 0, xl = 0, xl_t2 = 0, xl_d = 0;
 
     lockstep_file(dir, "manifest.txt", 1, &named);
     lockstep_file(dir, "corpus.txt", 0, &corpus);
-    lockstep_xl_file(dir, &xl, &xl_t2);
-    printf("lockstep bilisa64/draft: %d named cases, %d corpus cases, %d XL cases (%d tariff 2)\n",
-           named, corpus, xl, xl_t2);
-    CHECK(xl >= 900 && xl_t2 >= 500, "XL fixture too small: %d (%d tariff 2)", xl, xl_t2);
+    lockstep_xl_file(dir, &xl, &xl_t2, &xl_d);
+    printf("lockstep bilisa64/draft: %d named cases, %d corpus cases, %d XL cases (%d tariff 2, "
+           "%d tariff 0xD002)\n",
+           named, corpus, xl, xl_t2, xl_d);
+    CHECK(xl >= 1300 && xl_t2 >= 500 && xl_d >= 400, "XL fixture too small: %d (%d tariff 2, %d 0xD002)",
+          xl, xl_t2, xl_d);
     CHECK(named >= 25, "need the named RV64 cases, got %d", named);
     CHECK(corpus >= 300, "corpus too small: %d", corpus);
 }
