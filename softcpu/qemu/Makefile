@@ -13,7 +13,7 @@ QEMU_DIFF = $(QEMU_DIFF_DIR)/bilisa_qemu_diff
 NATIVE_DIFF = $(SPIKE_DIFF_DIR)/bilisa_native_diff
 REF64_DIFF = ref64_diff/bilisa64_ref_diff
 
-.PHONY: all test-isa test-bilisa test-bilisa64 spike-diff qemu-diff native-diff ref64-diff clean
+.PHONY: mmio-link all test-isa test-bilisa test-bilisa64 spike-diff qemu-diff native-diff ref64-diff clean
 
 all: test-isa
 
@@ -54,6 +54,11 @@ $(NATIVE_DIFF): $(SPIKE_DIFF_DIR)/bilisa_native_diff.c bil_bilisa.c bil_isa.c sh
 
 $(REF64_DIFF): ref64_diff/bilisa64_ref_diff.c ref64_diff/xl_intercept_blob.h bil_bilisa64.c bil_isa.c sha256.c bil_bilisa64.h
 	$(CC) $(CFLAGS) -o $@ ref64_diff/bilisa64_ref_diff.c bil_bilisa64.c bil_isa.c sha256.c
+
+# QEMU <-> Verilator MMIO bridge host test (scripts/bilisa-board-bridge.sh drives it).
+mmio-link: test_mmio_link
+test_mmio_link: bil_mmio_link.c bil_mmio_link.h test_mmio_link.c sha256.c sha256.h
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -o $@ bil_mmio_link.c test_mmio_link.c sha256.c
 
 %.o: %.c bil_isa.h bil_bilisa.h bil_bilisa64.h sha256.h
 	$(CC) $(CFLAGS) -c -o $@ $<

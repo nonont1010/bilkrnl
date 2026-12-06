@@ -36,7 +36,8 @@ integrate_device() {
   log "Integrating bil-softcpu into $SRC"
   mkdir -p "$SRC/include/hw/misc"
   # Device + SoftISA sources into hw/misc/
-  for f in bil-softcpu.c bil_isa.c bil_isa.h sha256.c sha256.h bil_softcpu_regs.h; do
+  for f in bil-softcpu.c bil_isa.c bil_isa.h sha256.c sha256.h bil_softcpu_regs.h \
+    bil_mmio_link.c bil_mmio_link.h; do
     cp -f "$DEV_SRC/$f" "$SRC/hw/misc/$f"
   done
   cp -f "$DEV_SRC/include/hw/misc/bil_softcpu.h" "$SRC/include/hw/misc/bil_softcpu.h"
@@ -47,6 +48,12 @@ integrate_device() {
     log "Appended meson.build snippet"
   else
     log "meson.build already has BIL_SOFTCPU"
+  fi
+  # Older trees: the snippet predates the MMIO bridge client (idempotent upgrade).
+  if ! grep -q "bil_mmio_link.c" "$SRC/hw/misc/meson.build"; then
+    sed -i "s/'bil_isa.c', 'sha256.c'/'bil_isa.c', 'sha256.c', 'bil_mmio_link.c'/" \
+      "$SRC/hw/misc/meson.build"
+    log "Added bil_mmio_link.c to meson.build"
   fi
 
   # Kconfig

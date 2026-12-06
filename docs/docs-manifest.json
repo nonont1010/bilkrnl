@@ -24,7 +24,7 @@
   },
   {
    "path": "docs/HANDOFF.md",
-   "title": "Handoff — 2026-12-03 (session 2) + 2026-12-04",
+   "title": "Handoff — 2026-12-03 (session 2) + 2026-12-04 + 2026-12-05",
    "group": "docs"
   },
   {
@@ -121,6 +121,11 @@
    "path": "docs/isa/xl-sys.md",
    "title": "BilISA — XLSYS (systolic tile / mem-compute)",
    "group": "docs/isa"
+  },
+  {
+   "path": "docs/qemu-board-bridge.md",
+   "title": "QEMU ↔ board bridge (verified against Verilator)",
+   "group": "docs"
   },
   {
    "path": "docs/research/2026-11-30-bilisa-crucible-isa-microarch.md",
