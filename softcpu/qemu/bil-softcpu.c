@@ -17,11 +17,15 @@
 #include "bil_softcpu_regs.h"
 #include "bil_isa.h"
 #include "sha256.h"
+#include "bil_mmio_link.h"
 
 struct BilSoftCpuState {
     SysBusDevice parent_obj;
     MemoryRegion mmio;
     uint16_t max_pages;
+    char *backend;        /* "host:port": forward MMIO to Verilator/board server */
+    BilMmioLink link;
+    int link_live;
 
     uint32_t status;
     uint32_t load_err;
@@ -309,6 +313,9 @@ static uint64_t bil_softcpu_read(void *opaque, hwaddr addr, unsigned size)
     if (addr + size > BIL_SOFTCPU_MMIO_SIZE) {
         return 0;
     }
+    if (s->link_live) {
+        return bil_mmio_link_load(&s->link, (uint32_t)addr, size);
+    }
 
     if (size == 1) {
         if (addr == BIL_SOFTCPU_OFF_CAPS_AT_EXIT) {
@@ -382,6 +389,10 @@ static void bil_softcpu_write(void *opaque, hwaddr addr, uint64_t value,
     if (addr + size > BIL_SOFTCPU_MMIO_SIZE) {
         return;
     }
+    if (s->link_live) {
+        bil_mmio_link_store(&s->link, (uint32_t)addr, value, size);
+        return;
+    }
 
     if (addr == BIL_SOFTCPU_OFF_IMG_FIFO &&
         s->status == BIL_SOFTCPU_STATUS_LOADING) {
@@ -437,6 +448,15 @@ static void bil_softcpu_realize(DeviceState *dev, Error **errp)
         return;
     }
 
+    if (s->backend && s->backend[0]) {
+        if (bil_mmio_link_open(&s->link, s->backend) != 0) {
+            error_setg(errp, "bil-softcpu.backend: cannot connect to '%s'",
+                       s->backend);
+            return;
+        }
+        s->link_live = 1;
+    }
+
     memory_region_init_io(&s->mmio, OBJECT(s), &bil_softcpu_ops, s,
                           TYPE_BIL_SOFTCPU, BIL_SOFTCPU_MMIO_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(s), &s->mmio);
@@ -447,6 +467,11 @@ static void bil_softcpu_reset_hold(Object *obj, ResetType type)
     BilSoftCpuState *s = BIL_SOFTCPU(obj);
     (void)type;
 
+    if (s->link_live) {
+        /* The remote device owns all state: reset it, nothing local to clear. */
+        bil_mmio_link_reset(&s->link);
+        return;
+    }
     free_vm(s);
     if (s->staging) {
         memset(s->staging, 0, s->staging_cap);
@@ -462,6 +487,11 @@ static void bil_softcpu_reset_hold(Object *obj, ResetType type)
 static void bil_softcpu_finalize(Object *obj)
 {
     BilSoftCpuState *s = BIL_SOFTCPU(obj);
+    if (s->link_live) {
+        bil_mmio_link_close(&s->link);
+        s->link_live = 0;
+    }
+    g_free(s->backend);
     free_vm(s);
     g_free(s->staging);
     g_free(s->out);
@@ -477,6 +507,7 @@ static void bil_softcpu_init(Object *obj)
 static const Property bil_softcpu_props[] = {
     DEFINE_PROP_UINT16("max-pages", BilSoftCpuState, max_pages,
                        BIL_SOFTCPU_DEFAULT_MAX_PAGES),
+    DEFINE_PROP_STRING("backend", BilSoftCpuState, backend),
 };
 
 static void bil_softcpu_class_init(ObjectClass *oc, const void *data)

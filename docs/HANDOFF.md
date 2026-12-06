@@ -58,4 +58,4 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 3. `bilisa64/draft`: ~~M extension~~, ~~XL on RV64~~, ~~A/C~~, ~~`0xD002`~~, ~~XL in the Spike/QEMU legs~~ (done 2026-12-04); nothing further queued (item 4 has the ref-diff follow-ups) (native custom-0/2 interceptor).
 4. RV64 ref-diff follow-ups: compare budget exits vs reference instret; Spike page-crossing misaligned access; QEMU arena-exact RAM to stop skipping MemOob/PcOob.
 5. Docs hub follow-ups: math/emoji not rendered (docs' `$` are shell vars); `.planning/` excluded from hub by design.
-6. QEMU ↔ board bridge: QEMU `bilisa64` device backend forwarding MMIO to `litex_server` (UARTbone/Etherbone); build against the Verilator `litex-vex-chamber` sim first. Needs an RV64 BilISA RTL core, which does not exist yet.
+6. ~~QEMU ↔ board bridge vs Verilator~~ (done 2026-12-05: `docs/qemu-board-bridge.md`, `scripts/bilisa-board-bridge.sh`; QEMU `bil-softcpu,backend=host:port` ↔ Verilator MMIO server, SoftISA only). Remaining: `litex_server` shim to a real board; BilISA QEMU device + RV64 RTL core (neither exists).
