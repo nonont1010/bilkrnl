@@ -5,9 +5,13 @@
 #   2. qtest diff     : forked QEMU `-device bil-softcpu` (C model) vs `-device
 #                       bil-softcpu,backend=host:port` (forwarded to the Verilator RTL) driven with
 #                       identical MMIO scripts; transcripts must match and equal the goldens.
+#   3. LiteX shim    : the same two checks routed through the real LiteX stack (bil-softcpu-rtl
+#                       tools/litex_mmio_shim.py -> RemoteClient -> litex RemoteServer ->
+#                       Verilator): the path a board uses via `litex_server`. Needs litex
+#                       (BIL_LITEX_PYTHON, default $RTL/.venv-litex/bin/python); else stage 3 SKIPs.
 # Needs the sibling bil-softcpu-rtl checkout (BIL_SOFTCPU_RTL=..., default ../bil-softcpu-rtl),
 # verilator, and for step 2 the forked QEMU (./scripts/build-qemu-bil-softcpu.sh). Missing pieces
-# SKIP loudly (exit 0, "NO BRIDGE CLAIM"). Sim only: a real board still needs the litex_server shim.
+# SKIP loudly (exit 0, "NO BRIDGE CLAIM"). Sim only: no board has been used (docs/qemu-board-bridge.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RTL="${BIL_SOFTCPU_RTL:-$ROOT/../bil-softcpu-rtl}"
@@ -44,4 +48,33 @@ python3 "$ROOT/softcpu/qemu/bridge_diff/qtest_bridge_diff.py" --qemu "$QEMU" --s
 echo "== 2b. negative control (injected bridge fault must FAIL) =="
 if python3 "$ROOT/softcpu/qemu/bridge_diff/qtest_bridge_diff.py" --qemu "$QEMU" --server "$SERVER" --vectors "$VEC" --inject >"$tmp/inj.log" 2>&1; then
   echo "FAIL: injected fault not caught"; exit 1; else echo "ok: injected fault caught"; fi
+
+echo "== 3. LiteX shim path (litex_server stack, Verilator behind it) =="
+LXPY="${BIL_LITEX_PYTHON:-$RTL/.venv-litex/bin/python}"
+if [[ ! -x "$LXPY" ]] || ! "$LXPY" -c 'import litex' 2>/dev/null; then
+  echo "SKIP: litex not importable by $LXPY (set BIL_LITEX_PYTHON) -- NO LITEX-SHIM CLAIM"
+else
+  "$LXPY" "$RTL/tools/test_litex_shim.py" "$SERVER"
+  chain() { # start litex_server_sim + shim; sets CPIDS, SHIMPORT
+    "$SERVER" >"$tmp/c.s" & CPIDS="$!"
+    for _ in $(seq 50); do grep -q '^PORT' "$tmp/c.s" && break; sleep 0.1; done
+    "$LXPY" "$RTL/tools/litex_server_sim.py" --mmio "127.0.0.1:$(awk '/^PORT/{print $2}' "$tmp/c.s")" >"$tmp/c.l" 2>&1 & CPIDS="$CPIDS $!"
+    for _ in $(seq 50); do grep -q LITEX_PORT "$tmp/c.l" && break; sleep 0.1; done
+    "$LXPY" "$RTL/tools/litex_mmio_shim.py" --litex "127.0.0.1:$(awk '/LITEX_PORT/{print $2}' "$tmp/c.l")" >"$tmp/c.h" 2>/dev/null & CPIDS="$CPIDS $!"
+    for _ in $(seq 50); do grep -q '^PORT' "$tmp/c.h" && break; sleep 0.1; done
+    SHIMPORT=$(awk '/^PORT/{print $2}' "$tmp/c.h")
+  }
+  chain; "$LINK" --soft-reset "127.0.0.1:$SHIMPORT" "$VEC"; kill $CPIDS 2>/dev/null || true; wait $CPIDS 2>/dev/null || true
+  echo "== 3b. corrupted-vector control through the shim (must FAIL) =="
+  chain
+  if "$LINK" --soft-reset "127.0.0.1:$SHIMPORT" "$tmp/bad" >"$tmp/bad2.log" 2>&1; then echo "FAIL: corrupted vector passed via shim"; exit 1; else echo "ok: rejected"; fi
+  kill $CPIDS 2>/dev/null || true; wait $CPIDS 2>/dev/null || true
+  if [[ -x "$QEMU" ]]; then
+    python3 "$ROOT/softcpu/qemu/bridge_diff/qtest_bridge_diff.py" --qemu "$QEMU" --server "$SERVER" --vectors "$VEC" \
+      --litex-python "$LXPY" --litex-tools "$RTL/tools"
+    if python3 "$ROOT/softcpu/qemu/bridge_diff/qtest_bridge_diff.py" --qemu "$QEMU" --server "$SERVER" --vectors "$VEC" \
+      --litex-python "$LXPY" --litex-tools "$RTL/tools" --inject >"$tmp/inj2.log" 2>&1; then
+      echo "FAIL: injected fault not caught via shim"; exit 1; else echo "ok: injected fault caught via shim"; fi
+  fi
+fi
 echo "BILISA BOARD BRIDGE OK (sim only; no on-silicon claim)"

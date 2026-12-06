@@ -195,10 +195,12 @@ static int cmp(const void *a, const void *b) { return strcmp(*(char **)a, *(char
 
 int main(int argc, char **argv)
 {
+    int soft = argc >= 2 && !strcmp(argv[1], "--soft-reset"); /* board via litex shim: RESET = zeroize */
+    if (soft) { argv++; argc--; }
     int probe = argc >= 3 && !strcmp(argv[1], "--probe");
     const char *spec = probe ? argv[2] : (argc > 1 ? argv[1] : NULL);
     if (!spec || (!probe && argc < 3)) {
-        fprintf(stderr, "usage: %s <host:port> <vector-dir> | --probe <host:port>\n", argv[0]);
+        fprintf(stderr, "usage: %s [--soft-reset] <host:port> <vector-dir> | --probe <host:port>\n", argv[0]);
         return 2;
     }
     if (bil_mmio_link_open(&L, spec)) { fprintf(stderr, "connect %s failed\n", spec); return 2; }
@@ -235,7 +237,11 @@ int main(int argc, char **argv)
     /* RESET op returns the device to idle */
     wr(OFF_CMD, CMD_BEGIN);
     bil_mmio_link_reset(&L);
-    CHECK(rd(OFF_STATUS) == 0, "STATUS idle after link RESET");
+    if (soft) {
+        printf("note: --soft-reset: link RESET is RESET_ZEROIZE (no power cycle); STATUS idle check skipped\n");
+    } else {
+        CHECK(rd(OFF_STATUS) == 0, "STATUS idle after link RESET");
+    }
     bil_mmio_link_close(&L);
     if (g_fail) { printf("MMIO LINK FAILED (%d of %d checks)\n", g_fail, g_checks); return 1; }
     printf("MMIO LINK OK (%d checks)\n", g_checks);

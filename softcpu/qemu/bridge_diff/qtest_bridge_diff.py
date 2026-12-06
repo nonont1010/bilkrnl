@@ -110,11 +110,28 @@ def main():
     ap.add_argument("--server", required=True, help="Verilator Vtb_wb_top (make -C sim mmio-server)")
     ap.add_argument("--vectors", required=True)
     ap.add_argument("--step-max", type=int, default=300, help="also STEP-drive vectors up to N cycles")
+    ap.add_argument("--litex-python", help="python with litex; route the backend through the real LiteX stack: "
+                    "QEMU -> bil_mmio_link -> tools/litex_mmio_shim.py -> RemoteClient -> litex RemoteServer "
+                    "(tools/litex_server_sim.py) -> Verilator. Needs --litex-tools DIR (bil-softcpu-rtl/tools)")
+    ap.add_argument("--litex-tools")
     ap.add_argument("--inject", action="store_true", help="negative control: corrupt bridge digest reads")
     a = ap.parse_args()
 
     srv = subprocess.Popen([a.server], stdout=subprocess.PIPE, text=True)
     port = srv.stdout.readline().split()[1]
+    procs = [srv]
+    if a.litex_python:
+        def spawn(argv, key):
+            pr = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            procs.append(pr)
+            for line in pr.stdout:
+                if line.startswith(key):
+                    return line.split()[1]
+            raise SystemExit("litex chain: %s did not report %s" % (argv[1], key))
+        lport = spawn([a.litex_python, os.path.join(a.litex_tools, "litex_server_sim.py"),
+                       "--mmio", "127.0.0.1:" + port], "LITEX_PORT")
+        port = spawn([a.litex_python, os.path.join(a.litex_tools, "litex_mmio_shim.py"),
+                      "--litex", "127.0.0.1:" + lport], "PORT")
     fails = checks = 0
     names = sorted(f for f in os.listdir(a.vectors) if f.endswith(".vec"))
     try:
@@ -155,10 +172,11 @@ def main():
                         print("FAIL %s: local %s = %r want %r" % (tag, k, rl[k], v)); fails += 1
                 print("%-34s %5d accesses  %s" % (tag, len(qb.log), "ok" if not fails else "..."))
     finally:
-        srv.kill()
+        for pr in procs:
+            pr.kill()
     if fails:
         print("BRIDGE DIFF FAILED (%d of %d checks)" % (fails, checks)); return 1
-    print("BRIDGE DIFF OK (%d checks, %d vectors, QEMU C model == QEMU+Verilator)" % (checks, len(names)))
+    print("BRIDGE DIFF OK (%d checks, %d vectors, QEMU C model == QEMU+%s)" % (checks, len(names), "LiteX shim+Verilator" if a.litex_python else "Verilator"))
     return 0
 
 
