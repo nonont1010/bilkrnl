@@ -1,0 +1,6 @@
+name = "bus-irq-protocol"
+version = "0.1.0"
+defaultTargets = ["BusIrqRefinement"]
+
+[[lean_lib]]
+name = "BusIrqRefinement"

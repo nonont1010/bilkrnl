@@ -204,6 +204,7 @@ run_bil_specs() {
     "$ROOT/specs/bil/enclave_chamber.bil"
     "$ROOT/specs/bil/softisa_step.bil"
     "$ROOT/specs/bil/chamber_ratify.bil"
+    "$ROOT/specs/bil/host_bus_zeroize.bil"
   )
   local bil_bin=""
   if command -v bil >/dev/null 2>&1; then
@@ -225,7 +226,13 @@ run_bil_specs() {
     "$bil_bin" check "$spec" || fail "bil check $(basename "$spec")"
     "$bil_bin" model-check "$spec" || fail "bil model-check $(basename "$spec")"
   done
-  pass "bil specs (enclave_chamber + softisa_step + chamber_ratify)"
+  pass "bil specs (enclave_chamber + softisa_step + chamber_ratify + host_bus_zeroize)"
+  if command -v lake >/dev/null 2>&1 && [[ -f "$ROOT/specs/lean/lakefile.toml" ]]; then
+    lake -d "$ROOT/specs/lean" build || fail "lean specs/lean build"
+    pass "lean specs (BusIrqRefinement)"
+  else
+    echo "SKIP: lake not found (optional Lean 4 specs/lean gate)"
+  fi
 }
 
 case "${ONLY}" in
