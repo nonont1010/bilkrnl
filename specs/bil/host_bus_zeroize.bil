@@ -1,0 +1,208 @@
+// ============================================================================
+// Prototype 2: Async Poll/IRQ + RESET_ZEROIZE Host-Bus Protocol
+//
+// Formalizes the open wait-state vs Poll/IRQ host-bus contract for
+// bil-softcpu-rtl (SoftISA / BilISA registered-request bridge) paired with
+// bilkrnl's Crucible dispose-before-ratify lifecycle (enclave_chamber.bil).
+//
+// Lifecycle:
+//   Idle -> Loading -> Ready -> Running -> Done -> Zeroizing -> ZeroVerified -> Idle
+//                        \-> Zeroizing (abort before run; cannot ratify)
+//
+// Run:
+//   bil check host_bus_zeroize.bil
+//   bil verify host_bus_zeroize.bil
+//   bil model-check host_bus_zeroize.bil
+// ============================================================================
+
+type BusPhase = Idle | Loading | Ready | Running | Done | Zeroizing | ZeroVerified
+type ExitKind = ExitNone | ExitHalt | ExitBudget | ExitFault
+
+// Pure CSR admission predicates (proved by Z3 via `bil verify`)
+
+// Host may issue BEGIN_LOAD only when the device is cleanly Idle, zero-verified,
+// not busy, and has no unacknowledged completion IRQ pending.
+fn can_begin_load(
+  phase: BusPhase,
+  busy: Bool,
+  zero_verified: Bool,
+  mem_zero: Bool,
+  irq_pending: Bool
+) -> Bool
+  ensures result <=> (phase == Idle && !busy && zero_verified && mem_zero && !irq_pending)
+=
+  phase == Idle && !busy && zero_verified && mem_zero && !irq_pending
+
+// Crucible chamber ratification requires RESET_ZEROIZE to have completed and
+// verified guest memory zeroing, following a real run exit (not an aborted load).
+fn can_ratify(
+  phase: BusPhase,
+  busy: Bool,
+  zero_verified: Bool,
+  mem_zero: Bool,
+  exit_kind: ExitKind
+) -> Bool
+  ensures result => (phase == ZeroVerified && !busy && zero_verified && mem_zero && exit_kind != ExitNone)
+=
+  phase == ZeroVerified && !busy && zero_verified && mem_zero && exit_kind != ExitNone
+
+// Deterministic RESET_ZEROIZE sweep budget from synth-status.md:
+// sweeps max(pages * 4096, out_depth) bytes at 3 clocks/byte.
+fn zeroize_sweep_clocks(pages: Int, out_depth: Int) -> Int
+  requires pages >= 1 && pages <= 256 && out_depth >= 4 && out_depth <= 65536
+  ensures  result >= 12 && result >= pages * 4096 * 3 && result >= out_depth * 3
+=
+  if pages * 4096 >= out_depth -> pages * 4096 * 3
+  [] pages * 4096 < out_depth  -> out_depth * 3
+  fi
+
+// ============================================================================
+// Async Poll/IRQ + RESET_ZEROIZE Host-Bus State Machine
+// ============================================================================
+system HostBusZeroize {
+  state phase: BusPhase = Idle
+  state exit_kind: ExitKind = ExitNone
+  state busy: Bool = false
+  state irq_pending: Bool = false
+  state mem_zero: Bool = true
+  state zero_verified: Bool = true
+  state rem_cycles: Int = 0
+  state rem_zero_ticks: Int = 0
+  state run_req: Bool = false
+  state zeroize_req: Bool = false
+  state result_read: Bool = false
+  state ratified: Bool = false
+  state cmd_rejected: Int = 0
+
+  // --- Core Safety Invariants ---
+
+  // Busy status bit accurately tracks long-running device operations.
+  invariant BusyMatchesActivePhase:
+    busy <=> (phase == Loading || phase == Running || phase == Zeroizing)
+
+  // Loading cannot overlap with an active run or zeroize, and starts from clean state.
+  invariant NoLoadWhileBusy:
+    phase == Loading => (!run_req && !zeroize_req && !zero_verified && !mem_zero && !ratified && exit_kind == ExitNone)
+
+  // Running, Loading, and Zeroizing request latches are mutually exclusive.
+  invariant NoOverlapRunAndLoad:
+    (phase == Loading => !run_req && !zeroize_req)
+    && (phase == Running => run_req && !zeroize_req)
+    && (phase == Zeroizing => zeroize_req && !run_req)
+
+  // Host can only observe the result window once execution reached Done (or later in same cycle).
+  invariant NoResultReadBeforeDone:
+    result_read => ((phase == Done || phase == Zeroizing || phase == ZeroVerified) && exit_kind != ExitNone)
+
+  // Zero-verified flag guarantees memory is actually zeroed and the sweep is no longer busy.
+  invariant ZeroVerifiedImpliesClean:
+    zero_verified => (mem_zero && !busy)
+
+  // Crucible ordering (mirrors enclave_chamber.bil RatifyAfterDispose):
+  // Done -> RESET_ZEROIZE -> ZeroVerified -> Ratify. Never ratify unzeroized state.
+  invariant RatifyAfterZeroize:
+    ratified => (zero_verified && mem_zero && phase == ZeroVerified && exit_kind != ExitNone)
+
+  // Request latch consistency and counter bounds.
+  invariant RunReqOnlyInRunning:
+    run_req => (phase == Running && busy)
+
+  invariant ZeroizeReqOnlyInZeroizing:
+    zeroize_req => (phase == Zeroizing && busy && !zero_verified)
+
+  invariant CountersBounded:
+    rem_cycles >= 0 && rem_cycles <= 2
+    && rem_zero_ticks >= 0 && rem_zero_ticks <= 2
+    && cmd_rejected >= 0 && cmd_rejected <= 1
+
+  // --- Discrete Scan-Cycle Clock & Hard Deadline for RESET_ZEROIZE ---
+  // Once RESET_ZEROIZE is latched (zeroize_req), the device completes the zeroize
+  // sweep and asserts zero_verified within 5 bus scan periods across all interleavings
+  // (2 decrement ticks + 1 verify-finish tick + at most 1 rejected host command).
+  clock bus_clk period 1us
+  deadline ZeroizeBounded: zeroize_req => zero_verified within 5us in phase == Zeroizing
+
+  // --- LTL Temporal Liveness Properties (under weak fairness) ---
+  temporal ZeroizeCompletes: zeroize_req ~> zero_verified
+  temporal RunCompletes:     run_req ~> (phase == Done)
+  temporal IrqAcknowledged:  irq_pending ~> !irq_pending
+
+  transition
+    // 1. Host BEGIN_LOAD: only from clean Idle with no pending IRQ
+     phase == Idle && !busy && zero_verified && mem_zero && !irq_pending ->
+       phase := Loading, busy := true, mem_zero := false, zero_verified := false,
+       exit_kind := ExitNone, result_read := false, ratified := false,
+       run_req := false, zeroize_req := false
+
+    // 2. Host COMMIT_IMAGE: finishes image load into Ready (quiescent, not yet run)
+  [] phase == Loading && busy ->
+       phase := Ready, busy := false
+
+    // 3. Host CMD_RUN: launches async multi-cycle execution (budget = 2 ticks in finite model)
+  [] phase == Ready && !busy && !run_req && !zeroize_req ->
+       phase := Running, busy := true, run_req := true, rem_cycles := 2
+
+    // 4. Host aborts Ready image via RESET_ZEROIZE without running
+  [] phase == Ready && !busy && !zeroize_req ->
+       phase := Zeroizing, busy := true, zeroize_req := true, rem_zero_ticks := 2
+
+    // 5. Async execution tick
+  [] phase == Running && busy && rem_cycles > 0 ->
+       rem_cycles := rem_cycles - 1
+
+    // 6. Async execution completes: ExitHalt (raises completion IRQ)
+  [] phase == Running && busy && rem_cycles == 0 ->
+       phase := Done, busy := false, run_req := false,
+       exit_kind := ExitHalt, irq_pending := true
+
+    // 7. Async execution completes: ExitBudget (raises completion IRQ)
+  [] phase == Running && busy && rem_cycles == 0 ->
+       phase := Done, busy := false, run_req := false,
+       exit_kind := ExitBudget, irq_pending := true
+
+    // 8. Async execution faults early or at budget 0: ExitFault (raises completion IRQ)
+  [] phase == Running && busy && rem_cycles >= 0 ->
+       phase := Done, busy := false, run_req := false, rem_cycles := 0,
+       exit_kind := ExitFault, irq_pending := true
+
+    // 9. Host reads result / digest window once Done
+  [] phase == Done && !busy && !result_read ->
+       result_read := true
+
+    // 10. Host issues RESET_ZEROIZE from Done
+  [] phase == Done && !busy && !zeroize_req ->
+       phase := Zeroizing, busy := true, zeroize_req := true, rem_zero_ticks := 2
+
+    // 11. Async zeroize sweep tick
+  [] phase == Zeroizing && busy && rem_zero_ticks > 0 ->
+       rem_zero_ticks := rem_zero_ticks - 1
+
+    // 12. Async zeroize sweep finishes and verifies memory clean (raises completion IRQ)
+  [] phase == Zeroizing && busy && rem_zero_ticks == 0 ->
+       phase := ZeroVerified, busy := false, mem_zero := true,
+       zero_verified := true, zeroize_req := false, irq_pending := true
+
+    // 13. Host acknowledges completion IRQ when device is quiescent (Done or ZeroVerified)
+  [] irq_pending && !busy ->
+       irq_pending := false
+
+    // 14. Crucible ratify: ONLY after ZeroVerified and a completed run exit
+  [] phase == ZeroVerified && !busy && zero_verified && mem_zero && exit_kind != ExitNone && !ratified ->
+       ratified := true
+
+    // 15. Return to clean Idle after ZeroVerified once IRQ has been acknowledged
+  [] phase == ZeroVerified && !busy && zero_verified && mem_zero && !irq_pending ->
+       phase := Idle, exit_kind := ExitNone, result_read := false, ratified := false, cmd_rejected := 0
+
+    // 16. Spurious host command while device is busy: non-blocking reject (no bus stall, no state corruption)
+  [] busy && cmd_rejected < 1 ->
+       cmd_rejected := cmd_rejected + 1
+}
+
+// Sanity checks for pure functions
+let hx8k_zeroize_clks = zeroize_sweep_clocks(2, 2048)
+assert hx8k_zeroize_clks == 24576
+assert can_begin_load(Idle, false, true, true, false) == true
+assert can_begin_load(Done, false, false, false, false) == false
+assert can_ratify(ZeroVerified, false, true, true, ExitHalt) == true
+assert can_ratify(Done, false, false, false, ExitHalt) == false

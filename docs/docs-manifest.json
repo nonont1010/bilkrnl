@@ -103,6 +103,11 @@
    "group": "docs/isa"
   },
   {
+   "path": "docs/isa/MICROARCHITECTURE.md",
+   "title": "BilISA / Crucible Micro-Architecture Specification",
+   "group": "docs/isa"
+  },
+  {
    "path": "docs/isa/PARITY.md",
    "title": "BilISA digest parity (path-tagged)",
    "group": "docs/isa"
@@ -135,6 +140,16 @@
   {
    "path": "docs/research/2026-12-03-fpga-devboard-spike.md",
    "title": "Research spike — FPGA development boards for SoftISA / BilISA",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-08-crucible-architecture-fit-and-performance.md",
+   "title": "Crucible Architecture Fit and High-Performance Design",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-08-crucible-ml-scaling-and-security-critique.md",
+   "title": "Crucible ML/AI Scaling, Dual-Chamber Ping-Pong Tradeoffs, and Adversarial Security Critique",
    "group": "docs/research"
   },
   {

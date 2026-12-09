@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760">
+<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1E2636" stroke-width="0.6"/></pattern><marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#4CC9F0"/></marker><marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#00E5A3"/></marker><marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FFC857"/></marker><marker id="arr-magenta" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FF5D9E"/></marker><marker id="arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#A78BFA"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#8E9AAF"/></marker></defs>
+<rect x="0" y="0" width="1280" height="760" fill="#141821"/>
+<rect x="0" y="0" width="1280" height="760" fill="url(#grid)" opacity="0.55"/>
+<rect x="0" y="0" width="1280" height="64" fill="#0D1119"/>
+<line x1="0" y1="64" x2="1280" y2="64" stroke="#4CC9F0" stroke-width="1.4" opacity="0.6"/>
+<text x="28" y="30" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="18" font-weight="700" fill="#F0F4F8" text-anchor="start">CRUCIBLE ACCELERATOR DIE FLOORPLAN (400 mm² @ 5 nm · K=8 POOL)</text>
+<text x="28" y="50" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#8E9AAF" text-anchor="start">Eliminates the 50% naive 2x ping-pong SRAM tax: 12.5% dynamic scrub overhead + signed RO weight SRAM + explicit HBM3e TCB boundary</text>
+<rect x="842" y="21" width="154" height="22" rx="11" fill="#0D1119" stroke="#00E5A3" stroke-width="1.1"/>
+<text x="919.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#00E5A3" text-anchor="middle">512 PEAK INT8 TOPS</text>
+<rect x="1006" y="21" width="246" height="22" rx="11" fill="#0D1119" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="1129.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#4CC9F0" text-anchor="middle">140 / 160 MiB USABLE SRAM</text>
+<rect x="28" y="84" width="1224" height="650" rx="12" fill="#0D1119" stroke="#4CC9F0" stroke-width="2.2"/>
+<text x="44" y="106" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#4CC9F0" text-anchor="start">SILICON DIE BOUNDARY — 20 mm x 20 mm (400 mm², 5 nm) · ~160 MiB ON-DIE SRAM · 16 x (128x128) XL_SYS TILES</text>
+<rect x="44" y="120" width="1192" height="92" rx="9" fill="#1C222E" stroke="#38BDF8" stroke-width="1.5"/>
+<rect x="44" y="120" width="1192" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="44" y1="148" x2="1236" y2="148" stroke="#38BDF8" stroke-width="1" opacity="0.5"/>
+<text x="56" y="139" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#38BDF8" text-anchor="start">TOP PERIMETER: HOST PCIe GEN5 / CXL + 4x 64 KiB MICRO-CHAMBERS + ATTESTATION ROOT (~64 mm² / 16%)</text>
+<rect x="60" y="156" width="260" height="44" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="70" y="175" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">PCIe Gen5 x16 / Async CSR</text>
+<text x="70" y="192" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">Non-blocking Poll/IRQ + IOMMU</text>
+<rect x="336" y="156" width="300" height="44" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="346" y="175" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">4x 64 KiB RV32I/RV64I Micro-Chambers</text>
+<text x="346" y="192" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">Parsers · E2E AEAD · Policy (&lt;0.5 us scrub)</text>
+<rect x="652" y="156" width="276" height="44" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="662" y="175" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Streaming SHA-256 + Root Key</text>
+<text x="662" y="192" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">Hardware BKART2 seal + RoT attestation</text>
+<rect x="944" y="156" width="276" height="44" rx="6" fill="#242C3B" stroke="#FFC857" stroke-width="1.4"/>
+<text x="954" y="175" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Global Constant-Window Arbiter</text>
+<text x="954" y="192" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">Enforces timing-non-interfering scrub</text>
+<rect x="44" y="228" width="454" height="372" rx="9" fill="#1C222E" stroke="#00E5A3" stroke-width="1.5"/>
+<rect x="44" y="228" width="454" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="44" y1="256" x2="498" y2="256" stroke="#00E5A3" stroke-width="1" opacity="0.5"/>
+<text x="56" y="247" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E5A3" text-anchor="start">SHARED COMPUTE FABRIC (~96 mm² / 24%)</text>
+<text x="60" y="274" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#00E5A3" text-anchor="start">16 x XL_SYS (128x128 INT8 MAC @ 1 GHz = 512 TOPS)</text>
+<rect x="60" y="288" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="108" y="307" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #0</text>
+<text x="108" y="323" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="166" y="288" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="214" y="307" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #1</text>
+<text x="214" y="323" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="272" y="288" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="320" y="307" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #2</text>
+<text x="320" y="323" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="378" y="288" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="426" y="307" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #3</text>
+<text x="426" y="323" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="60" y="342" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="108" y="361" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #4</text>
+<text x="108" y="377" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="166" y="342" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="214" y="361" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #5</text>
+<text x="214" y="377" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="272" y="342" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="320" y="361" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #6</text>
+<text x="320" y="377" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="378" y="342" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="426" y="361" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #7</text>
+<text x="426" y="377" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="60" y="396" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="108" y="415" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #8</text>
+<text x="108" y="431" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="166" y="396" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="214" y="415" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #9</text>
+<text x="214" y="431" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="272" y="396" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="320" y="415" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #10</text>
+<text x="320" y="431" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="378" y="396" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="426" y="415" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #11</text>
+<text x="426" y="431" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="60" y="450" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="108" y="469" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #12</text>
+<text x="108" y="485" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="166" y="450" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="214" y="469" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #13</text>
+<text x="214" y="485" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="272" y="450" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="320" y="469" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #14</text>
+<text x="320" y="485" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="378" y="450" width="96" height="44" rx="5" fill="#242C3B" stroke="#00E5A3" stroke-width="1.2"/>
+<text x="426" y="469" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="700" fill="#F0F4F8" text-anchor="middle">XL_SYS #15</text>
+<text x="426" y="485" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#00E5A3" text-anchor="middle">128x128 INT8</text>
+<rect x="60" y="514" width="422" height="72" rx="6" fill="#242C3B" stroke="#A78BFA" stroke-width="1.4"/>
+<text x="70" y="533" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Interleaved XL_GFX Pinned-FP Vector Units</text>
+<text x="70" y="550" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 4x 16-lane binary32 RNE units (dot4 / madd4 / mat4 / cosine)</text>
+<text x="70" y="565" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Stateless across chambers: all tile/pipeline flops cleared in &lt; 10 clocks</text>
+<rect x="510" y="228" width="66" height="372" rx="8" fill="#181F2C" stroke="#FFC857" stroke-width="1.6"/>
+<text x="543" y="385" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="12" font-weight="700" fill="#FFC857" text-anchor="middle">K=8</text>
+<text x="543" y="405" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#FFC857" text-anchor="middle">BANK</text>
+<text x="543" y="423" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#FFC857" text-anchor="middle">XBAR</text>
+<text x="543" y="448" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#8E9AAF" text-anchor="middle">(~4%</text>
+<text x="543" y="462" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#8E9AAF" text-anchor="middle">area)</text>
+<rect x="588" y="228" width="648" height="372" rx="9" fill="#1C222E" stroke="#4CC9F0" stroke-width="1.5"/>
+<rect x="588" y="228" width="648" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="588" y1="256" x2="1236" y2="256" stroke="#4CC9F0" stroke-width="1" opacity="0.5"/>
+<text x="600" y="247" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#4CC9F0" text-anchor="start">ON-DIE BANKED SRAM — 160 MiB (~224 mm² / 56% OF DIE)</text>
+<rect x="604" y="268" width="616" height="86" rx="6" fill="#181F2C" stroke="#A78BFA" stroke-width="1.4"/>
+<text x="614" y="287" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">SIGNED READ-ONLY WEIGHT PARTITION — 64 MiB (40% OF SRAM · NOT SCRUBBED!)</text>
+<text x="614" y="304" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Model weights / static high-dim embedding projections loaded &amp; SHA-256 hash-verified once at boot</text>
+<text x="614" y="319" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Strictly read-only to all chambers -&gt; zero cross-tenant write channel, zero reload tax between runs</text>
+<text x="614" y="334" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Eliminates weight-zeroize bottleneck on LLM prefill, batched GEMM, and dense vector workloads</text>
+<text x="606" y="376" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.2" font-weight="700" fill="#4CC9F0" text-anchor="start">K=8 ROTATING EPHEMERAL CHAMBER POOL — 96 MiB (7 ACTIVE = 84 MiB · 1 SCRUBBING = 12 MiB)</text>
+<rect x="604" y="388" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="677" y="410" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B0</text>
+<text x="677" y="428" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="677" y="446" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="677" y="462" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="760" y="388" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="833" y="410" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B1</text>
+<text x="833" y="428" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="833" y="446" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="833" y="462" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="916" y="388" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="989" y="410" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B2</text>
+<text x="989" y="428" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="989" y="446" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="989" y="462" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="1072" y="388" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="1145" y="410" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B3</text>
+<text x="1145" y="428" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="1145" y="446" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="1145" y="462" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="604" y="486" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="677" y="508" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B4</text>
+<text x="677" y="526" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="677" y="544" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="677" y="560" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="760" y="486" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="833" y="508" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B5</text>
+<text x="833" y="526" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="833" y="544" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="833" y="560" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="916" y="486" width="146" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.3"/>
+<text x="989" y="508" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B6</text>
+<text x="989" y="526" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="989" y="544" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#00E5A3" text-anchor="middle">ACTIVE CHAMBER</text>
+<text x="989" y="560" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="8.8" font-weight="400" fill="#8E9AAF" text-anchor="middle">Base+Bound + DirtyBM</text>
+<rect x="1072" y="486" width="146" height="86" rx="6" fill="#332610" stroke="#FFC857" stroke-width="1.8"/>
+<text x="1145" y="508" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#F0F4F8" text-anchor="middle">BANK GROUP B7</text>
+<text x="1145" y="526" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="400" fill="#D0D9E6" text-anchor="middle">12 MiB (8x banks)</text>
+<text x="1145" y="544" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#FFC857" text-anchor="middle">SCRUBBING (12.5%)</text>
+<text x="1145" y="560" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9" font-weight="400" fill="#FFC857" text-anchor="middle">const-win: ~196 us</text>
+<rect x="44" y="616" width="1192" height="102" rx="9" fill="#1C222E" stroke="#FF5D9E" stroke-width="1.5" stroke-dasharray="7,4"/>
+<rect x="44" y="616" width="1192" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="44" y1="644" x2="1236" y2="644" stroke="#FF5D9E" stroke-width="1" opacity="0.5"/>
+<text x="56" y="635" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#FF5D9E" text-anchor="start">BOTTOM PERIMETER: OPTIONAL AEAD-ENCRYPTED HBM3e CONTROLLERS (WIDENED TCB FOR TRAINING / LONG KV-CACHE)</text>
+<rect x="60" y="652" width="560" height="54" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="70" y="671" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Pure On-Die Blast Chamber Mode (Minimal TCB — Recommended)</text>
+<text x="70" y="688" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• LLM Prefill / Batched GEMM / High-Dim Math / Parsers run 100% inside on-die SRAM (zero HBM TCB)</text>
+<rect x="636" y="652" width="584" height="54" rx="6" fill="#181F2C" stroke="#FF5D9E" stroke-width="1.4"/>
+<text x="646" y="671" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Epoch/Session-Scoped HBM3e Mode (Explicitly Widened TCB)</text>
+<text x="646" y="688" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Training Adam state &amp; multi-GB KV cache stream via inline AEAD + Merkle root (not per-step zeroized)</text>
+<polyline points="498,414 510,414" fill="none" stroke="#00E5A3" stroke-width="1.8" marker-end="url(#arr-green)"/>
+<polyline points="576,414 588,414" fill="none" stroke="#4CC9F0" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<polyline points="576,310 588,310" fill="none" stroke="#A78BFA" stroke-width="1.8" marker-end="url(#arr-violet)"/>
+</svg>

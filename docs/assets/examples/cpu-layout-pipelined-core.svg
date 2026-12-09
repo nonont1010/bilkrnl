@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="740" viewBox="0 0 1280 740">
+<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1E2636" stroke-width="0.6"/></pattern><marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#4CC9F0"/></marker><marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#00E5A3"/></marker><marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FFC857"/></marker><marker id="arr-magenta" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FF5D9E"/></marker><marker id="arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#A78BFA"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#8E9AAF"/></marker></defs>
+<rect x="0" y="0" width="1280" height="740" fill="#141821"/>
+<rect x="0" y="0" width="1280" height="740" fill="url(#grid)" opacity="0.55"/>
+<rect x="0" y="0" width="1280" height="64" fill="#0D1119"/>
+<line x1="0" y1="64" x2="1280" y2="64" stroke="#4CC9F0" stroke-width="1.4" opacity="0.6"/>
+<text x="28" y="30" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="18" font-weight="700" fill="#F0F4F8" text-anchor="start">BILISA PHASE 3 — NON-SPECULATIVE PIPELINED SCALAR CORE LAYOUT</text>
+<text x="28" y="50" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#8E9AAF" text-anchor="start">Zero-speculation IF -&gt; EX/COMMIT -&gt; WB datapath (bil_bilisa_core.sv) · Proved via Burch-Dill refinement in PipelinedCoreBurchDill.lean</text>
+<rect x="910" y="21" width="170" height="22" rx="11" fill="#0D1119" stroke="#00E5A3" stroke-width="1.1"/>
+<text x="995.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#00E5A3" text-anchor="middle">0 BTB / 0 SPECULATION</text>
+<rect x="1090" y="21" width="162" height="22" rx="11" fill="#0D1119" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="1171.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#4CC9F0" text-anchor="middle">BURCH-DILL PROVED</text>
+<rect x="28" y="86" width="250" height="395" rx="9" fill="#1C222E" stroke="#4CC9F0" stroke-width="1.5"/>
+<rect x="28" y="86" width="250" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="28" y1="114" x2="278" y2="114" stroke="#4CC9F0" stroke-width="1" opacity="0.5"/>
+<text x="40" y="105" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#4CC9F0" text-anchor="start">STAGE 1: IF (NON-SPECULATIVE)</text>
+<rect x="44" y="128" width="218" height="84" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="54" y="147" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">fetchPc Next-PC Mux</text>
+<text x="54" y="164" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Sequential prefetch: ifEx.pc + 1</text>
+<text x="54" y="179" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Taken branch redirect (from EX)</text>
+<text x="54" y="194" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Fault / EBREAK halt freeze</text>
+<rect x="44" y="228" width="218" height="92" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="54" y="247" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Guest Code BRAM Port</text>
+<text x="54" y="264" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Dedicated sync-read port (if_addr_o)</text>
+<text x="54" y="279" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Base+Bound check: pc &lt; codeLen</text>
+<text x="54" y="294" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• No I-Cache · No TLB · No BTB</text>
+<text x="54" y="309" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Out-of-bounds -&gt; F_PC_OOB</text>
+<rect x="44" y="336" width="218" height="72" rx="6" fill="#181F2C" stroke="#FFC857" stroke-width="1.4"/>
+<text x="54" y="355" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">ifEx Pipeline Latch</text>
+<text x="54" y="372" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• { valid, pc } (non-committed slot)</text>
+<text x="54" y="387" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Squashed on taken branch / fault</text>
+<rect x="56" y="424" width="194" height="22" rx="11" fill="#0D1119" stroke="#FF5D9E" stroke-width="1.1"/>
+<text x="153.0" y="438.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#FF5D9E" text-anchor="middle">RESET_ZEROIZE CLEARS LATCH</text>
+<rect x="312" y="86" width="560" height="395" rx="9" fill="#1C222E" stroke="#00E5A3" stroke-width="1.5"/>
+<rect x="312" y="86" width="560" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="312" y1="114" x2="872" y2="114" stroke="#00E5A3" stroke-width="1" opacity="0.5"/>
+<text x="324" y="105" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E5A3" text-anchor="start">STAGE 2: EX / COMMIT (SINGLE RETIRE BOUNDARY)</text>
+<rect x="328" y="128" width="256" height="98" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="338" y="147" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Strict Decode + Forwarding</text>
+<text x="338" y="164" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• RV32I + custom-0/2/3 (strict illegal)</text>
+<text x="338" y="179" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• fwdRead(rs1/rs2): bypass exWb -&gt; EX</text>
+<text x="338" y="194" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 1-cycle loadStall RAW interlock</text>
+<text x="338" y="209" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Stall bubbles add 0 tariff cycles!</text>
+<rect x="600" y="128" width="256" height="98" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="610" y="147" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Retire-Time Accounting (ADR-0002)</text>
+<text x="610" y="164" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">1. Charge tariff (cycles + 1) &amp; Budget</text>
+<text x="610" y="179" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">2. Check CapLattice (Compute/IoOut)</text>
+<text x="610" y="194" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">3. Check PcOob -&gt; Decode -&gt; MemOob</text>
+<text x="610" y="209" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Sole writer of BKART2.cycles!</text>
+<rect x="328" y="242" width="256" height="106" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="338" y="261" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">ALU + Branch + Base/Bound LSU</text>
+<text x="338" y="278" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 32-bit ALU (ADDI, ADD, shifts, logic)</text>
+<text x="338" y="293" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Exact branch resolve in EX (0 BTB)</text>
+<text x="338" y="308" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Taken: squash ifEx, redirect fetchPc</text>
+<text x="338" y="323" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Base+Bound addr check -&gt; F_MEM_OOB</text>
+<text x="338" y="338" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Dedicated data BRAM port (rd/wr)</text>
+<rect x="600" y="242" width="256" height="106" rx="6" fill="#242C3B" stroke="#A78BFA" stroke-width="1.4"/>
+<text x="610" y="261" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Post-Commit XL Dispatch Gate</text>
+<text x="610" y="278" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Validates 16B u32 descriptor BEFORE</text>
+<text x="610" y="293" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  commit (non-truncating on RV64)</text>
+<text x="610" y="308" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Checks SysCompute / GfxCompute cap</text>
+<text x="610" y="323" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Dispatches non-faulting XL_SYS / GFX</text>
+<text x="610" y="338" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Stalls EX only on tile RAW hazard</text>
+<rect x="328" y="364" width="528" height="100" rx="6" fill="#181F2C" stroke="#FF5D9E" stroke-width="1.4"/>
+<text x="338" y="383" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Precise Exception &amp; Squash Controller</text>
+<text x="338" y="400" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">• Faults: PC_OOB(2), MEM_OOB(3), CAP(5), OUT_OVF(6), ECALL(7), ILLEGAL(8)</text>
+<text x="338" y="415" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">• On fault / EBREAK: drop ifEx.valid &lt;= 0, drain exWb, assert retire_o + done_o</text>
+<text x="338" y="430" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">• Theorem: flush(stepImpl prog s) = specStepN prog (retireCount prog s) (flush s)</text>
+<rect x="906" y="86" width="346" height="395" rx="9" fill="#1C222E" stroke="#FFC857" stroke-width="1.5"/>
+<rect x="906" y="86" width="346" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="906" y1="114" x2="1252" y2="114" stroke="#FFC857" stroke-width="1" opacity="0.5"/>
+<text x="918" y="105" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#FFC857" text-anchor="start">STAGE 3: WB &amp; REGFILE</text>
+<rect x="922" y="128" width="314" height="88" rx="6" fill="#181F2C" stroke="#FFC857" stroke-width="1.4"/>
+<text x="932" y="147" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">exWb Pipeline Latch</text>
+<text x="932" y="164" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• { valid, rd, val } (committed write)</text>
+<text x="932" y="179" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Also feeds EX fwdRead bypass mux</text>
+<text x="932" y="194" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Cleared synchronously on RESET_ZEROIZE</text>
+<rect x="922" y="232" width="314" height="106" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="932" y="251" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">32 x 32-bit Register File</text>
+<text x="932" y="268" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• x0 hardwired 0 (write-ignored)</text>
+<text x="932" y="283" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 2R1W sync/async read + WB commit</text>
+<text x="932" y="298" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Zero inter-run forwarding residue</text>
+<text x="932" y="313" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Debug tap (dbg_reg_i/o) for lockstep</text>
+<rect x="922" y="354" width="314" height="110" rx="6" fill="#242C3B" stroke="#FF5D9E" stroke-width="1.4"/>
+<text x="932" y="373" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Crucible Dispose &amp; MICRORESET</text>
+<text x="932" y="390" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• RESET_ZEROIZE sweeps:</text>
+<text x="932" y="405" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - Guest SRAM (constant-window)</text>
+<text x="932" y="420" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - x1..x31 + ifEx + exWb + loadStall</text>
+<text x="932" y="435" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - XL tile BRAMs + output buffer</text>
+<text x="932" y="450" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Asserts ZERO_VERIFIED -&gt; opens RATIFY</text>
+<rect x="28" y="504" width="410" height="210" rx="9" fill="#1C222E" stroke="#38BDF8" stroke-width="1.5"/>
+<rect x="28" y="504" width="410" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="28" y1="532" x2="438" y2="532" stroke="#38BDF8" stroke-width="1" opacity="0.5"/>
+<text x="40" y="523" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#38BDF8" text-anchor="start">BANKED ON-DIE GUEST SRAM (NO CACHE / NO MMU)</text>
+<rect x="44" y="544" width="182" height="152" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="54" y="563" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Code + Data Arena</text>
+<text x="54" y="580" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Linear LE SRAM/BRAM</text>
+<text x="54" y="595" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• &lt;= 256 pages (1 MiB V1)</text>
+<text x="54" y="610" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 2 independent BRAM ports</text>
+<text x="54" y="625" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  (IF fetch + EX load/store)</text>
+<text x="54" y="640" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Dirty-page bitmap</text>
+<text x="54" y="655" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Bank-parallel clear</text>
+<rect x="240" y="544" width="182" height="152" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="250" y="563" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Bounded Output FIFO</text>
+<text x="250" y="580" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 4-bank sync-read BRAM</text>
+<text x="250" y="595" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  (OutBufBanking.lean)</text>
+<text x="250" y="610" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Appended by bil.out,</text>
+<text x="250" y="625" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  bil.out_buf, drain_acc</text>
+<text x="250" y="640" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Gated by IoOutBounded</text>
+<text x="250" y="655" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Overflow -&gt; F_OUT_OVF</text>
+<rect x="462" y="504" width="410" height="210" rx="9" fill="#1C222E" stroke="#00E5A3" stroke-width="1.5"/>
+<rect x="462" y="504" width="410" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="462" y1="532" x2="872" y2="532" stroke="#00E5A3" stroke-width="1" opacity="0.5"/>
+<text x="474" y="523" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E5A3" text-anchor="start">STREAMING SHA-256 SIDECAR (ZERO-BLK_Q)</text>
+<rect x="478" y="544" width="378" height="152" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="488" y="563" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">bil_sha256.sv (Sha256ZeroBlk.lean)</text>
+<text x="488" y="580" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Unified win_q[0:15] circular-rotate schedule (saves 512 FF + 64:4 mux)</text>
+<text x="488" y="595" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Snoops BEGIN_LOAD stream -&gt; code_digest ready at CMD_RUN</text>
+<text x="488" y="610" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Snoops out_we_o writes -&gt; out_digest ready on final EBREAK cycle</text>
+<text x="488" y="625" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Seals BKART2 = hash(isa_id || tariff_id || exit || cycles || out_len || digests)</text>
+<text x="488" y="640" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Host RATIFY gate locked until ZERO_VERIFIED = 1 (HostBusZeroize)</text>
+<rect x="896" y="504" width="356" height="210" rx="9" fill="#1C222E" stroke="#A78BFA" stroke-width="1.5"/>
+<rect x="896" y="504" width="356" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="896" y1="532" x2="1252" y2="532" stroke="#A78BFA" stroke-width="1" opacity="0.5"/>
+<text x="908" y="523" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#A78BFA" text-anchor="start">FORMAL VERIFICATION EVIDENCE</text>
+<rect x="912" y="544" width="324" height="152" rx="6" fill="#242C3B" stroke="#A78BFA" stroke-width="1.4"/>
+<text x="922" y="563" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Lean 4 + bil Coverage (0 sorry)</text>
+<text x="922" y="580" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• PipelinedCoreBurchDill.lean: 14 theorems</text>
+<text x="922" y="595" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - pipe_inv_preserved (inductive)</text>
+<text x="922" y="610" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - burch_dill_commutes (single-cycle)</text>
+<text x="922" y="625" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - burch_dill_trace (arbitrary n clocks)</text>
+<text x="922" y="640" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  - zeroize_clears_pipeline_latches</text>
+<text x="922" y="655" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• RTL parity lockstep via retire_o pulse</text>
+<polyline points="262,372 304,372 304,177 328,177" fill="none" stroke="#4CC9F0" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<text x="290" y="260" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#4CC9F0" text-anchor="middle">ifEx</text>
+<polyline points="872,177 922,177" fill="none" stroke="#FFC857" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+<text x="890" y="166" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#FFC857" text-anchor="middle">exWb</text>
+<polyline points="1078,128 1078,76 456,76 456,128" fill="none" stroke="#00E5A3" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arr-green)"/>
+<text x="760" y="72" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#00E5A3" text-anchor="middle">EX/WB -&gt; EX fwdRead bypass (1.0 CPI ALU)</text>
+<polyline points="328,286 294,286 294,165 262,165" fill="none" stroke="#FF5D9E" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arr-magenta)"/>
+<text x="294" y="150" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#FF5D9E" text-anchor="middle">redirect</text>
+<polyline points="328,328 298,328 298,490 135,490 135,544" fill="none" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<text x="220" y="485" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#38BDF8" text-anchor="middle">rd/wr BRAM</text>
+<polyline points="422,620 478,620" fill="none" stroke="#00E5A3" stroke-width="1.8" marker-end="url(#arr-green)"/>
+<text x="450" y="610" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#00E5A3" text-anchor="middle">out_we</text>
+<polyline points="922,410 888,410 888,496 44,496 44,446" fill="none" stroke="#FF5D9E" stroke-width="1.8" stroke-dasharray="6,3" marker-end="url(#arr-magenta)"/>
+</svg>

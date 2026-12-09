@@ -1,0 +1,149 @@
+// ============================================================================
+// Phase 2A: Expanded Multi-Dimensional Capability Lattice (`CapLattice`)
+//
+// Generalizes V1's 3-level chain (None < Compute < IoOutBounded) into the
+// full BilISA capability poset (docs/isa/xl-sys.md, docs/isa/xl-gfx.md):
+//   - compute       : base instruction execution
+//   - io_out        : bounded chamber output (requires compute)
+//   - sys_compute   : XL_SYS systolic tile ops (requires compute)
+//   - gfx_compute   : XL_GFX custom-0 ops (requires compute)
+//   - atomic_add_c  : concurrent C-port atomic accumulate (requires sys_compute)
+//   - max_tile_vol  : tile volume ceiling M*N*K (0 when !sys_compute)
+//   - max_pulses    : MAC pulse ceiling (0 when !sys_compute)
+//
+// Run:
+//   bil check specs/bil/cap_lattice.bil
+//   bil verify specs/bil/cap_lattice.bil
+//   bil model-check specs/bil/cap_lattice.bil
+// ============================================================================
+
+type EnclavePhase = Empty | Live | Disposed
+
+// Component-wise lattice order: `to` is weaker-or-equal to `from`.
+fn cap_leq(
+  to_compute: Bool, to_io: Bool, to_sys: Bool, to_gfx: Bool, to_atomic: Bool, to_vol: Int,
+  from_compute: Bool, from_io: Bool, from_sys: Bool, from_gfx: Bool, from_atomic: Bool, from_vol: Int
+) -> Bool
+  requires to_vol >= 0 && from_vol >= 0
+  ensures  result <=> ((to_compute => from_compute)
+                       && (to_io => from_io)
+                       && (to_sys => from_sys)
+                       && (to_gfx => from_gfx)
+                       && (to_atomic => from_atomic)
+                       && to_vol <= from_vol)
+=
+  (!to_compute || from_compute)
+  && (!to_io || from_io)
+  && (!to_sys || from_sys)
+  && (!to_gfx || from_gfx)
+  && (!to_atomic || from_atomic)
+  && to_vol <= from_vol
+
+// Well-formed capability vector: extension/IO bits require their parent capability.
+fn cap_wf(compute: Bool, io: Bool, sys: Bool, gfx: Bool, atomic: Bool, vol: Int) -> Bool
+  requires vol >= 0
+  ensures  result <=> ((io => compute) && (sys => compute) && (gfx => compute)
+                       && (atomic => sys) && (!sys => vol == 0))
+=
+  (!io || compute) && (!sys || compute) && (!gfx || compute)
+  && (!atomic || sys) && (sys || vol == 0)
+
+// Forward-only ratchet admission: succeeds iff target is well-formed and <= current.
+fn can_weaken_lattice(
+  to_compute: Bool, to_io: Bool, to_sys: Bool, to_gfx: Bool, to_atomic: Bool, to_vol: Int,
+  from_compute: Bool, from_io: Bool, from_sys: Bool, from_gfx: Bool, from_atomic: Bool, from_vol: Int
+) -> Bool
+  requires to_vol >= 0 && from_vol >= 0
+  ensures  result => (to_vol <= from_vol && (to_atomic => from_atomic) && (to_io => from_io))
+=
+  cap_wf(to_compute, to_io, to_sys, to_gfx, to_atomic, to_vol)
+  && cap_leq(
+       to_compute, to_io, to_sys, to_gfx, to_atomic, to_vol,
+       from_compute, from_io, from_sys, from_gfx, from_atomic, from_vol
+     )
+
+// Adversarial multi-dimensional capability ratchet model (bounded tile volume 0..2).
+system CapLatticeRatchet {
+  state phase: EnclavePhase = Empty
+  state compute: Bool = false
+  state io_out: Bool = false
+  state sys_compute: Bool = false
+  state gfx_compute: Bool = false
+  state atomic_add_c: Bool = false
+  state max_vol: Int = 0
+
+  // Snapshots of initial grant ceiling (monotonic decay checks)
+  state ceil_compute: Bool = false
+  state ceil_io: Bool = false
+  state ceil_sys: Bool = false
+  state ceil_gfx: Bool = false
+  state ceil_atomic: Bool = false
+  state ceil_vol: Int = 0
+
+  // Structural lattice invariants
+  invariant IoRequiresCompute:     io_out => compute
+  invariant SysRequiresCompute:    sys_compute => compute
+  invariant GfxRequiresCompute:    gfx_compute => compute
+  invariant AtomicRequiresSys:     atomic_add_c => sys_compute
+  invariant VolZeroWithoutSys:     !sys_compute => max_vol == 0
+  invariant VolBounded:            max_vol >= 0 && max_vol <= 2
+
+  // No privilege escalation above initial grant ceiling
+  invariant NoComputeEscalation:   compute => ceil_compute
+  invariant NoIoEscalation:        io_out => ceil_io
+  invariant NoSysEscalation:       sys_compute => ceil_sys
+  invariant NoGfxEscalation:       gfx_compute => ceil_gfx
+  invariant NoAtomicEscalation:    atomic_add_c => ceil_atomic
+  invariant NoVolEscalation:       max_vol <= ceil_vol
+
+  // Dispose clears every capability bit and volume ceiling
+  invariant DisposedClearsAll:
+    phase != Live => (!compute && !io_out && !sys_compute && !gfx_compute && !atomic_add_c && max_vol == 0)
+
+  transition
+  // Load enclave with full SYS+GFX+IO grant
+    phase == Empty ->
+      phase := Live,
+      compute := true, io_out := true, sys_compute := true, gfx_compute := true, atomic_add_c := true, max_vol := 2,
+      ceil_compute := true, ceil_io := true, ceil_sys := true, ceil_gfx := true, ceil_atomic := true, ceil_vol := 2
+
+  // Load enclave with Compute + SYS (no IO, no GFX, no atomic)
+  [] phase == Empty ->
+      phase := Live,
+      compute := true, io_out := false, sys_compute := true, gfx_compute := false, atomic_add_c := false, max_vol := 1,
+      ceil_compute := true, ceil_io := false, ceil_sys := true, ceil_gfx := false, ceil_atomic := false, ceil_vol := 1
+
+  // Weaken: drop atomic_add_c
+  [] phase == Live && atomic_add_c ->
+      atomic_add_c := false
+
+  // Weaken: shrink tile volume ceiling
+  [] phase == Live && sys_compute && max_vol > 0 ->
+      max_vol := max_vol - 1
+
+  // Weaken: drop sys_compute (must also drop atomic_add_c and zero max_vol)
+  [] phase == Live && sys_compute ->
+      sys_compute := false, atomic_add_c := false, max_vol := 0
+
+  // Weaken: drop gfx_compute
+  [] phase == Live && gfx_compute ->
+      gfx_compute := false
+
+  // Weaken: drop io_out
+  [] phase == Live && io_out ->
+      io_out := false
+
+  // Weaken: drop compute (must drop all dependent capabilities)
+  [] phase == Live && compute ->
+      compute := false, io_out := false, sys_compute := false, gfx_compute := false, atomic_add_c := false, max_vol := 0
+
+  // Dispose enclave (mandatory zeroize of all capabilities)
+  [] phase == Live ->
+      phase := Disposed,
+      compute := false, io_out := false, sys_compute := false, gfx_compute := false, atomic_add_c := false, max_vol := 0
+
+  // Recycle disposed slot back to Empty
+  [] phase == Disposed ->
+      phase := Empty,
+      ceil_compute := false, ceil_io := false, ceil_sys := false, ceil_gfx := false, ceil_atomic := false, ceil_vol := 0
+}
