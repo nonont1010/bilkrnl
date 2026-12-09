@@ -143,6 +143,11 @@
    "group": "docs/research"
   },
   {
+   "path": "docs/research/2026-12-08-crucible-ml-scaling-and-security-critique.md",
+   "title": "Crucible ML/AI Scaling, Dual-Chamber Ping-Pong Tradeoffs, and Adversarial Security Critique",
+   "group": "docs/research"
+  },
+  {
    "path": "docs/roadmap/1c-softcpu.md",
    "title": "Milestone 1C — Custom soft-CPU",
    "group": "docs/roadmap"

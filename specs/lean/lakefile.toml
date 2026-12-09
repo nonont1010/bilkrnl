@@ -1,9 +1,12 @@
 name = "bilkrnl-lean-specs"
 version = "0.1.0"
-defaultTargets = ["BusIrqRefinement", "CapLattice"]
+defaultTargets = ["BusIrqRefinement", "CapLattice", "XlGfxPinnedFp"]
 
 [[lean_lib]]
 name = "BusIrqRefinement"
 
 [[lean_lib]]
 name = "CapLattice"
+
+[[lean_lib]]
+name = "XlGfxPinnedFp"
