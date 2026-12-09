@@ -103,6 +103,11 @@
    "group": "docs/isa"
   },
   {
+   "path": "docs/isa/MICROARCHITECTURE.md",
+   "title": "BilISA / Crucible Micro-Architecture Specification",
+   "group": "docs/isa"
+  },
+  {
    "path": "docs/isa/PARITY.md",
    "title": "BilISA digest parity (path-tagged)",
    "group": "docs/isa"

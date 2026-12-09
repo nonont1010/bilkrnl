@@ -13,6 +13,10 @@ Rendered SVG/PNG live in [`../assets/examples/`](../assets/examples/). Sources h
 | `bilisa-isa-map` | [`bilisa_isa_map.py`](bilisa_isa_map.py) | RV32I base · custom-0..3 · SoftISA vs BilISA path tags |
 | `bilisa-architecture` | [`bilisa_architecture.py`](bilisa_architecture.py) | Monitor · PolicyStore · BilVm · ratify · digests · SoftISA sibling |
 | `bilisa-microarchitecture` | [`bilisa_microarchitecture.py`](bilisa_microarchitecture.py) | **Target** µarch (not RTL): retire-time tariff, post-commit XL, base+bound SRAM |
+| `cpu-layout-pipelined-core` | [`cpu_layouts.py`](cpu_layouts.py) | Phase 3 non-speculative `IF → EX/COMMIT → WB` core + Burch–Dill + streaming SHA-256 |
+| `cpu-layout-xl-compute-tile` | [`cpu_layouts.py`](cpu_layouts.py) | Post-commit `XL_SYS` banked DP16KD systolic tile & `XL_GFX` pinned-FP SIMD |
+| `cpu-layout-dual-chamber-soc` | [`cpu_layouts.py`](cpu_layouts.py) | Dual-chamber ping-pong, constant-window scrub, & 64 KiB micro-chamber SoC |
+| `cpu-layout-reticle-die` | [`cpu_layouts.py`](cpu_layouts.py) | Scaled 400 mm² @ 5 nm `K=8` rotating-pool die floorplan + signed RO weights |
 
 Shared helpers for the BilISA set: [`_bilisa_style.py`](_bilisa_style.py). Gallery page: [`../isa/BILISA-GRAPHICS.md`](../isa/BILISA-GRAPHICS.md).
 

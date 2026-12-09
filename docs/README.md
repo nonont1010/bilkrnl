@@ -15,7 +15,8 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [SOFTISA-GUIDE.md](SOFTISA-GUIDE.md) | SoftISA programmer guide |
 | [glossary/CRUCIBLE.md](glossary/CRUCIBLE.md) | Crucible / BilISA naming (blast chamber alias) |
 | [isa/bilisa-rv32i.md](isa/bilisa-rv32i.md) | BilISA V1 RV32I-compatible base |
-| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA figure gallery (CPU model, ISA map, architecture, target µarch) |
+| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA figure gallery (CPU model, ISA map, architecture, target µarch, CPU layouts) |
+| [isa/MICROARCHITECTURE.md](isa/MICROARCHITECTURE.md) | Full BilISA / Crucible micro-architecture spec (pipeline, XL tiles, ping-pong SoC, reticle floorplan) |
 | [isa/PARITY.md](isa/PARITY.md) | BilISA path-tagged digest parity (`addi42`) |
 | [isa/xl-gfx.md](isa/xl-gfx.md) | XL_GFX graphics/math extension sketch |
 | [isa/xl-sys.md](isa/xl-sys.md) | XL_SYS systolic / mem-compute sketch |
