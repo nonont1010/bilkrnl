@@ -21,7 +21,7 @@
     choice('concurrency', 'Concurrency', '', 'single', ['single', 'per-tile']),
     choice('scrubBpc', 'Scrub width', 'B/clk', 64, [64, 128, 256, 512, 1024, 3072, 8192]),
     int('scrubbers', 'Scrub engines', 1, 1, 8),
-    range('tRunUs', 'Tenant run time at 1 GHz', 'µs', 50, 1, 5000, 1, true),
+    range('macsPerByte', 'MACs per job byte', 'MAC/B', 12500, 1, 1e7, 1, true),
     range('jobMiB', 'Job footprint', 'MiB', 1, 0.0625, 64, 0.0625, true),
     range('hostGBs', 'Host link bandwidth', 'GB/s', 64, 16, 256, 16),
     choice('cooling', 'Cooling', '', 'air', ['passive', 'air', 'coldplate']),
@@ -42,6 +42,7 @@
     ['latencyUs', 'Job latency', 'µs', 'low'],
     ['scrubUs', 'Scrub time', 'µs', 'low'],
     ['loadUs', 'Load time', 'µs', 'low'],
+    ['runUs', 'Run time', 'µs', 'low'],
     ['throughput', 'Throughput', 'jobs/s', 'high'],
     ['utilisation', 'Runner utilisation', '', 'high'],
     ['tops', 'Effective INT8', 'TOPS', 'high'],
@@ -101,7 +102,8 @@
 
     // Time
     const tScrub = groupMiB * 2 ** 20 / bpc / hz;
-    const tRun = p.tRunUs * 1e-6 / p.clockGHz * p.tilesPerJob / jobTiles;
+    // each 128×128 tile does 16384 MACs per clock
+    const tRun = p.macsPerByte * p.jobMiB * 2 ** 20 / (jobTiles * 16384 * hz);
     const tLoad = p.jobMiB * 2 ** 20 / (p.hostGBs * 1e9);
     const latency = tLoad + tRun + tScrub;
 
@@ -170,7 +172,7 @@
     return {
       dieArea, power, peakPower, tjC: T, hotspotC,
       powerDensity: power / dieArea,
-      latencyUs: latency * 1e6, scrubUs: tScrub * 1e6, loadUs: tLoad * 1e6,
+      latencyUs: latency * 1e6, scrubUs: tScrub * 1e6, loadUs: tLoad * 1e6, runUs: tRun * 1e6,
       throughput, utilisation, fabricUtilisation, tops,
       topsPerW: tops / power,
       topsPerMm2: tops / dieArea,

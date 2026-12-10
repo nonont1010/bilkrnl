@@ -13,7 +13,7 @@
   const metric = (k) => METRICS.find((m) => m.key === k);
   const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
   const RAMP = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
-  const KPIS = ['dieArea', 'power', 'peakPower', 'tjC', 'latencyUs', 'throughput', 'utilisation', 'topsPerW', 'energyPerJobMJ'];
+  const KPIS = ['dieArea', 'power', 'peakPower', 'tjC', 'runUs', 'latencyUs', 'throughput', 'utilisation', 'topsPerW', 'energyPerJobMJ'];
 
   // ---------- state ----------
   const VIEW_DEFAULTS = {

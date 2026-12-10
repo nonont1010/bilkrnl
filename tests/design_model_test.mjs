@@ -26,13 +26,13 @@ const F = {
   mutex: 'needs a per-tile mutex',
 };
 const METRIC_KEYS = [
-  'dieArea', 'power', 'peakPower', 'tjC', 'hotspotC', 'powerDensity', 'latencyUs', 'scrubUs', 'loadUs',
+  'dieArea', 'power', 'peakPower', 'tjC', 'hotspotC', 'powerDensity', 'latencyUs', 'scrubUs', 'loadUs', 'runUs',
   'throughput', 'utilisation', 'tops', 'topsPerW', 'topsPerMm2', 'energyPerJobMJ', 'sramTax', 'groupMiB',
   'crosspoints',
 ];
 const DEFAULTS = {
   node: 5, clockGHz: 1.0, sramMiB: 160, roFraction: 0.4, groups: 8, tiles: 16, tilesPerJob: 16, concurrency: 'single',
-  scrubBpc: 64, scrubbers: 1, tRunUs: 50, jobMiB: 1, hostGBs: 64, cooling: 'air', ambientC: 35,
+  scrubBpc: 64, scrubbers: 1, macsPerByte: 12500, jobMiB: 1, hostGBs: 64, cooling: 'air', ambientC: 35,
   powerBudgetW: 300,
 };
 const NODE = {
@@ -129,7 +129,7 @@ test('bottleneck: chambers', () => {
 });
 
 test('bottleneck: host-link', () => {
-  const r = run({ jobMiB: 8, tRunUs: 1, scrubBpc: 3072 });
+  const r = run({ jobMiB: 8, macsPerByte: 31.25, scrubBpc: 3072 });
   assert.equal(r.bottleneck, 'host-link');
   close(r.throughput, 1 / 131.072e-6, 'throughput');
 });
@@ -138,7 +138,7 @@ test('per-tile concurrency: runners, crosspoints, note only', () => {
   const r = run({ concurrency: 'per-tile', tilesPerJob: 1 });
   assert.equal(r.runners, 8);
   assert.equal(r.crosspoints, 64);
-  close(r.utilisation, r.throughput * 50e-6 / 8, 'utilisation');
+  close(r.utilisation, r.throughput * 800e-6 / 8, 'utilisation');
   assert.ok(hasFlag(r, F.mutex));
   assert.equal(r.feasible, true);
   assert.equal(run({ concurrency: 'per-tile', tilesPerJob: 1, tiles: 4 }).runners, 4);
@@ -202,14 +202,14 @@ test('flag: reticle', () => {
 });
 
 test('flag: over power budget', () => {
-  const r = run({ concurrency: 'per-tile', tilesPerJob: 1, groups: 16, scrubBpc: 3072, scrubbers: 8, tRunUs: 5000, powerBudgetW: 25 });
+  const r = run({ concurrency: 'per-tile', tilesPerJob: 1, groups: 16, scrubBpc: 3072, scrubbers: 8, macsPerByte: 1250000, powerBudgetW: 25 });
   assert.ok(r.power > 25);
   assert.ok(hasFlag(r, F.power));
   assert.equal(r.feasible, false);
 });
 
 test('flag: scrub peak only', () => {
-  const r = run({ scrubBpc: 3072, scrubbers: 8, tRunUs: 5000, powerBudgetW: 25, tiles: 1 });
+  const r = run({ scrubBpc: 3072, scrubbers: 8, macsPerByte: 1250000, powerBudgetW: 25, tiles: 1 });
   assert.ok(r.power < 25, `power ${r.power}`);
   close(r.peakPower - r.power + r.powerBreakdown.scrubDyn, 30.72, 'scrubPeak');
   assert.ok(hasFlag(r, F.peak));
@@ -240,7 +240,7 @@ function randomParams(rand) {
   return {
     node: pick([7, 5, 3]), clockGHz: step(0.1, 2, 0.05), sramMiB: step(16, 512, 8), roFraction: step(0, 0.8, 0.05),
     groups: step(1, 16, 1), tiles: step(1, 64, 1), tilesPerJob: step(1, 64, 1), concurrency: pick(['single', 'per-tile']),
-    scrubBpc: pick([64, 128, 256, 512, 1024, 3072, 8192]), scrubbers: step(1, 8, 1), tRunUs: log(1, 5000),
+    scrubBpc: pick([64, 128, 256, 512, 1024, 3072, 8192]), scrubbers: step(1, 8, 1), macsPerByte: log(1, 1e7),
     jobMiB: log(0.0625, 64), hostGBs: step(16, 256, 16), cooling: pick(['passive', 'air', 'coldplate']),
     ambientC: step(15, 60, 1), powerBudgetW: step(25, 700, 25),
   };
@@ -260,7 +260,7 @@ test('properties over random valid inputs', () => {
     const bpc = Math.min(p.scrubBpc, groupMiB * 256);
     const hz = p.clockGHz * 1e9;
     const tScrub = groupMiB * 2 ** 20 / bpc / hz;
-    const tRun = p.tRunUs * 1e-6 / p.clockGHz * p.tilesPerJob / Math.min(p.tilesPerJob, p.tiles);
+    const tRun = p.macsPerByte * p.jobMiB * 2 ** 20 / (Math.min(p.tilesPerJob, p.tiles) * 16384 * p.clockGHz * 1e9);
     const tLoad = p.jobMiB * 2 ** 20 / (p.hostGBs * 1e9);
     const bounds = {
       compute: runners / tRun,
@@ -302,4 +302,12 @@ test('die area is monotonic in sramMiB', () => {
       prev = area;
     }
   }
+});
+
+test('run time follows MACs per byte and job size', () => {
+  close(run().runUs, 50, 'default run time');
+  close(run({ jobMiB: 2 }).runUs, 100, 'twice the job');
+  close(run({ macsPerByte: 4000 }).runUs, 16, 'host-link break-even');
+  close(run({ macsPerByte: 4000 }).loadUs, 16.384, 'load at break-even');
+  close(run({ tiles: 8 }).runUs, 100, 'half the tiles');
 });

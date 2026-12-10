@@ -16,10 +16,10 @@ import sim  # noqa: E402
 
 # One configuration per analytic bottleneck.
 BOTTLENECKS = {
-    "compute": {"scrubBpc": 3072, "tRunUs": 500},
+    "compute": {"scrubBpc": 3072, "macsPerByte": 125000},
     "scrub": {},
     "chambers": {"concurrency": "per-tile", "groups": 2, "scrubbers": 2, "scrubBpc": 64},
-    "host-link": {"jobMiB": 8, "tRunUs": 1, "scrubBpc": 8192, "hostGBs": 16},
+    "host-link": {"jobMiB": 8, "macsPerByte": 31.25, "scrubBpc": 8192, "hostGBs": 16},
 }
 
 
