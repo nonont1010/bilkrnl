@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crucible Design-Space Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <style>
+    :root {
+      --bg-0: #04070f; --bg-1: #081022; --bg-panel: rgba(11, 20, 40, 0.94); --bg-code: #0a1222;
+      --line: rgba(56, 189, 248, 0.24); --grid: rgba(148, 163, 184, 0.16);
+      --cyan: #00e5ff; --blue: #38bdf8; --emerald: #00ff9d; --amber: #ffb800; --rose: #fb7185;
+      --bright: #f0f6fc; --body: #d6dee8; --muted: #94a3b8;
+      /* data colours: validated dark categorical steps, fixed order */
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+      --mono: ui-monospace, "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: var(--sans); color: var(--body);
+      background: linear-gradient(160deg, var(--bg-0), var(--bg-1) 50%, #040814) fixed; }
+    a { color: var(--blue); }
+    .topbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem;
+      padding: 0.65rem 1.25rem; background: rgba(5, 8, 17, 0.96); border-bottom: 1px solid var(--line);
+      font-family: var(--mono); font-size: 0.86rem; }
+    .topbar .brand { color: var(--cyan); font-weight: 700; text-decoration: none; letter-spacing: 0.06em; }
+    .topbar .crumb { color: var(--muted); }
+    .topbar .spacer { flex: 1; }
+    .pill { display: inline-block; padding: 0.25rem 0.7rem; border: 1px solid var(--blue); border-radius: 999px;
+      text-decoration: none; color: var(--blue); font-family: var(--mono); font-size: 0.8rem; }
+    .pill:hover { border-color: var(--cyan); color: var(--cyan); }
+    .wrap { max-width: 1500px; margin: 0 auto; padding: 1.25rem 1.25rem 3.5rem; }
+    h1 { font-family: var(--mono); color: var(--bright); font-size: 1.45rem; margin: 0 0 0.3rem; letter-spacing: 0.03em; }
+    .lede { color: var(--muted); margin: 0 0 1.1rem; font-size: 0.93rem; }
+    .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .card { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+    .card h2 { margin: 0 0 0.65rem; font-family: var(--mono); font-size: 0.94rem; color: var(--emerald); letter-spacing: 0.03em;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .btn { cursor: pointer; font-family: var(--mono); font-size: 0.8rem; font-weight: 600; padding: 0.42rem 0.8rem;
+      border-radius: 6px; border: 1px solid var(--blue); background: rgba(56, 189, 248, 0.12); color: var(--bright); }
+    .btn:hover { border-color: var(--cyan); background: rgba(0, 229, 255, 0.2); }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.7rem; }
+    .field label { font-family: var(--mono); font-size: 0.76rem; color: var(--muted); display: flex; justify-content: space-between; gap: 0.5rem; }
+    .field label strong { color: var(--cyan); white-space: nowrap; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    input[type="checkbox"] { accent-color: var(--cyan); }
+    select, input[type="text"], input[type="number"] { background: var(--bg-code); color: var(--bright); border: 1px solid var(--line);
+      border-radius: 6px; padding: 0.35rem 0.5rem; font-family: var(--mono); font-size: 0.8rem; max-width: 100%; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 0.5rem; margin-bottom: 0.85rem; }
+    .kpi { background: var(--bg-code); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.65rem; }
+    .kpi .k { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    .kpi .v { font-family: var(--mono); font-size: 1rem; font-weight: 700; color: var(--bright); margin-top: 0.15rem; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .badge { font-family: var(--mono); font-size: 0.74rem; padding: 0.2rem 0.55rem; border-radius: 999px;
+      border: 1px solid var(--emerald); color: var(--emerald); background: rgba(0, 255, 157, 0.08); }
+    .badge.warn { border-color: var(--amber); color: var(--amber); background: rgba(255, 184, 0, 0.1); }
+    .badge.danger { border-color: var(--rose); color: var(--rose); background: rgba(251, 113, 133, 0.14); }
+    .badge.info { border-color: var(--blue); color: var(--blue); background: rgba(56, 189, 248, 0.1); }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+    .pair .card { margin-bottom: 1rem; }
+    .bar-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 120px; gap: 0.5rem; align-items: center;
+      font-family: var(--mono); font-size: 0.75rem; margin-bottom: 0.3rem; }
+    .bar-row .n { color: var(--muted); }
+    .bar-row .t { border-left: 1px solid var(--muted); height: 14px; }
+    .bar-row .f { height: 14px; background: var(--s1); border-radius: 0 4px 4px 0; }
+    .bar-row .x { text-align: right; color: var(--body); font-variant-numeric: tabular-nums; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    .tab-btn { cursor: pointer; font-family: var(--mono); font-size: 0.86rem; font-weight: 600; padding: 0.55rem 1rem;
+      border-radius: 8px; border: 1px solid var(--line); background: var(--bg-panel); color: var(--muted); }
+    .tab-btn:hover { color: var(--bright); border-color: var(--blue); }
+    .tab-btn[aria-selected="true"] { color: var(--cyan); border-color: var(--cyan); background: rgba(0, 229, 255, 0.1); }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; margin-bottom: 0.8rem;
+      font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+    .controls label { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-bottom: 0.6rem; font-family: var(--mono); font-size: 0.76rem; color: var(--body); }
+    .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+    .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; }
+    .chart { background: var(--bg-code); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; min-width: 0; }
+    .chart h3 { margin: 0 0 0.25rem; font-family: var(--mono); font-size: 0.76rem; font-weight: 600; color: var(--bright); }
+    svg, canvas { display: block; max-width: 100%; }
+    svg text { fill: var(--muted); font-family: var(--mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .hint { font-family: var(--mono); font-size: 0.74rem; color: var(--muted); margin: 0.5rem 0 0; }
+    .alert { border-left: 3px solid var(--amber); background: rgba(255, 184, 0, 0.08); padding: 0.65rem 0.8rem;
+      border-radius: 6px; font-size: 0.84rem; line-height: 1.45; margin-bottom: 1rem; }
+    details { margin-top: 0.7rem; font-family: var(--mono); font-size: 0.76rem; }
+    summary { cursor: pointer; color: var(--blue); }
+    .scroll { max-height: 320px; overflow: auto; margin-top: 0.4rem; }
+    table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { border-bottom: 1px solid var(--grid); padding: 0.2rem 0.6rem; text-align: right; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    #tip { position: fixed; z-index: 20; display: none; pointer-events: none; max-width: 320px; white-space: pre;
+      background: #070e1d; border: 1px solid var(--blue); border-radius: 6px; padding: 0.4rem 0.55rem;
+      font-family: var(--mono); font-size: 0.74rem; color: var(--bright); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html">BILKRNL</a>
+    <span class="crumb">design-space explorer</span>
+    <span class="spacer"></span>
+    <a class="pill" href="crucible-simulator.html">simulator</a>
+    <a class="pill" href="view.html?p=docs/research/2026-12-09-crucible-design-space-model.md">model spec</a>
+  </header>
+  <main class="wrap">
+    <h1>Crucible Design-Space Explorer</h1>
+    <p class="lede">Change the chip's inputs, sweep them, and look for trade-offs. The URL records the design, so it can be shared.</p>
+    <div class="alert"><strong>Uncalibrated first-order model.</strong> Use it to compare design choices, not to quote watts or mm².
+      Every coefficient is an assumption listed in the <a href="view.html?p=docs/research/2026-12-09-crucible-design-space-model.md">model spec</a>.
+      Timing behaviour is shown in the <a href="crucible-simulator.html">Crucible simulator</a>.</div>
+    <noscript><div class="alert">This page needs JavaScript.</div></noscript>
+
+    <div class="layout">
+      <aside class="card">
+        <h2>Inputs <button type="button" class="btn" id="reset">reset</button></h2>
+        <div id="params"></div>
+      </aside>
+      <div style="min-width:0">
+        <section class="card">
+          <h2>Current design</h2>
+          <div class="kpi-grid" id="kpis"></div>
+          <div class="badge-row" id="flags" aria-live="polite"></div>
+        </section>
+        <div class="pair">
+          <section class="card"><h2>Die area breakdown</h2><div id="areaBars"></div></section>
+          <section class="card"><h2>Power breakdown</h2><div id="powerBars"></div></section>
+        </div>
+        <div class="tabs" role="tablist" id="tabs">
+          <button type="button" class="tab-btn" role="tab" data-tab="sweep">Sweep</button>
+          <button type="button" class="tab-btn" role="tab" data-tab="heat">Heatmap</button>
+          <button type="button" class="tab-btn" role="tab" data-tab="pareto">Trade-off (Pareto)</button>
+        </div>
+        <section class="card" id="view"></section>
+      </div>
+    </div>
+  </main>
+  <div id="tip" role="tooltip"></div>
+  <script src="assets/js/crucible-model.js"></script>
+  <script src="assets/js/design-explorer.js"></script>
+</body>
+</html>

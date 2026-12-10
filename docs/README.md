@@ -28,6 +28,7 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [research/2026-11-30-bilisa-crucible-isa-microarch.md](research/2026-11-30-bilisa-crucible-isa-microarch.md) | Research synthesis behind 3A |
 | [research/2026-12-08-crucible-architecture-fit-and-performance.md](research/2026-12-08-crucible-architecture-fit-and-performance.md) | Crucible architecture fit (RV32/64, XL_SYS, XL_GFX/GPU) & high-performance blueprint |
 | [research/2026-12-08-crucible-ml-scaling-and-security-critique.md](research/2026-12-08-crucible-ml-scaling-and-security-critique.md) | Dual-chamber ML/AI scaling, silicon tradeoffs, and adversarial security critique |
+| [design-explorer.html](design-explorer.html) | Design-space explorer: sweep parameters against power, area, latency and heat (uncalibrated model; local simulator in `tools/crucible-sim/`) |
 | [crucible-simulator.html](crucible-simulator.html) | Interactive HTML/SVG visual simulator (Crucible ops, ping-pong timing lab, silicon scaling) |
 | [HOWTO.md](HOWTO.md) | Task recipes |
 | [running.md](running.md) | QEMU/KVM how to run |
