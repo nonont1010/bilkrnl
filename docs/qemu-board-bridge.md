@@ -9,8 +9,13 @@ built and proven against the sim first so a board only has to speak the same wir
 ```
 guest ──MMIO──▶ QEMU bil-softcpu ──backend=host:port──▶ TCP ──▶ mmio_server (Verilator)
                 (bil_mmio_link.c)                                  └─ Wishbone ─▶ bil_softcpu_wb RTL
-                                                       (later) ──▶ litex_server shim ──▶ board
+      or  ─▶ litex_mmio_shim.py ─▶ litex RemoteClient ─▶ litex_server ─▶ board
 ```
+
+The shim (`bil-softcpu-rtl/tools/litex_mmio_shim.py`, `docs/litex-shim.md` there) is proven in sim only:
+LiteX's real `RemoteServer` with a Verilator-backed comm stands in for the board. Differences from
+the Verilator server: RESET is `RESET_ZEROIZE` (no power cycle), Etherbone has no `BUS_ERR`
+channel, a timeout drops the link and reports `BUS_ERR`.
 
 ## Use
 
@@ -63,11 +68,15 @@ Verilator or the forked QEMU is missing):
    (byte `IMG_FIFO` stores, mixed byte/word `OUT_DATA` pops, byte and word digest reads,
    ZEROIZE), and requires the full read transcripts to be identical *and* equal to the goldens.
    An injected bridge fault must fail.
+3. The same two checks routed through the LiteX stack (shim → `RemoteClient` → `RemoteServer` →
+   Verilator; `--soft-reset`), plus `test_litex_shim.py` failure modes (hung board ⇒ `BUS_ERR`,
+   wrong base, no server) and both negative controls. Needs `litex` (`BIL_LITEX_PYTHON`, default
+   `$RTL/.venv-litex/bin/python`); SKIPs loudly otherwise.
 
 ## Not covered
 
 - **BilISA / RV64.** `bilisa/2` has a different CSR map (`docs/bilisa-host-bridge.md` in the RTL
   repo) and no QEMU device yet; `bilisa-mmio-server` builds the same server around
   `bil_bilisa_wb` but only a MAGIC probe is exercised. There is still no RV64 BilISA RTL core.
-- **A board.** Next step is a `litex_server` (UARTbone/Etherbone) shim that speaks this protocol.
+- **A board.** The shim exists and is sim-proven; no physical board, bitstream or `litex_server --uart/--udp` run has happened. Expect a slower link (one Etherbone round trip per word) and a first-contact fix or two.
 - **Interrupts / DMA / PCIe passthrough.** None.

@@ -58,4 +58,11 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 3. `bilisa64/draft`: ~~M extension~~, ~~XL on RV64~~, ~~A/C~~, ~~`0xD002`~~, ~~XL in the Spike/QEMU legs~~ (done 2026-12-04); nothing further queued (item 4 has the ref-diff follow-ups) (native custom-0/2 interceptor).
 4. RV64 ref-diff follow-ups: compare budget exits vs reference instret; Spike page-crossing misaligned access; QEMU arena-exact RAM to stop skipping MemOob/PcOob.
 5. Docs hub follow-ups: math/emoji not rendered (docs' `$` are shell vars); `.planning/` excluded from hub by design.
-6. ~~QEMU ↔ board bridge vs Verilator~~ (done 2026-12-05: `docs/qemu-board-bridge.md`, `scripts/bilisa-board-bridge.sh`; QEMU `bil-softcpu,backend=host:port` ↔ Verilator MMIO server, SoftISA only). Remaining: `litex_server` shim to a real board; BilISA QEMU device + RV64 RTL core (neither exists).
+6. ~~QEMU ↔ board bridge vs Verilator~~ (done 2026-12-05: `docs/qemu-board-bridge.md`, `scripts/bilisa-board-bridge.sh`; QEMU `bil-softcpu,backend=host:port` ↔ Verilator MMIO server, SoftISA only). `litex_server` shim done 2026-12-06 (sim-proven, bil-softcpu-rtl `tools/litex_mmio_shim.py`). Remaining: a real board; BilISA QEMU device + RV64 RTL core (neither exists).
+
+## Checkpoint 2026-12-06 (QEMU ↔ board bridge)
+- Done and merged: bil-softcpu-rtl#15 (`e1d74c5`, TCP MMIO server) + bilkrnl#58 (`cbdd564`, `backend=` device property, `bil_mmio_link`, link test, qtest differential, `scripts/bilisa-board-bridge.sh`, `docs/qemu-board-bridge.md`). Sim only.
+- Proof: `./scripts/bilisa-board-bridge.sh` → link 437 checks, qtest diff 532 checks, both negative controls fail as required.
+- State: `main` clean at `cbdd564` after pull; asset churn restored.
+- Next: ULX3S order + `synth_ecp5` size check; BilISA QEMU device.
+- Gotcha: qtest drivers must not pipe QEMU stderr (fills and hangs); never `pkill -f` a pattern that appears in your own command line.
