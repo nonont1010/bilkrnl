@@ -114,7 +114,7 @@ def cmd_des(args):
         # The bound was computed from macsPerByte; restate it for the trace mean.
         mean_us = sum(kwargs["trace"]) / len(kwargs["trace"])
         t = model.times(params)
-        macs = mean_us * 1e-6 * t["jobTiles"] * 16384e9 / (t["p"]["jobMiB"] * 2**20)
+        macs = mean_us * 1e-6 * t["jobTiles"] * 16384e9 * t["p"]["arrayUtil"] / (t["p"]["jobMiB"] * 2**20)
         again = model.evaluate({**params, "macsPerByte": macs})
         result.update(analyticBound=again["throughput"], analyticBottleneck=again["bottleneck"],
                       boundRatio=result["throughput"] / again["throughput"])

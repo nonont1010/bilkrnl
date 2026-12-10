@@ -32,7 +32,7 @@ const METRIC_KEYS = [
 ];
 const DEFAULTS = {
   node: 5, clockGHz: 1.0, sramMiB: 160, roFraction: 0.4, groups: 8, tiles: 16, tilesPerJob: 16, concurrency: 'single',
-  scrubBpc: 64, scrubbers: 1, macsPerByte: 12500, jobMiB: 1, hostGBs: 64, cooling: 'air', ambientC: 35,
+  scrubBpc: 64, scrubbers: 1, macsPerByte: 12500, arrayUtil: 1, jobMiB: 1, hostGBs: 64, cooling: 'air', ambientC: 35,
   powerBudgetW: 300,
 };
 const NODE = {
@@ -310,4 +310,14 @@ test('run time follows MACs per byte and job size', () => {
   close(run({ macsPerByte: 4000 }).runUs, 16, 'host-link break-even');
   close(run({ macsPerByte: 4000 }).loadUs, 16.384, 'load at break-even');
   close(run({ tiles: 8 }).runUs, 100, 'half the tiles');
+});
+
+test('array utilisation slows compute and lowers effective TOPS', () => {
+  const full = run({ scrubBpc: 3072 });
+  const half = run({ scrubBpc: 3072, arrayUtil: 0.5 });
+  close(half.runUs, 2 * full.runUs, 'run time doubles');
+  close(half.throughput, full.throughput / 2, 'compute-bound throughput halves');
+  close(half.tops, full.tops / 2, 'effective TOPS halves');
+  close(half.powerBreakdown.computeDyn, full.powerBreakdown.computeDyn, 'busy tiles draw the same');
+  close(half.powerBreakdown.sramDyn, full.powerBreakdown.sramDyn / 2, 'half the data per second');
 });

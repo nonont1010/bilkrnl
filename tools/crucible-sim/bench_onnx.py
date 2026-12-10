@@ -161,9 +161,8 @@ def main():
         ("per-tile (8 jobs), full scrub", 1, {"scrubBpc": 3072, "concurrency": "per-tile"}),
         ("per-tile (16 jobs), K=16", 1, {"scrubBpc": 3072, "concurrency": "per-tile", "groups": 16}),
     ):
-        # Inflate MACs by array utilisation so that run time matches the layer mapping.
         r = model.evaluate({"jobMiB": job_mib, "tilesPerJob": tiles_per_job,
-                            "macsPerByte": macs / (job_mib * mib * util[tiles_per_job]), **extra})
+                            "macsPerByte": macs / (job_mib * mib), "arrayUtil": util[tiles_per_job], **extra})
         fits = "" if peak / mib <= r["groupMiB"] else "  (activations do not fit)"
         print(f"  {name:31} {r['runUs']:6.1f} {r['latencyUs']:10.1f} {r['throughput']:9.0f} "
               f"{r['power']:8.1f} {r['powerBreakdown'] and r['power'] / r['throughput'] * 1000:9.3f}  "
