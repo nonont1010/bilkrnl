@@ -30,7 +30,7 @@ Each of the 54 multiply layers is mapped onto 128×128 weight-stationary tiles (
 | 384 clocks (load weights, fill, drain, no overlap) | 26.0 % | 18.4 % |
 | none (upper bound) | 78.4 % | 77.7 % |
 
-The design-space explorer assumes 100 %. For this model the truth lies below 78 %, and how far below depends on whether weight loading overlaps computing. Double-buffered weights in the array are therefore a design requirement worth specifying. The layer mapping is analytic, not simulated cycle by cycle.
+The explorer's `arrayUtil` input defaults to 100 %; set it for the model in question. For this model the truth lies below 78 %, and how far below depends on whether weight loading overlaps computing. Double-buffered weights in the array are therefore a design requirement worth specifying. The layer mapping is analytic, not simulated cycle by cycle.
 
 ## Measured CPU baseline
 
@@ -45,10 +45,10 @@ More threads did not help: 24 threads gave 161 images/s in an earlier run.
 
 | Design | Run µs | Latency µs | Images/s | Power W | Limit |
 |---|---:|---:|---:|---:|---|
-| one job at a time, 8-lane scrub | 79.8 | 279 | 5,086 | 61 | scrub |
-| one job at a time, full-width scrub | 79.8 | 86 | 12,535 | 129 | compute |
-| 8 jobs, one tile each, full scrub | 906 | 912 | 8,772 | 72 | chambers |
-| 16 jobs, one tile each, 16 groups | 906 | 912 | 17,543 | 135 | chambers |
+| one job at a time, 8-lane scrub | 79.8 | 279 | 5,086 | 60 | scrub |
+| one job at a time, full-width scrub | 79.8 | 86 | 12,535 | 125 | compute |
+| 8 jobs, one tile each, full scrub | 906 | 912 | 8,772 | 70 | chambers |
+| 16 jobs, one tile each, 16 groups | 906 | 912 | 17,543 | 131 | chambers |
 
 Energy figures inherit the explorer's assumption that a busy tile draws full power, including during overhead clocks.
 
