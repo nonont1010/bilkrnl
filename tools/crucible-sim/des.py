@@ -17,7 +17,7 @@ class SafetyError(RuntimeError):
 
 def run_time_sampler(dist, mean, rng, sigma=1.0, long_frac=0.1, long_ratio=10.0, trace=None, scale=1.0):
     """Return a function giving run times in seconds; all built-ins keep the given mean.
-    Trace values are µs at 1 GHz (like tRunUs), replayed in order, multiplied by scale."""
+    Trace values are µs at 1 GHz on the tiles the job uses, replayed in order, multiplied by scale."""
     if dist == "fixed":
         return lambda: mean
     if dist == "exponential":
@@ -71,7 +71,7 @@ def simulate(params=None, jobs=20000, seed=1, dist="fixed", arrivals="closed", p
 
     rng = random.Random(seed)
     arrival_rng = random.Random(f"{seed}/arrivals")
-    sample = run_time_sampler(dist, t["tRun"], rng, scale=p["tilesPerJob"] / t["jobTiles"] / p["clockGHz"], **dist_args)
+    sample = run_time_sampler(dist, t["tRun"], rng, scale=1 / p["clockGHz"], **dist_args)
 
     events, seq = [], 0
 

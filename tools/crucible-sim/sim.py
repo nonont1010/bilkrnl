@@ -111,9 +111,11 @@ def cmd_des(args):
     result["analyticBottleneck"] = bound["bottleneck"]
     result["boundRatio"] = result["throughput"] / bound["throughput"]
     if args.dist == "trace":
-        # The bound was computed from tRunUs; restate it for the trace mean.
+        # The bound was computed from macsPerByte; restate it for the trace mean.
         mean_us = sum(kwargs["trace"]) / len(kwargs["trace"])
-        again = model.evaluate({**params, "tRunUs": mean_us})
+        t = model.times(params)
+        macs = mean_us * 1e-6 * t["jobTiles"] * 16384e9 / (t["p"]["jobMiB"] * 2**20)
+        again = model.evaluate({**params, "macsPerByte": macs})
         result.update(analyticBound=again["throughput"], analyticBottleneck=again["bottleneck"],
                       boundRatio=result["throughput"] / again["throughput"])
     if args.json:

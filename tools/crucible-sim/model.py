@@ -13,7 +13,7 @@ PARAMS = {
     "concurrency": ("single", "choice", None, None, ("single", "per-tile")),
     "scrubBpc": (64, "choice", None, None, (64, 128, 256, 512, 1024, 3072, 8192)),
     "scrubbers": (1, "int", 1, 8, None),
-    "tRunUs": (50.0, "float", 1, 5000, None),
+    "macsPerByte": (12500.0, "float", 1, 1e7, None),
     "jobMiB": (1.0, "float", 0.0625, 64, None),
     "hostGBs": (64.0, "float", 16, 256, None),
     "cooling": ("air", "choice", None, None, ("passive", "air", "coldplate")),
@@ -44,7 +44,7 @@ COEFFS = {
 # key: better
 METRICS = {
     "dieArea": "low", "power": "low", "peakPower": "low", "tjC": "low", "hotspotC": "low",
-    "powerDensity": "low", "latencyUs": "low", "scrubUs": "low", "loadUs": "low",
+    "powerDensity": "low", "latencyUs": "low", "scrubUs": "low", "loadUs": "low", "runUs": "low",
     "throughput": "high", "utilisation": "high", "tops": "high", "topsPerW": "high",
     "topsPerMm2": "high", "energyPerJobMJ": "low", "sramTax": "low", "groupMiB": "high",
     "crosspoints": "low",
@@ -84,7 +84,8 @@ def times(params):
     return {
         "p": p, "jobTiles": job_tiles, "groupMiB": group, "runners": runners, "bpc": bpc,
         "tScrub": group * 2**20 / bpc / (p["clockGHz"] * 1e9),
-        "tRun": p["tRunUs"] * 1e-6 / p["clockGHz"] * p["tilesPerJob"] / job_tiles,
+        # each 128x128 tile does 16384 MACs per clock
+        "tRun": p["macsPerByte"] * p["jobMiB"] * 2**20 / (job_tiles * 16384 * p["clockGHz"] * 1e9),
         "tLoad": p["jobMiB"] * 2**20 / (p["hostGBs"] * 1e9),
     }
 
@@ -177,7 +178,7 @@ def evaluate(params=None, coeffs=None):
         "hotspotC": tj + 15 * c["tileW"] * e * clk / (c["tileMm2"] * logic),
         "powerDensity": power / die,
         "latencyUs": (t_load + t_run + t_scrub) * 1e6,
-        "scrubUs": t_scrub * 1e6, "loadUs": t_load * 1e6,
+        "scrubUs": t_scrub * 1e6, "loadUs": t_load * 1e6, "runUs": t_run * 1e6,
         "throughput": tp, "utilisation": util, "fabricUtilisation": fabric, "tops": tops,
         "topsPerW": tops / power, "topsPerMm2": tops / die,
         "energyPerJobMJ": power / tp * 1000,
