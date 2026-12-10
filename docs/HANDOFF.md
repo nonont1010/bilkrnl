@@ -63,6 +63,6 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 ## Checkpoint 2026-12-06 (QEMU ↔ board bridge)
 - Done and merged: bil-softcpu-rtl#15 (`e1d74c5`, TCP MMIO server) + bilkrnl#58 (`cbdd564`, `backend=` device property, `bil_mmio_link`, link test, qtest differential, `scripts/bilisa-board-bridge.sh`, `docs/qemu-board-bridge.md`). Sim only.
 - Proof: `./scripts/bilisa-board-bridge.sh` → link 437 checks, qtest diff 532 checks, both negative controls fail as required.
-- State: `main` clean at `cbdd564` after pull; asset churn restored. This HANDOFF edit is uncommitted.
+- State: `main` clean at `cbdd564` after pull; asset churn restored.
 - Next: ULX3S order + `synth_ecp5` size check; BilISA QEMU device.
 - Gotcha: qtest drivers must not pipe QEMU stderr (fills and hangs); never `pkill -f` a pattern that appears in your own command line.
