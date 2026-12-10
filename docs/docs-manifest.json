@@ -153,6 +153,11 @@
    "group": "docs/research"
   },
   {
+   "path": "docs/research/2026-12-09-groebner-fan-chambers-pingpong.md",
+   "title": "Gröbner-Fan Regimes for Crucible Chamber Layout and Ping-Pong Zeroize",
+   "group": "docs/research"
+  },
+  {
    "path": "docs/roadmap/1c-softcpu.md",
    "title": "Milestone 1C — Custom soft-CPU",
    "group": "docs/roadmap"
