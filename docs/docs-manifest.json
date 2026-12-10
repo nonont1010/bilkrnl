@@ -153,6 +153,11 @@
    "group": "docs/research"
   },
   {
+   "path": "docs/research/2026-12-09-crucible-design-space-model.md",
+   "title": "Crucible Design-Space Model",
+   "group": "docs/research"
+  },
+  {
    "path": "docs/research/2026-12-09-groebner-fan-chambers-pingpong.md",
    "title": "Gröbner-Fan Regimes for Crucible Chamber Layout and Ping-Pong Zeroize",
    "group": "docs/research"
@@ -410,6 +415,11 @@
   {
    "path": "tools/bilvis/README.md",
    "title": "bilvis — visual SoftISA / Crucible debugger",
+   "group": "tools"
+  },
+  {
+   "path": "tools/crucible-sim/README.md",
+   "title": "crucible-sim",
    "group": "tools"
   }
  ]
