@@ -15,7 +15,8 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [SOFTISA-GUIDE.md](SOFTISA-GUIDE.md) | SoftISA programmer guide |
 | [glossary/CRUCIBLE.md](glossary/CRUCIBLE.md) | Crucible / BilISA naming (blast chamber alias) |
 | [isa/bilisa-rv32i.md](isa/bilisa-rv32i.md) | BilISA V1 RV32I-compatible base |
-| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA figure gallery (CPU model, ISA map, architecture, target µarch) |
+| [isa/BILISA-GRAPHICS.md](isa/BILISA-GRAPHICS.md) | BilISA figure gallery (CPU model, ISA map, architecture, target µarch, CPU layouts) |
+| [isa/MICROARCHITECTURE.md](isa/MICROARCHITECTURE.md) | Full BilISA / Crucible micro-architecture spec (pipeline, XL tiles, ping-pong SoC, reticle floorplan) |
 | [isa/PARITY.md](isa/PARITY.md) | BilISA path-tagged digest parity (`addi42`) |
 | [isa/xl-gfx.md](isa/xl-gfx.md) | XL_GFX graphics/math extension sketch |
 | [isa/xl-sys.md](isa/xl-sys.md) | XL_SYS systolic / mem-compute sketch |
@@ -25,6 +26,10 @@ Browse the [GitHub Pages showcase](https://nonont1010.github.io/bilkrnl/) or jum
 | [roadmap/2a-bilisa-crucible.md](roadmap/2a-bilisa-crucible.md) | BilISA / Crucible 2A roadmap (complete) |
 | [roadmap/3a-bilisa-crucible-evolution.md](roadmap/3a-bilisa-crucible-evolution.md) | 3A evolution: RV32/64, XL/RVV, Crucible contract, µarch |
 | [research/2026-11-30-bilisa-crucible-isa-microarch.md](research/2026-11-30-bilisa-crucible-isa-microarch.md) | Research synthesis behind 3A |
+| [research/2026-12-08-crucible-architecture-fit-and-performance.md](research/2026-12-08-crucible-architecture-fit-and-performance.md) | Crucible architecture fit (RV32/64, XL_SYS, XL_GFX/GPU) & high-performance blueprint |
+| [research/2026-12-08-crucible-ml-scaling-and-security-critique.md](research/2026-12-08-crucible-ml-scaling-and-security-critique.md) | Dual-chamber ML/AI scaling, silicon tradeoffs, and adversarial security critique |
+| [design-explorer.html](design-explorer.html) | Design-space explorer: sweep parameters against power, area, latency and heat (uncalibrated model; local simulator in `tools/crucible-sim/`) |
+| [crucible-simulator.html](crucible-simulator.html) | Interactive HTML/SVG visual simulator (Crucible ops, ping-pong timing lab, silicon scaling) |
 | [HOWTO.md](HOWTO.md) | Task recipes |
 | [running.md](running.md) | QEMU/KVM how to run |
 | [TESTING.md](TESTING.md) | TC matrix |

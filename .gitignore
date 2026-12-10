@@ -27,3 +27,4 @@ softcpu/qemu/qemu_diff/qemu.log
 softcpu/qemu/test_bil_bilisa64
 softcpu/qemu/ref64_diff/bilisa64_ref_diff
 softcpu/qemu/test_mmio_link
+**/.lake/

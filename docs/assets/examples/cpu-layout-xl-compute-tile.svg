@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="740" viewBox="0 0 1280 740">
+<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1E2636" stroke-width="0.6"/></pattern><marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#4CC9F0"/></marker><marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#00E5A3"/></marker><marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FFC857"/></marker><marker id="arr-magenta" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#FF5D9E"/></marker><marker id="arr-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#A78BFA"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#8E9AAF"/></marker></defs>
+<rect x="0" y="0" width="1280" height="740" fill="#141821"/>
+<rect x="0" y="0" width="1280" height="740" fill="url(#grid)" opacity="0.55"/>
+<rect x="0" y="0" width="1280" height="64" fill="#0D1119"/>
+<line x1="0" y1="64" x2="1280" y2="64" stroke="#4CC9F0" stroke-width="1.4" opacity="0.6"/>
+<text x="28" y="30" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="18" font-weight="700" fill="#F0F4F8" text-anchor="start">POST-COMMIT XL_SYS (BANKED BRAM SYSTOLIC) &amp; XL_GFX (PINNED-FP SIMD) LAYOUT</text>
+<text x="28" y="50" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#8E9AAF" text-anchor="start">Descriptor-gated post-commit accelerators · Proved bit-exact across PE/SIMD widths (XlArrayTiling.lean, XlBramTile.lean, XlGfxPinnedFp.lean)</text>
+<rect x="860" y="21" width="196" height="22" rx="11" fill="#0D1119" stroke="#00E5A3" stroke-width="1.1"/>
+<text x="958.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#00E5A3" text-anchor="middle">ADR-0002 TARIFF INVARIANT</text>
+<rect x="1066" y="21" width="186" height="22" rx="11" fill="#0D1119" stroke="#A78BFA" stroke-width="1.1"/>
+<text x="1159.0" y="35.5" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10" font-weight="700" fill="#A78BFA" text-anchor="middle">XL_BRAM=1 + PINNED F32</text>
+<rect x="28" y="86" width="1224" height="114" rx="9" fill="#1C222E" stroke="#FFC857" stroke-width="1.5"/>
+<rect x="28" y="86" width="1224" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="28" y1="114" x2="1252" y2="114" stroke="#FFC857" stroke-width="1" opacity="0.5"/>
+<text x="40" y="105" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#FFC857" text-anchor="start">PRE-COMMIT ADMISSION &amp; DESCRIPTOR GATE (NO POST-COMMIT FAULTS POSSIBLE)</text>
+<rect x="46" y="124" width="376" height="62" rx="6" fill="#242C3B" stroke="#FFC857" stroke-width="1.4"/>
+<text x="56" y="143" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">16-Byte Frozen XL Descriptor Reader</text>
+<text x="56" y="160" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Read order: +0 base, +4 len, +8 stride, +12 width (u32 arena offsets)</text>
+<text x="56" y="175" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• bilisa64 rule: 64-bit reg &gt;= 2^32 faults MemOob (never truncated)</text>
+<rect x="444" y="124" width="386" height="62" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="454" y="143" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">CapLattice Gate (CapLattice.lean)</text>
+<text x="454" y="160" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• XL_SYS (custom-2, 0x5B): requires SysCompute &amp; M*N*K &lt;= max_vol</text>
+<text x="454" y="175" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• XL_GFX (custom-0, 0x0B): requires GfxCompute &amp; lane bounds valid</text>
+<rect x="852" y="124" width="382" height="62" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="862" y="143" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">ADR-0002 Tariff Accounting</text>
+<text x="862" y="160" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• XL_SYS tariff_id=2 surcharge debited at commit (shape-only)</text>
+<text x="862" y="175" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Physical PE count, BRAM banking, SIMD width change wall time ONLY</text>
+<rect x="28" y="224" width="628" height="490" rx="9" fill="#1C222E" stroke="#4CC9F0" stroke-width="1.5"/>
+<rect x="28" y="224" width="628" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="28" y1="252" x2="656" y2="252" stroke="#4CC9F0" stroke-width="1" opacity="0.5"/>
+<text x="40" y="243" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#4CC9F0" text-anchor="start">XL_SYS ENGINE (bil_bilisa_xl_bram.sv + bil_bilisa_xl_array.sv)</text>
+<rect x="46" y="272" width="168" height="178" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="56" y="291" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">A Tile BRAM Banks</text>
+<text x="56" y="308" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 16x64 int8 activations</text>
+<text x="56" y="323" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• PE_R sync-read banks</text>
+<text x="56" y="338" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  (r % PE_R banking)</text>
+<text x="56" y="353" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Zero-aliasing proof:</text>
+<text x="56" y="368" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">  aAddr_inj (Lean 4)</text>
+<text x="56" y="383" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• DP16KD inferable</text>
+<text x="56" y="398" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• 1-clk sync read -&gt; PE</text>
+<rect x="238" y="266" width="398" height="84" rx="6" fill="#242C3B" stroke="#38BDF8" stroke-width="1.4"/>
+<text x="248" y="285" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">B Tile BRAM Banks (Weight Stationary / Column Stream)</text>
+<text x="248" y="302" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">• 16x64 int8 weights across PE_C DP16KD banks (c % PE_C)</text>
+<text x="248" y="317" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">• Parallel PE_C weight stream every beat; 0 port conflict</text>
+<rect x="238" y="368" width="398" height="196" rx="8" fill="#181F2C" stroke="#00E5A3" stroke-width="1.8"/>
+<text x="252" y="390" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#00E5A3" text-anchor="start">PE_R x PE_C INT8 SYSTOLIC ARRAY (2x2 .. 128x128)</text>
+<rect x="258" y="402" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="297" y="420" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[0,0] MAC</text>
+<rect x="350" y="402" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="389" y="420" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[0,1] MAC</text>
+<rect x="442" y="402" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="481" y="420" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[0,2] MAC</text>
+<rect x="534" y="402" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="573" y="420" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[0,3] MAC</text>
+<rect x="258" y="438" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="297" y="456" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[1,0] MAC</text>
+<rect x="350" y="438" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="389" y="456" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[1,1] MAC</text>
+<rect x="442" y="438" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="481" y="456" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[1,2] MAC</text>
+<rect x="534" y="438" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="573" y="456" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[1,3] MAC</text>
+<rect x="258" y="474" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="297" y="492" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[2,0] MAC</text>
+<rect x="350" y="474" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="389" y="492" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[2,1] MAC</text>
+<rect x="442" y="474" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="481" y="492" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[2,2] MAC</text>
+<rect x="534" y="474" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="573" y="492" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[2,3] MAC</text>
+<rect x="258" y="510" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="297" y="528" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[3,0] MAC</text>
+<rect x="350" y="510" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="389" y="528" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[3,1] MAC</text>
+<rect x="442" y="510" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="481" y="528" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[3,2] MAC</text>
+<rect x="534" y="510" width="78" height="28" rx="4" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.1"/>
+<text x="573" y="528" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#F0F4F8" text-anchor="middle">PE[3,3] MAC</text>
+<rect x="46" y="582" width="590" height="114" rx="6" fill="#242C3B" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="56" y="601" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Acc Tile BRAM Banks (16x16 Signed i32 Accumulators — 2-Phase Sync RMW)</text>
+<text x="56" y="618" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Partitioned into PE_R x PE_C independent banks: exact 16-entry bank depth -&gt; replaces 24,576 flops with DP16KD!</text>
+<text x="56" y="633" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Phase 0 (ACC_RD): read PE_R*PE_C accumulators in parallel; Phase 1 (ACC_WR): accumulate int8*int8 -&gt; i32 &amp; writeback</text>
+<text x="56" y="648" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Exact wrapping 32-bit integer arithmetic is associative &amp; commutative -&gt; bit-identical BKART2 for ANY PE_R x PE_C</text>
+<text x="56" y="663" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Safe no-overflow bound proved in XlArrayTiling.lean: for K &lt;= 64, |acc| &lt;= 64 * 128^2 = 1,048,576 &lt; 2^20 &lt;&lt; 2^31</text>
+<polyline points="214,445 238,445" fill="none" stroke="#4CC9F0" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<polyline points="437,350 437,368" fill="none" stroke="#4CC9F0" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<polyline points="437,564 437,582" fill="none" stroke="#00E5A3" stroke-width="1.8" marker-end="url(#arr-green)"/>
+<rect x="680" y="224" width="572" height="490" rx="9" fill="#1C222E" stroke="#A78BFA" stroke-width="1.5"/>
+<rect x="680" y="224" width="572" height="28" rx="9" fill="#0D1119" fill-opacity="0.78"/>
+<line x1="680" y1="252" x2="1252" y2="252" stroke="#A78BFA" stroke-width="1" opacity="0.5"/>
+<text x="692" y="243" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#A78BFA" text-anchor="start">XL_GFX ENGINE — PINNED IEEE-754 BINARY32 SIMD (XlGfxPinnedFp.lean)</text>
+<rect x="698" y="266" width="536" height="86" rx="6" fill="#242C3B" stroke="#4CC9F0" stroke-width="1.4"/>
+<text x="708" y="285" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">1. Snapshot-Before-Store Strided Lane Buffer (Aliasing Safety)</text>
+<text x="708" y="302" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Reads all 4 lanes of srcA, srcB, and old dst BEFORE writing any destination lane</text>
+<text x="708" y="317" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Proved (madd4_mem_aliasing_invariant): overlapping src/dst matches Rust scalar oracle</text>
+<text x="708" y="332" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Supports arbitrary byte stride (stride=0 -&gt; dense 4B) with checked MemOob</text>
+<rect x="698" y="368" width="536" height="152" rx="8" fill="#181F2C" stroke="#A78BFA" stroke-width="1.6"/>
+<text x="712" y="390" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#A78BFA" text-anchor="start">2. W-LANE VECTOR ARITHMETIC UNIT (W = 1, 2, 4, OR CHUNKED)</text>
+<rect x="712" y="402" width="228" height="21" rx="4" fill="#242C3B" stroke="#A78BFA" stroke-width="1.0"/>
+<text x="722" y="416" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#F0F4F8" text-anchor="start">Lane 0: fmul_rne(a[0], b[0]) -&gt; p0</text>
+<rect x="960" y="402" width="260" height="21" rx="4" fill="#242C3B" stroke="#00E5A3" stroke-width="1.0"/>
+<text x="970" y="416" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">Non-fused fadd_rne(p0, c[0]) [NO FMA]</text>
+<polyline points="940,412.5 960,412.5" fill="none" stroke="#A78BFA" stroke-width="1.3" marker-end="url(#arr-violet)"/>
+<rect x="712" y="429" width="228" height="21" rx="4" fill="#242C3B" stroke="#A78BFA" stroke-width="1.0"/>
+<text x="722" y="443" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#F0F4F8" text-anchor="start">Lane 1: fmul_rne(a[1], b[1]) -&gt; p1</text>
+<rect x="960" y="429" width="260" height="21" rx="4" fill="#242C3B" stroke="#00E5A3" stroke-width="1.0"/>
+<text x="970" y="443" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">Non-fused fadd_rne(p1, c[1]) [NO FMA]</text>
+<polyline points="940,439.5 960,439.5" fill="none" stroke="#A78BFA" stroke-width="1.3" marker-end="url(#arr-violet)"/>
+<rect x="712" y="456" width="228" height="21" rx="4" fill="#242C3B" stroke="#A78BFA" stroke-width="1.0"/>
+<text x="722" y="470" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#F0F4F8" text-anchor="start">Lane 2: fmul_rne(a[2], b[2]) -&gt; p2</text>
+<rect x="960" y="456" width="260" height="21" rx="4" fill="#242C3B" stroke="#00E5A3" stroke-width="1.0"/>
+<text x="970" y="470" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">Non-fused fadd_rne(p2, c[2]) [NO FMA]</text>
+<polyline points="940,466.5 960,466.5" fill="none" stroke="#A78BFA" stroke-width="1.3" marker-end="url(#arr-violet)"/>
+<rect x="712" y="483" width="228" height="21" rx="4" fill="#242C3B" stroke="#A78BFA" stroke-width="1.0"/>
+<text x="722" y="497" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#F0F4F8" text-anchor="start">Lane 3: fmul_rne(a[3], b[3]) -&gt; p3</text>
+<rect x="960" y="483" width="260" height="21" rx="4" fill="#242C3B" stroke="#00E5A3" stroke-width="1.0"/>
+<text x="970" y="497" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="400" fill="#D0D9E6" text-anchor="start">Non-fused fadd_rne(p3, c[3]) [NO FMA]</text>
+<polyline points="940,493.5 960,493.5" fill="none" stroke="#A78BFA" stroke-width="1.3" marker-end="url(#arr-violet)"/>
+<rect x="698" y="536" width="536" height="86" rx="6" fill="#242C3B" stroke="#FFC857" stroke-width="1.4"/>
+<text x="708" y="555" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">3. Pinned Left-Fold Reduction Tree &amp; Canonical NaN Gate</text>
+<text x="708" y="572" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• dot4 / mat4_mul ALWAYS reduce as (((p0 + p1) + p2) + p3) — NEVER unpinned vfredusum!</text>
+<text x="708" y="587" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Constructive counterexample (unpinned_reduction_diverges) proves pairwise != left-fold</text>
+<text x="708" y="602" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="400" fill="#D0D9E6" text-anchor="start">• Every NaN result canonicalized to 0x7fc00000 (canonicalizeNaN_idempotent)</text>
+<rect x="698" y="636" width="536" height="62" rx="6" fill="#181F2C" stroke="#00E5A3" stroke-width="1.4"/>
+<text x="708" y="655" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#F0F4F8" text-anchor="start">Formal Lane-Width Invariance (0 sorry)</text>
+<text x="708" y="672" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">• Proved: dot4_simdW, madd4_simdW, mat4MulVec4_simd, mat4MulMat4_simd == scalar</text>
+<text x="708" y="687" font-family="DejaVu Sans, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#D0D9E6" text-anchor="start">• Future bilisa/3: explicit mandatory gfx.fma4 (never optional compiler contraction)</text>
+<polyline points="340,200 340,224" fill="none" stroke="#4CC9F0" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+<text x="376" y="215" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#4CC9F0" text-anchor="middle">custom-2</text>
+<polyline points="960,200 960,224" fill="none" stroke="#A78BFA" stroke-width="1.8" marker-end="url(#arr-violet)"/>
+<text x="998" y="215" font-family="DejaVu Sans Mono, Menlo, Consolas, ui-monospace, monospace" font-size="9.8" font-weight="600" fill="#A78BFA" text-anchor="middle">custom-0</text>
+<polyline points="966,352 966,368" fill="none" stroke="#A78BFA" stroke-width="1.8" marker-end="url(#arr-violet)"/>
+<polyline points="966,520 966,536" fill="none" stroke="#FFC857" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+</svg>

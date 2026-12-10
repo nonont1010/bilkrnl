@@ -103,6 +103,11 @@
    "group": "docs/isa"
   },
   {
+   "path": "docs/isa/MICROARCHITECTURE.md",
+   "title": "BilISA / Crucible Micro-Architecture Specification",
+   "group": "docs/isa"
+  },
+  {
    "path": "docs/isa/PARITY.md",
    "title": "BilISA digest parity (path-tagged)",
    "group": "docs/isa"
@@ -135,6 +140,26 @@
   {
    "path": "docs/research/2026-12-03-fpga-devboard-spike.md",
    "title": "Research spike — FPGA development boards for SoftISA / BilISA",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-08-crucible-architecture-fit-and-performance.md",
+   "title": "Crucible Architecture Fit and High-Performance Design",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-08-crucible-ml-scaling-and-security-critique.md",
+   "title": "Crucible ML/AI Scaling, Dual-Chamber Ping-Pong Tradeoffs, and Adversarial Security Critique",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-09-crucible-design-space-model.md",
+   "title": "Crucible Design-Space Model",
+   "group": "docs/research"
+  },
+  {
+   "path": "docs/research/2026-12-09-groebner-fan-chambers-pingpong.md",
+   "title": "Gröbner-Fan Regimes for Crucible Chamber Layout and Ping-Pong Zeroize",
    "group": "docs/research"
   },
   {
@@ -390,6 +415,11 @@
   {
    "path": "tools/bilvis/README.md",
    "title": "bilvis — visual SoftISA / Crucible debugger",
+   "group": "tools"
+  },
+  {
+   "path": "tools/crucible-sim/README.md",
+   "title": "crucible-sim",
    "group": "tools"
   }
  ]

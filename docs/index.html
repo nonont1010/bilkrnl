@@ -136,29 +136,47 @@
       <img src="assets/logo.svg" alt="bilkrnl hero banner" />
       <h1>bilkrnl</h1>
       <p class="lede">
-        UEFI-bootable research kernel: deterministic soft-ISA enclaves, capability poset/ratchet,
-        and a blast chamber that disposes memory then ratifies results with no trust that the run was safe.
+        UEFI-bootable research kernel &amp; Crucible zero-trust blast chamber: deterministic BilISA / SoftISA enclaves,
+        post-commit <code>XL_SYS</code> / <code>XL_GFX</code> accelerators, formal <code>bil</code> + Lean 4 proofs,
+        and mandatory constant-window dispose-before-ratify.
       </p>
       <div class="stats">
-        <span class="pill ok">1A interpreter</span>
-        <span class="pill ok">2C chamber</span>
-        <span class="pill">1C SoftISA (opt-in)</span>
-        <span class="pill">TC-01..16</span>
+        <span class="pill ok">BilISA / Crucible</span>
+        <span class="pill ok">6 bil specs + 44 Lean 4 theorems</span>
+        <span class="pill">XL_SYS + XL_GFX</span>
+        <span class="pill">Dual-Chamber Ping-Pong</span>
         <span class="pill">aarch64 virt</span>
       </div>
       <div class="actions">
-        <a class="btn primary" href="https://github.com/nonont1010/bilkrnl">GitHub</a>
+        <a class="btn primary" href="crucible-simulator.html">⚡ Crucible Simulator</a>
+        <a class="btn primary" href="view.html?p=docs/isa/MICROARCHITECTURE.md">Micro-Architecture</a>
         <a class="btn primary" href="docs.html">Docs hub</a>
+        <a class="btn" href="https://github.com/nonont1010/bilkrnl">GitHub</a>
+        <a class="btn" href="view.html?p=docs/research/2026-12-08-crucible-ml-scaling-and-security-critique.md">ML Scaling &amp; Critique</a>
         <a class="btn" href="view.html?p=docs/usermanual/README.md">User manual</a>
-        <a class="btn" href="view.html?p=docs/ARCHITECTURE.md">Architecture</a>
-        <a class="btn" href="view.html?p=docs/SOFTISA.md">SoftISA</a>
         <button class="btn" type="button" id="copy-install">Copy install</button>
       </div>
     </header>
 
     <section>
-      <h2>Visual architecture &amp; workflows</h2>
+      <h2>Visual architecture, CPU layouts &amp; workflows</h2>
       <div class="gallery" id="gallery">
+        <figure class="card" data-tags="uarch cpu core isa">
+          <img src="assets/examples/cpu-layout-pipelined-core.svg" alt="Phase 3 non-speculative pipelined scalar core layout" />
+          <p>Phase 3 Non-Speculative Pipelined Core (Burch–Dill proved)</p>
+        </figure>
+        <figure class="card" data-tags="uarch cpu xl silicon">
+          <img src="assets/examples/cpu-layout-xl-compute-tile.svg" alt="Post-commit XL_SYS banked BRAM systolic and XL_GFX pinned-FP SIMD layout" />
+          <p>Post-Commit <code>XL_SYS</code> (Banked BRAM) &amp; <code>XL_GFX</code> (Pinned-FP SIMD)</p>
+        </figure>
+        <figure class="card" data-tags="chamber uarch security silicon">
+          <img src="assets/examples/cpu-layout-dual-chamber-soc.svg" alt="Dual-chamber ping-pong and 64 KiB micro-chamber SoC layout" />
+          <p>Dual-Chamber Ping-Pong &amp; 64 KiB Micro-Chamber SoC</p>
+        </figure>
+        <figure class="card" data-tags="silicon uarch chamber">
+          <img src="assets/examples/cpu-layout-reticle-die.svg" alt="Scaled 400 mm2 5nm K=8 rotating-pool Crucible accelerator die floorplan" />
+          <p>400 mm² @ 5 nm <code>K=8</code> Rotating-Pool Crucible Die Floorplan</p>
+        </figure>
         <figure class="card" data-tags="arch core">
           <img src="assets/examples/architecture.svg" alt="Architecture: host UEFI TCB SoftISA enclave chamber" />
           <p>Host → UEFI → TCB → SoftISA / Enclave / Chamber</p>
@@ -184,9 +202,11 @@
 
     <section>
       <h2>Capability explorer</h2>
-      <input id="search" type="search" placeholder="Filter: chamber, isa, verify, uefi…" aria-label="Filter capabilities" />
+      <input id="search" type="search" placeholder="Filter: uarch, silicon, chamber, isa, verify, caps…" aria-label="Filter capabilities" />
       <div class="filter-row" id="filters">
         <button type="button" class="active" data-filter="all">all</button>
+        <button type="button" data-filter="uarch">uarch</button>
+        <button type="button" data-filter="silicon">silicon</button>
         <button type="button" data-filter="arch">arch</button>
         <button type="button" data-filter="isa">isa</button>
         <button type="button" data-filter="chamber">chamber</button>
@@ -209,6 +229,11 @@ sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 inkscape
     <section>
       <h2>Documentation hub</h2>
       <div class="docs">
+        <a class="doc-link" href="crucible-simulator.html">⚡ Crucible Simulator<span>Timing diagrams · Ping-pong · Silicon scaling</span></a>
+        <a class="doc-link" href="design-explorer.html">📊 Design-Space Explorer<span>Power · Die area · Latency · Heat sweeps</span></a>
+        <a class="doc-link" href="view.html?p=docs/isa/MICROARCHITECTURE.md">MICROARCHITECTURE<span>Pipeline · XL tiles · SoC · Reticle die</span></a>
+        <a class="doc-link" href="view.html?p=docs/research/2026-12-08-crucible-ml-scaling-and-security-critique.md">ML Scaling &amp; Security Critique<span>K-bank pool · Timing leak · Red-team review</span></a>
+        <a class="doc-link" href="view.html?p=docs/isa/BILISA-GRAPHICS.md">BilISA Graphics Gallery<span>All SVG/PNG CPU &amp; ISA diagrams</span></a>
         <a class="doc-link" href="view.html?p=docs/PURPOSE.md">PURPOSE<span>Why this exists</span></a>
         <a class="doc-link" href="view.html?p=docs/ARCHITECTURE.md">ARCHITECTURE<span>Contracts &amp; flow</span></a>
         <a class="doc-link" href="view.html?p=docs/SOFTISA.md">SOFTISA<span>Instruction set datasheet</span></a>
@@ -220,8 +245,7 @@ sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 inkscape
         <a class="doc-link" href="usermanual/">User manual<span>Operator path</span></a>
         <a class="doc-link" href="view.html?p=docs/roadmap/1c-softcpu.md">1C roadmap<span>Soft-CPU / MMIO</span></a>
         <a class="doc-link" href="view.html?p=docs/TOOLING.md">TOOLING<span>diagrams-as-code · lumagrid</span></a>
-        <a class="doc-link" href="view.html?p=docs/roadmap/bil-integration.md">bil integration<span>Bounded Invariant Logic</span></a>
-        <a class="doc-link" href="https://github.com/nonont1010/bilkrnl/blob/main/specs/bil/enclave_chamber.bil">enclave_chamber.bil<span>Model-checked lifecycle</span></a>
+        <a class="doc-link" href="https://github.com/nonont1010/bilkrnl/blob/main/specs/bil/dual_chamber_pingpong.bil">dual_chamber_pingpong.bil<span>Model-checked ping-pong + scrub</span></a>
       </div>
     </section>
 

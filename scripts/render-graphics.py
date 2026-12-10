@@ -71,6 +71,7 @@ from docs.diagrams import (
     verify_tiers,
 )
 from docs.diagrams.brand_tron_corn import render_brand
+from docs.diagrams.cpu_layouts import render_all_cpu_layouts
 
 ROOT = Path(%r)
 EXAMPLES = ROOT / "docs" / "assets" / "examples"
@@ -91,6 +92,7 @@ bilisa_cpu_model.render(EXAMPLES, "bilisa-cpu-model")
 bilisa_isa_map.render(EXAMPLES, "bilisa-isa-map")
 bilisa_architecture.render(EXAMPLES, "bilisa-architecture")
 bilisa_microarchitecture.render(EXAMPLES, "bilisa-microarchitecture")
+render_all_cpu_layouts(EXAMPLES)
 
 # TRON neon techno-corn brand (custom SVG; not diagrams-as-code shapes)
 render_brand(ASSETS, ROOT_ASSETS, ICONS)

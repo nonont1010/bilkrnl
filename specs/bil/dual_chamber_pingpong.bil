@@ -1,0 +1,242 @@
+// ============================================================================
+// Dual-Chamber Ping-Pong + Constant-Window Dirty-Page Zeroize Specification
+//
+// Models two physically isolated Crucible chambers (Chamber A and Chamber B)
+// sharing a single high-throughput compute fabric (XL_SYS / XL_GFX / scalar)
+// and host bus. While Chamber A drains/zeroizes, Chamber B executes on the
+// compute fabric (hiding dispose latency without violating single-flight
+// isolation per chamber).
+//
+// Side-channel mitigation (Timing Non-Interference):
+//   Naive dirty-page zeroize leaks secret-dependent memory footprint via
+//   variable scrub duration. This model enforces a constant-window scrub
+//   (`pad_rem >= dirty`): every dirty page is scrubbed, and the zeroize
+//   window always runs to the fixed ceiling (`W_MAX`) so completion time is
+//   independent of how many pages the guest touched.
+//
+// Run:
+//   bil check specs/bil/dual_chamber_pingpong.bil
+//   bil verify specs/bil/dual_chamber_pingpong.bil
+//   bil model-check specs/bil/dual_chamber_pingpong.bil
+// ============================================================================
+
+type ChamberPhase = Idle | Loading | Running | Done | Zeroizing | ZeroVerified
+type FabricOwner  = OwnerNone | OwnerA | OwnerB
+
+// Pure admission & scaling theorems (proved by Z3 via `bil verify`)
+
+// Chamber A may enter Running while Chamber B is in any non-Running phase
+// (including Zeroizing or ZeroVerified), provided the shared fabric is free
+// and Chamber A has finished loading.
+fn can_pingpong_run_a(
+  phase_a: ChamberPhase,
+  phase_b: ChamberPhase,
+  owner: FabricOwner
+) -> Bool
+  ensures result <=> (phase_a == Loading && phase_b != Running && owner == OwnerNone)
+=
+  phase_a == Loading && phase_b != Running && owner == OwnerNone
+
+// Constant-window padded scrub clocks (8-way bank-parallel scrub):
+// depends only on max_pages, NEVER on dirty_pages (for 0 <= dirty_pages <= max_pages).
+// For 4 KiB pages at 64 clocks/page/bank (8 banks @ 64-bit write width), 1 page = 64 clks.
+fn padded_scrub_clocks_8bank(dirty_pages: Int, max_pages: Int) -> Int
+  requires dirty_pages >= 0 && dirty_pages <= max_pages
+           && max_pages >= 1 && max_pages <= 1024
+  ensures  result >= dirty_pages * 64
+           && result == max_pages * 64
+=
+  max_pages * 64
+
+// Timing non-interference lemma: two runs touching different dirty page counts
+// d1 != d2 incur the exact same padded scrub duration.
+fn padded_scrub_noninterfering(d1: Int, d2: Int, max_pages: Int) -> Bool
+  requires d1 >= 0 && d1 <= max_pages && d2 >= 0 && d2 <= max_pages
+           && max_pages >= 1 && max_pages <= 1024
+  ensures  result == true
+=
+  padded_scrub_clocks_8bank(d1, max_pages) == padded_scrub_clocks_8bank(d2, max_pages)
+
+// K-bank rotating SRAM pool: K-1 banks serve compute while 1 bank scrubs.
+// Proves rotating pool strictly dominates naive 2x dual-chamber for K >= 3
+// (e.g. K=8 -> 7 active compute banks + 1 scrubbing bank vs K=2 -> 1 active + 1 scrubbing).
+fn rotating_pool_active_banks(k_banks: Int) -> Int
+  requires k_banks >= 2 && k_banks <= 32
+  ensures  result == k_banks - 1
+           && result >= 1
+           && (k_banks >= 4 => result * 4 >= k_banks * 3)
+           && (k_banks >= 8 => result * 8 >= k_banks * 7)
+=
+  k_banks - 1
+
+// ============================================================================
+// Dual-Chamber Ping-Pong State Machine (Model-Checked)
+// ============================================================================
+system DualChamberPingPong {
+  state owner: FabricOwner = OwnerNone
+
+  // Chamber A state
+  state phase_a: ChamberPhase = Idle
+  state dirty_a: Int = 0
+  state clean_intact_a: Bool = true
+  state zv_a: Bool = true
+  state ratified_a: Bool = false
+  state pad_rem_a: Int = 0
+
+  // Chamber B state
+  state phase_b: ChamberPhase = Idle
+  state dirty_b: Int = 0
+  state clean_intact_b: Bool = true
+  state zv_b: Bool = true
+  state ratified_b: Bool = false
+  state pad_rem_b: Int = 0
+
+  // --- Core Cross-Chamber Isolation & Safety Invariants ---
+
+  // Shared compute fabric mutual exclusion: A and B never execute simultaneously.
+  invariant ComputeFabricMutex:
+    !(phase_a == Running && phase_b == Running)
+
+  // Fabric owner token matches the currently Running chamber exactly.
+  invariant OwnerMatchesRunner:
+    (owner == OwnerA <=> phase_a == Running)
+    && (owner == OwnerB <=> phase_b == Running)
+    && (owner == OwnerNone <=> (phase_a != Running && phase_b != Running))
+
+  // Zero cross-chamber leakage: any Idle or ZeroVerified chamber has strictly
+  // zero dirty pages, clean untouched pages, and verified-zero status.
+  invariant NoResidualStateA:
+    (phase_a == Idle || phase_a == ZeroVerified) => (dirty_a == 0 && clean_intact_a && zv_a && pad_rem_a == 0)
+
+  invariant NoResidualStateB:
+    (phase_b == Idle || phase_b == ZeroVerified) => (dirty_b == 0 && clean_intact_b && zv_b && pad_rem_b == 0)
+
+  // Dirty-page bitmap soundness: untouched pages never lose their zero invariant.
+  invariant CleanPagesIntact:
+    clean_intact_a && clean_intact_b
+
+  // Constant-window scrub invariant: remaining padded ticks always dominate
+  // remaining dirty pages during Zeroizing (no premature exit, no timing leak).
+  invariant ConstantWindowA:
+    (phase_a == Zeroizing) => (pad_rem_a >= dirty_a && !zv_a && !ratified_a)
+
+  invariant ConstantWindowB:
+    (phase_b == Zeroizing) => (pad_rem_b >= dirty_b && !zv_b && !ratified_b)
+
+  // Crucible ratify gate: neither chamber may ratify until ZeroVerified & clean.
+  invariant RatifyAfterZeroizeA:
+    ratified_a => (phase_a == ZeroVerified && zv_a && dirty_a == 0 && clean_intact_a)
+
+  invariant RatifyAfterZeroizeB:
+    ratified_b => (phase_b == ZeroVerified && zv_b && dirty_b == 0 && clean_intact_b)
+
+  // Active phases never falsely claim zero_verified.
+  invariant ActiveNotZeroVerified:
+    ((phase_a == Loading || phase_a == Running || phase_a == Done || phase_a == Zeroizing) => !zv_a)
+    && ((phase_b == Loading || phase_b == Running || phase_b == Done || phase_b == Zeroizing) => !zv_b)
+
+  // Counter bounds for finite-state completeness.
+  invariant CountersBounded:
+    dirty_a >= 0 && dirty_a <= 2 && pad_rem_a >= 0 && pad_rem_a <= 2
+    && dirty_b >= 0 && dirty_b <= 2 && pad_rem_b >= 0 && pad_rem_b <= 2
+
+  // --- LTL Temporal Liveness Properties (under weak fairness across all A/B interleavings) ---
+  // Note: Exact hardware scrub clock latency is proved by Z3 in `padded_scrub_clocks_8bank`;
+  // here we verify all asynchronous interleavings between Chamber A and Chamber B cannot
+  // deadlock or starve either chamber's run or zeroize completion.
+  temporal ZeroizeCompletesA: (phase_a == Zeroizing) ~> (phase_a == ZeroVerified)
+  temporal ZeroizeCompletesB: (phase_b == Zeroizing) ~> (phase_b == ZeroVerified)
+  temporal RunCompletesA:     (phase_a == Running)   ~> (phase_a == Done)
+  temporal RunCompletesB:     (phase_b == Running)   ~> (phase_b == Done)
+
+  transition
+    // ===================== CHAMBER A =====================
+    // A1. Host loads image into clean Idle Chamber A (may overlap with B Running or Zeroizing)
+     phase_a == Idle && zv_a && dirty_a == 0 ->
+       phase_a := Loading, zv_a := false, ratified_a := false
+
+    // A2. Dispatch Chamber A onto compute fabric (allowed while B is Zeroizing/Idle/Done/Loading/ZeroVerified)
+  [] phase_a == Loading && owner == OwnerNone && phase_b != Running ->
+       phase_a := Running, owner := OwnerA
+
+    // A3. Guest A dirties another page while running (bounded to 2 pages in finite model)
+  [] phase_a == Running && owner == OwnerA && dirty_a < 2 ->
+       dirty_a := dirty_a + 1
+
+    // A4. Guest A finishes run and releases compute fabric (B can immediately start!)
+  [] phase_a == Running && owner == OwnerA ->
+       phase_a := Done, owner := OwnerNone
+
+    // A5. Host starts constant-window dirty-page zeroize on Chamber A (fixed pad_rem_a := 2)
+  [] phase_a == Done ->
+       phase_a := Zeroizing, pad_rem_a := 2
+
+    // A6. Chamber A scrub tick: scrub a dirty page if any remain, always decrement fixed window
+  [] phase_a == Zeroizing && pad_rem_a > 0 && dirty_a > 0 ->
+       dirty_a := dirty_a - 1, pad_rem_a := pad_rem_a - 1
+
+    // A7. Chamber A padding tick: dirty pages already clean, finish constant window (no timing leak)
+  [] phase_a == Zeroizing && pad_rem_a > 0 && dirty_a == 0 ->
+       pad_rem_a := pad_rem_a - 1
+
+    // A8. Chamber A zeroize completes and asserts zero_verified
+  [] phase_a == Zeroizing && pad_rem_a == 0 && dirty_a == 0 ->
+       phase_a := ZeroVerified, zv_a := true
+
+    // A9. Host ratifies Chamber A BKART2 digest after ZeroVerified
+  [] phase_a == ZeroVerified && zv_a && dirty_a == 0 && !ratified_a ->
+       ratified_a := true
+
+    // A10. Chamber A recycles back to clean Idle
+  [] phase_a == ZeroVerified && zv_a && dirty_a == 0 && ratified_a ->
+       phase_a := Idle, ratified_a := false
+
+    // ===================== CHAMBER B =====================
+    // B1. Host loads image into clean Idle Chamber B
+  [] phase_b == Idle && zv_b && dirty_b == 0 ->
+       phase_b := Loading, zv_b := false, ratified_b := false
+
+    // B2. Dispatch Chamber B onto compute fabric (ping-pong overlap while A is Zeroizing!)
+  [] phase_b == Loading && owner == OwnerNone && phase_a != Running ->
+       phase_b := Running, owner := OwnerB
+
+    // B3. Guest B dirties another page while running
+  [] phase_b == Running && owner == OwnerB && dirty_b < 2 ->
+       dirty_b := dirty_b + 1
+
+    // B4. Guest B finishes run and releases compute fabric
+  [] phase_b == Running && owner == OwnerB ->
+       phase_b := Done, owner := OwnerNone
+
+    // B5. Host starts constant-window dirty-page zeroize on Chamber B (fixed pad_rem_b := 2)
+  [] phase_b == Done ->
+       phase_b := Zeroizing, pad_rem_b := 2
+
+    // B6. Chamber B scrub tick with dirty page
+  [] phase_b == Zeroizing && pad_rem_b > 0 && dirty_b > 0 ->
+       dirty_b := dirty_b - 1, pad_rem_b := pad_rem_b - 1
+
+    // B7. Chamber B constant-window padding tick
+  [] phase_b == Zeroizing && pad_rem_b > 0 && dirty_b == 0 ->
+       pad_rem_b := pad_rem_b - 1
+
+    // B8. Chamber B zeroize completes and asserts zero_verified
+  [] phase_b == Zeroizing && pad_rem_b == 0 && dirty_b == 0 ->
+       phase_b := ZeroVerified, zv_b := true
+
+    // B9. Host ratifies Chamber B BKART2 digest after ZeroVerified
+  [] phase_b == ZeroVerified && zv_b && dirty_b == 0 && !ratified_b ->
+       ratified_b := true
+
+    // B10. Chamber B recycles back to clean Idle
+  [] phase_b == ZeroVerified && zv_b && dirty_b == 0 && ratified_b ->
+       phase_b := Idle, ratified_b := false
+}
+
+// Sanity checks for pure functions
+assert can_pingpong_run_a(Loading, Zeroizing, OwnerNone) == true
+assert can_pingpong_run_a(Loading, Running, OwnerB) == false
+assert padded_scrub_noninterfering(0, 256, 256) == true
+assert padded_scrub_clocks_8bank(3, 256) == 16384
+assert rotating_pool_active_banks(2) == 1
+assert rotating_pool_active_banks(8) == 7
