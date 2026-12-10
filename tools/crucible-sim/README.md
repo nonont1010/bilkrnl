@@ -20,3 +20,5 @@ Files: `model.py` (analytic model), `des.py` (event simulation), `sim.py` (CLI).
   warm-up completion to the last arrival. A Poisson `--load` at or above 1 gives latencies that grow with `--jobs`.
 - `--trace FILE`: whitespace-separated run times in µs at 1 GHz, replayed in order.
 - `optimise` samples the grid at random (seeded) above `--max-evals`.
+
+`bench_onnx.py` (optional; needs onnx, onnxruntime, numpy) profiles and times a QOperator int8 ONNX model and projects it onto the model. See `docs/research/2026-12-10-resnet50-int8-benchmark.md`.
