@@ -37,10 +37,11 @@ integrate_device() {
   mkdir -p "$SRC/include/hw/misc"
   # Device + SoftISA sources into hw/misc/
   for f in bil-softcpu.c bil_isa.c bil_isa.h sha256.c sha256.h bil_softcpu_regs.h \
-    bil_mmio_link.c bil_mmio_link.h; do
+    bil_mmio_link.c bil_mmio_link.h bil-bilisa.c bil_bilisa.c bil_bilisa.h; do
     cp -f "$DEV_SRC/$f" "$SRC/hw/misc/$f"
   done
   cp -f "$DEV_SRC/include/hw/misc/bil_softcpu.h" "$SRC/include/hw/misc/bil_softcpu.h"
+  cp -f "$DEV_SRC/include/hw/misc/bil_bilisa_dev.h" "$SRC/include/hw/misc/bil_bilisa_dev.h"
 
   # meson.build
   if ! grep -q "CONFIG_BIL_SOFTCPU" "$SRC/hw/misc/meson.build"; then
@@ -54,6 +55,12 @@ integrate_device() {
     sed -i "s/'bil_isa.c', 'sha256.c'/'bil_isa.c', 'sha256.c', 'bil_mmio_link.c'/" \
       "$SRC/hw/misc/meson.build"
     log "Added bil_mmio_link.c to meson.build"
+  fi
+
+  if ! grep -q "bil-bilisa.c" "$SRC/hw/misc/meson.build"; then
+    sed -i "s/'bil_mmio_link.c'/'bil_mmio_link.c', 'bil-bilisa.c', 'bil_bilisa.c'/" \
+      "$SRC/hw/misc/meson.build"
+    log "Added bil-bilisa to meson.build"
   fi
 
   # Kconfig
@@ -77,6 +84,14 @@ integrate_device() {
     log "Patched hw/arm/virt.c allow-list"
   else
     log "virt.c already allows bil-softcpu"
+  fi
+
+  if ! grep -q "TYPE_BIL_BILISA" "$SRC/hw/arm/virt.c"; then
+    sed -i '/#include "hw\/misc\/bil_softcpu.h"/a #include "hw/misc/bil_bilisa_dev.h"' \
+      "$SRC/hw/arm/virt.c"
+    sed -i '/machine_class_allow_dynamic_sysbus_dev(mc, TYPE_BIL_SOFTCPU);/a\    machine_class_allow_dynamic_sysbus_dev(mc, TYPE_BIL_BILISA);' \
+      "$SRC/hw/arm/virt.c"
+    log "Patched hw/arm/virt.c allow-list (bil-bilisa)"
   fi
 
   # sysbus-fdt binding (required for dynamic instantiate on virt)
