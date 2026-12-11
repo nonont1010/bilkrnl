@@ -21,6 +21,7 @@ Every coefficient below is an assumption or a figure copied from the floorplan d
 | `scrubBpc` | bytes zeroed per clock per scrubber | 64 | 64, 128, 256, 512, 1024, 3072, 8192 |
 | `scrubbers` | scrub engines | 1 | integer 1 – 8 |
 | `macsPerByte` | int8 multiply-accumulates per byte of `jobMiB` | 12500 | 1 – 1e7, log |
+| `arrayUtil` | share of array MACs doing useful work while a job computes | 1.0 | 0.05 – 1, step 0.01 |
 | `jobMiB` | tenant image + data footprint | 1 | 0.0625 – 64, log |
 | `hostGBs` | host link bandwidth (GB/s) | 64 | 16 – 256, step 16 |
 | `cooling` | `passive`, `air`, `coldplate` | `air` | choice |
@@ -51,9 +52,9 @@ Voltage: `V = 0.55 + 0.2·clockGHz`. Dynamic energy scale `e = energyScale · (V
 ### Time (seconds)
 
 - `tScrub = groupMiB · 2^20 / bpc / (clockGHz·1e9)` (constant window: independent of what the guest touched)
-- `tRun = macsPerByte · jobMiB · 2^20 / (jobTiles · 16384 · clockGHz·1e9)` (every tile 128×128 and fully fed; linear speed-up assumed)
+- `tRun = macsPerByte · jobMiB · 2^20 / (jobTiles · 16384 · clockGHz·1e9 · arrayUtil)` (128×128 tiles; linear speed-up assumed). A busy tile draws full compute power whatever `arrayUtil` is; `sramDyn` and `tops` are multiplied by `arrayUtil`. The [ResNet-50 benchmark](2026-12-10-resnet50-int8-benchmark.md) puts it between 0.18 and 0.78
 
-Loading and computing take equal time when `macsPerByte = jobTiles · 16384 · clockGHz·1e9 / (hostGBs·1e9)`: 4096 at the defaults. Below that, one-job-at-a-time loading leaves the tiles waiting. The default 12500 assumes heavy reuse of on-die weights.
+Loading and computing take equal time when `macsPerByte = jobTiles · 16384 · clockGHz·1e9 · arrayUtil / (hostGBs·1e9)`: 4096 at the defaults. Below that, one-job-at-a-time loading leaves the tiles waiting. The default 12500 assumes heavy reuse of on-die weights.
 - `tLoad = jobMiB · 2^20 / (hostGBs · 1e9)`
 - `latency = tLoad + tRun + tScrub` (ratify happens only after `ZERO_VERIFIED`, so ping-pong does not hide scrub from latency)
 

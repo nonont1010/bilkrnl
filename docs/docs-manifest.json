@@ -163,6 +163,11 @@
    "group": "docs/research"
   },
   {
+   "path": "docs/research/2026-12-10-resnet50-int8-benchmark.md",
+   "title": "ResNet-50 int8: Does a Real Model Fit the Crucible Niche?",
+   "group": "docs/research"
+  },
+  {
    "path": "docs/roadmap/1c-softcpu.md",
    "title": "Milestone 1C — Custom soft-CPU",
    "group": "docs/roadmap"

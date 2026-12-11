@@ -22,6 +22,7 @@
     choice('scrubBpc', 'Scrub width', 'B/clk', 64, [64, 128, 256, 512, 1024, 3072, 8192]),
     int('scrubbers', 'Scrub engines', 1, 1, 8),
     range('macsPerByte', 'MACs per job byte', 'MAC/B', 12500, 1, 1e7, 1, true),
+    range('arrayUtil', 'Array utilisation', '', 1, 0.05, 1, 0.01),
     range('jobMiB', 'Job footprint', 'MiB', 1, 0.0625, 64, 0.0625, true),
     range('hostGBs', 'Host link bandwidth', 'GB/s', 64, 16, 256, 16),
     choice('cooling', 'Cooling', '', 'air', ['passive', 'air', 'coldplate']),
@@ -103,7 +104,7 @@
     // Time
     const tScrub = groupMiB * 2 ** 20 / bpc / hz;
     // each 128×128 tile does 16384 MACs per clock
-    const tRun = p.macsPerByte * p.jobMiB * 2 ** 20 / (jobTiles * 16384 * hz);
+    const tRun = p.macsPerByte * p.jobMiB * 2 ** 20 / (jobTiles * 16384 * hz * p.arrayUtil);
     const tLoad = p.jobMiB * 2 ** 20 / (p.hostGBs * 1e9);
     const latency = tLoad + tRun + tScrub;
 
@@ -133,7 +134,7 @@
 
     // Power
     const computeDyn = p.tiles * 6.5 * e * p.clockGHz * fabricUtilisation;
-    const sramDyn = busyTiles * hz * 256 * e * 1e-12;
+    const sramDyn = busyTiles * p.arrayUtil * hz * 256 * e * 1e-12;
     const scrubDyn = throughput * (groupMiB * 2 ** 20 / 8) * 10e-12 * e;
     const clockTree = 0.08 * (a.compute + a.crossbar) / n.logicScale * e * p.clockGHz;
     const leakAt = T => (0.015 * p.sramMiB + 0.05 * (a.compute + a.crossbar + a.scrub + a.io)) *
@@ -157,7 +158,7 @@
     const hotspotC = T + 15 * 6.5 * e * p.clockGHz / (6 * n.logicScale);
 
     // Derived
-    const tops = p.tiles * 32.768 * p.clockGHz * fabricUtilisation;
+    const tops = p.tiles * 32.768 * p.clockGHz * fabricUtilisation * p.arrayUtil;
 
     // Feasibility
     const flags = [];

@@ -14,6 +14,7 @@ PARAMS = {
     "scrubBpc": (64, "choice", None, None, (64, 128, 256, 512, 1024, 3072, 8192)),
     "scrubbers": (1, "int", 1, 8, None),
     "macsPerByte": (12500.0, "float", 1, 1e7, None),
+    "arrayUtil": (1.0, "float", 0.05, 1.0, None),
     "jobMiB": (1.0, "float", 0.0625, 64, None),
     "hostGBs": (64.0, "float", 16, 256, None),
     "cooling": ("air", "choice", None, None, ("passive", "air", "coldplate")),
@@ -85,7 +86,7 @@ def times(params):
         "p": p, "jobTiles": job_tiles, "groupMiB": group, "runners": runners, "bpc": bpc,
         "tScrub": group * 2**20 / bpc / (p["clockGHz"] * 1e9),
         # each 128x128 tile does 16384 MACs per clock
-        "tRun": p["macsPerByte"] * p["jobMiB"] * 2**20 / (job_tiles * 16384 * p["clockGHz"] * 1e9),
+        "tRun": p["macsPerByte"] * p["jobMiB"] * 2**20 / (job_tiles * 16384 * p["clockGHz"] * 1e9 * p["arrayUtil"]),
         "tLoad": p["jobMiB"] * 2**20 / (p["hostGBs"] * 1e9),
     }
 
@@ -139,7 +140,7 @@ def evaluate(params=None, coeffs=None):
     word_j = c["scrubPJPerWord"] * 1e-12 * e
     dyn = {
         "computeDyn": tiles * c["tileW"] * e * clk * fabric,
-        "sramDyn": busy_tiles * clk * 1e9 * 256 * e * c["sramPJPerByte"] * 1e-12,
+        "sramDyn": busy_tiles * p["arrayUtil"] * clk * 1e9 * 256 * e * c["sramPJPerByte"] * 1e-12,
         "scrubDyn": tp * (group * 2**20 / 8) * word_j,
         "clockTree": c["clockTreeWPerMm2"] * (area["compute"] + area["crossbar"]) / NODES[p["node"]][1] * e * clk,
     }
@@ -156,7 +157,7 @@ def evaluate(params=None, coeffs=None):
     power = sum(dyn.values())
     peak = power - dyn["scrubDyn"] + min(scrubbers, groups) * bpc / 8 * word_j * clk * 1e9
 
-    tops = tiles * 32.768 * clk * fabric
+    tops = tiles * 32.768 * clk * fabric * p["arrayUtil"]
 
     flags = []
     if p["jobMiB"] > group:
