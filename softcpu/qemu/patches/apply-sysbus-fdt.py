@@ -29,12 +29,33 @@ static int add_bil_softcpu_node(SysBusDevice *sbdev, void *opaque)
 """
 
 
+def add_bilisa(path: pathlib.Path, text: str) -> int:
+    """Add the bil-bilisa binding on top of the bil-softcpu one (idempotent)."""
+    if "TYPE_BIL_BILISA" not in text:
+        helper = (HELPER.replace("add_bil_softcpu_node", "add_bil_bilisa_node")
+                  .replace("bil-softcpu@", "bil-bilisa@")
+                  .replace('"bil,softcpu"', '"bil,bilisa"'))
+        marker = "static int no_fdt_node(SysBusDevice *sbdev, void *opaque)"
+        bind = "    TYPE_BINDING(TYPE_BIL_SOFTCPU, add_bil_softcpu_node),"
+        inc = '#include "hw/misc/bil_softcpu.h"\n'
+        if marker not in text or bind not in text or inc not in text:
+            print("bil-bilisa anchor not found", file=sys.stderr)
+            return 1
+        text = text.replace(inc, inc + '#include "hw/misc/bil_bilisa_dev.h"\n', 1)
+        text = text.replace(marker, helper.lstrip("\n") + marker, 1)
+        text = text.replace(
+            bind, bind + "\n    TYPE_BINDING(TYPE_BIL_BILISA, add_bil_bilisa_node),", 1)
+    path.write_text(text)
+    print(f"patched {path}")
+    return 0
+
+
 def main() -> int:
     path = pathlib.Path(sys.argv[1])
     text = path.read_text()
     if "TYPE_BINDING(TYPE_BIL_SOFTCPU" in text and "add_bil_softcpu_node" in text:
-        print("sysbus-fdt already patched")
-        return 0
+        print("sysbus-fdt already has bil-softcpu")
+        return add_bilisa(path, text)
     if 'hw/misc/bil_softcpu.h' not in text:
         text = text.replace(
             '#include "hw/uefi/var-service-api.h"\n',
@@ -57,9 +78,7 @@ def main() -> int:
             print("binding anchor not found", file=sys.stderr)
             return 1
         text = text.replace(bind, bind_new, 1)
-    path.write_text(text)
-    print(f"patched {path}")
-    return 0
+    return add_bilisa(path, text)
 
 
 if __name__ == "__main__":

@@ -73,10 +73,33 @@ Verilator or the forked QEMU is missing):
    wrong base, no server) and both negative controls. Needs `litex` (`BIL_LITEX_PYTHON`, default
    `$RTL/.venv-litex/bin/python`); SKIPs loudly otherwise.
 
+## BilISA device (`-device bil-bilisa`)
+
+Same register map as the RTL host bridge (`docs/bilisa-host-bridge.md` in the RTL repo), executed by
+the C body `softcpu/qemu/bil_bilisa.c`, with the same `backend=host:port` forwarding (point it at
+`make -C sim bilisa-mmio-server`). A backend whose `MAGIC` is not `BIL2` is refused.
+
+- 32-bit aligned accesses only. No IRQ line: poll `STATUS`.
+- Commands complete synchronously, so `CLEAR`, `COMMIT`, `RUN` and `DIGEST` are never observed;
+  `RUN` blocks the vCPU until the cycle budget ends it.
+- Properties: `max-pages` (default 16) and `out-depth` (default 4096), as the RTL build parameters.
+- FDT node `bil-bilisa@...`, `compatible = "bil,bilisa"`.
+
+Where it differs from the RTL:
+
+| Case | QEMU model | RTL |
+|------|------------|-----|
+| XL_GFX (`custom-0`) | executes | `IllegalInsn` |
+
+Both scrub all earlier run data on `BEGIN` or `ZEROIZE`. The RTL needs bil-softcpu-rtl#17 or later:
+before it, a smaller `MAX_PAGES` left the previous run's pages readable through `DBG_MEM_DATA`.
+A rejected `BEGIN` differs: the model scrubs at once, the RTL at the next accepted `BEGIN` or
+`ZEROIZE`.
+
 ## Not covered
 
-- **BilISA / RV64.** `bilisa/2` has a different CSR map (`docs/bilisa-host-bridge.md` in the RTL
-  repo) and no QEMU device yet; `bilisa-mmio-server` builds the same server around
-  `bil_bilisa_wb` but only a MAGIC probe is exercised. There is still no RV64 BilISA RTL core.
+- **RV64.** `bil-bilisa` is RV32 `bilisa/2` only. There is no RV64 BilISA RTL core.
+- **BilISA through the LiteX shim.** `tools/litex_mmio_shim.py` checks the SoftISA `MAGIC` and resets
+  with a SoftISA command; it has not been adapted to BilISA.
 - **A board.** The shim exists and is sim-proven; no physical board, bitstream or `litex_server --uart/--udp` run has happened. Expect a slower link (one Etherbone round trip per word) and a first-contact fix or two.
 - **Interrupts / DMA / PCIe passthrough.** None.

@@ -9,6 +9,11 @@ depends: [bil-softcpu-rtl]
 **Status:** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
 
+## Resume here (2026-12-10)
+
+- BilISA QEMU device (bilkrnl#65) and the RTL residue fix (bil-softcpu-rtl#17) are done and merged.
+- Next: ULX3S order + `synth_ecp5` size check (HANDOFF). Nothing else is in progress.
+
 ## 1. Goal & Context
 
 Advance BilISA Crucible past SoftISA-default FPGA wait: soft-emulation (RV32 + draft RV64 + draft XL), RTL sim (DPI, bridges, XL array, LiteX), Spike/QEMU live differentials — without requiring ULX3S silicon yet. SoftISA remains product default (ADR-0003 Proposed). Stock `verify.sh` never requires FPGA/RTL/Spike/QEMU.

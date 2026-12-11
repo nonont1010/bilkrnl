@@ -9,6 +9,8 @@
 #                       tools/litex_mmio_shim.py -> RemoteClient -> litex RemoteServer ->
 #                       Verilator): the path a board uses via `litex_server`. Needs litex
 #                       (BIL_LITEX_PYTHON, default $RTL/.venv-litex/bin/python); else stage 3 SKIPs.
+#   4. BilISA         : `-device bil-bilisa` (C model) vs the same device forwarded to the Verilator
+#                       BilISA RTL, plus the pinned tests/bilisa fixtures on the C model.
 # Needs the sibling bil-softcpu-rtl checkout (BIL_SOFTCPU_RTL=..., default ../bil-softcpu-rtl),
 # verilator, and for step 2 the forked QEMU (./scripts/build-qemu-bil-softcpu.sh). Missing pieces
 # SKIP loudly (exit 0, "NO BRIDGE CLAIM"). Sim only: no board has been used (docs/qemu-board-bridge.md).
@@ -77,4 +79,14 @@ else
       echo "FAIL: injected fault not caught via shim"; exit 1; else echo "ok: injected fault caught via shim"; fi
   fi
 fi
+echo "== 4. BilISA: QEMU bil-bilisa (C model) vs Verilator BilISA RTL =="
+"$QEMU" -device help 2>&1 | grep -q 'name "bil-bilisa"' || skip "QEMU lacks bil-bilisa; rebuild with ./scripts/build-qemu-bil-softcpu.sh"
+make -s -C "$RTL/sim" bilisa-mmio-server >"$tmp/bsrv.log" 2>&1 || { cat "$tmp/bsrv.log"; exit 1; }
+bdiff=(python3 "$ROOT/softcpu/qemu/bridge_diff/qtest_bilisa_diff.py" --qemu "$QEMU"
+  --server "$RTL/sim/build-bilisa-mmio/Vtb_bilisa_wb_top" --vectors "$RTL/tb/bilisa_vectors"
+  --fixtures "$ROOT/tests/bilisa/fixtures")
+"${bdiff[@]}"
+echo "== 4b. negative control (injected bridge fault must FAIL) =="
+if "${bdiff[@]}" --inject >"$tmp/binj.log" 2>&1; then
+  echo "FAIL: injected fault not caught"; exit 1; else echo "ok: injected fault caught"; fi
 echo "BILISA BOARD BRIDGE OK (sim only; no on-silicon claim)"

@@ -8,6 +8,7 @@ C SoftISA + SysBus MMIO device for optional forked QEMU.
 | `bil_bilisa.{h,c}` | BilISA `bilisa/2` second body (RV32I + custom-3 + BKART2 + XL_GFX custom-0; XL_SYS tile under tariff 2) |
 | `sha256.{h,c}` | Digests |
 | `bil-softcpu.c` | `-device bil-softcpu` (`backend=host:port` forwards MMIO to the Verilator/board server) |
+| `bil-bilisa.c` | `-device bil-bilisa`: BilISA `bilisa/2` over `bil_bilisa.c`, same register map and `backend=` as the RTL host bridge |
 | `bil_mmio_link.{h,c}`, `test_mmio_link.c`, `bridge_diff/` | QEMU↔Verilator bridge client + tests (`scripts/bilisa-board-bridge.sh`, incl. the LiteX-shim path, [`docs/qemu-board-bridge.md`](../../docs/qemu-board-bridge.md)) |
 | `bil_softcpu_regs.h` | MMIO offsets (keeps design-only `include/bil_softcpu.h` uncompiled) |
 | `test_bil_isa.c` | PARITY harness |

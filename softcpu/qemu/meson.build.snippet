@@ -1,3 +1,4 @@
 # Append to QEMU hw/misc/meson.build (applied by scripts/build-qemu-bil-softcpu.sh)
 system_ss.add(when: 'CONFIG_BIL_SOFTCPU',
-              if_true: files('bil-softcpu.c', 'bil_isa.c', 'sha256.c', 'bil_mmio_link.c'))
+              if_true: files('bil-softcpu.c', 'bil_isa.c', 'sha256.c', 'bil_mmio_link.c',
+                              'bil-bilisa.c', 'bil_bilisa.c'))
