@@ -1,7 +1,7 @@
 //! Guest MMIO client for QEMU `-device bil-softcpu`.
 //!
 //! Probe: EFI configuration table DTB → `compatible = "bil,softcpu"` → `reg`.
-//! Fallback: interpreter (`blast`) when the device is absent.
+//! Fallback: interpreter (`blast`) when the device is absent or not in the DTB.
 
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::image::BytecodeImage;
@@ -55,26 +55,14 @@ impl Mmio {
     }
 }
 
-/// Well-known platform-bus window on QEMU `virt` (see softcpu/qemu-device.md).
-const PLATFORM_BUS_BASE: u64 = 0x0c00_0000;
-
-/// Locate `bil-softcpu` MMIO base: MAGIC probe at platform-bus +0, else EFI DTB.
+/// Locate `bil-softcpu` MMIO base from the EFI device tree.
+///
+/// Only an address the device tree names is ever read: on stock QEMU `virt` nothing
+/// answers in the empty platform-bus window and a load there is a data abort.
 pub fn probe_mmio_base() -> Option<u64> {
-    // Fast path: forked QEMU places the first dynamic sysbus device at
-    // platform-bus@c000000 + child reg 0 (bil-softcpu@0 → 0x0c000000).
-    let guess = PLATFORM_BUS_BASE;
-    let mmio = Mmio(guess);
-    if unsafe { mmio.r32(OFF_MAGIC) } == MAGIC {
-        return Some(guess);
-    }
-    let dtb = find_dtb()?;
-    let base = find_softcpu_reg(dtb)?;
+    let base = find_softcpu_reg(find_dtb()?)?;
     let mmio = Mmio(base);
-    if unsafe { mmio.r32(OFF_MAGIC) } == MAGIC {
-        Some(base)
-    } else {
-        None
-    }
+    (unsafe { mmio.r32(OFF_MAGIC) } == MAGIC).then_some(base)
 }
 
 fn find_dtb() -> Option<&'static [u8]> {
@@ -105,9 +93,8 @@ fn find_softcpu_reg(dtb: &[u8]) -> Option<u64> {
     let off_struct = u32::from_be_bytes(dtb[8..12].try_into().ok()?) as usize;
     let off_strings = u32::from_be_bytes(dtb[12..16].try_into().ok()?) as usize;
     let mut pos = off_struct;
-    let mut path_depth = 0i32;
+    // QEMU emits `reg` before `compatible`: collect both per node, in either order.
     let mut in_target = false;
-    let mut target_depth = -1i32;
     let mut child_reg_addr: Option<u32> = None;
     let mut platform_base: Option<u64> = None;
 
@@ -120,7 +107,8 @@ fn find_softcpu_reg(dtb: &[u8]) -> Option<u64> {
                 let end = dtb[pos..].iter().position(|&b| b == 0)? + pos;
                 let name = core::str::from_utf8(&dtb[pos..end]).unwrap_or("");
                 pos = (end + 4) & !3;
-                path_depth += 1;
+                in_target = false;
+                child_reg_addr = None;
                 if name.starts_with("platform-bus@") {
                     // parse hex after @
                     if let Some(hex) = name.split('@').nth(1) {
@@ -128,13 +116,7 @@ fn find_softcpu_reg(dtb: &[u8]) -> Option<u64> {
                     }
                 }
             }
-            2 => {
-                // END_NODE
-                if in_target && path_depth == target_depth {
-                    in_target = false;
-                }
-                path_depth -= 1;
-            }
+            2 => {} // END_NODE
             3 => {
                 // PROP
                 if pos + 8 > dtb.len() {
@@ -154,10 +136,13 @@ fn find_softcpu_reg(dtb: &[u8]) -> Option<u64> {
 
                 if pname == "compatible" && pval.windows(11).any(|w| w == b"bil,softcpu") {
                     in_target = true;
-                    target_depth = path_depth;
                 }
-                if in_target && path_depth == target_depth && pname == "reg" && pval.len() >= 4 {
+                if pname == "reg" && pval.len() >= 4 {
                     child_reg_addr = Some(u32::from_be_bytes(pval[0..4].try_into().ok()?));
+                }
+                if let (true, Some(child)) = (in_target, child_reg_addr) {
+                    // Child addresses are offsets into the platform-bus window.
+                    return Some(platform_base? + child as u64);
                 }
             }
             4 => {}
@@ -166,9 +151,7 @@ fn find_softcpu_reg(dtb: &[u8]) -> Option<u64> {
         }
     }
 
-    let child = child_reg_addr? as u64;
-    let base = platform_base.unwrap_or(0x0c00_0000);
-    Some(base + child)
+    None
 }
 
 /// Blast via MMIO device. Returns `None` if MAGIC probe fails.

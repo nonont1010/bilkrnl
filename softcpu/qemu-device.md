@@ -35,7 +35,7 @@ User-facing qdev type `bil-softcpu`, parent `TYPE_SYS_BUS_DEVICE`:
 - `machine_class_allow_dynamic_sysbus_dev(mc, TYPE_BIL_SOFTCPU)` on `virt`
 - FDT binding in `hw/core/sysbus-fdt.c` emits `compatible = "bil,softcpu"`, `reg` = bus base + `0x10000`
 
-Platform bus places the region in the virt platform-bus window; guest reads `reg` from DTB (guest MMIO driver still out of scope).
+Platform bus places the region in the virt platform-bus window; the guest reads `reg` from the DTB. AAVMF passes the DTB on only with `-machine virt,acpi=off`, so run the device that way.
 
 ## Run opt-in
 

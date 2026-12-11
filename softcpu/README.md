@@ -37,7 +37,7 @@ Fixtures: `halt`, `budget_exceed`, `host_escape_e0`, `out_fill_ok` / `out_fill_o
 SOFTCPU=1 ./scripts/run-qemu.sh
 ```
 
-Installs `target/qemu-bil-softcpu/bin/qemu-system-aarch64`. Guest probes MAGIC at platform-bus `0x0c000000` (DTB walk is backup). Expect `softcpu: probed` and `blast: … via softcpu`.
+Installs `target/qemu-bil-softcpu/bin/qemu-system-aarch64`. Guest takes the address from the EFI device tree, then checks MAGIC; it never reads an address the tree does not name. Expect `softcpu: probed` and `blast: … via softcpu`.
 
 ## Non-negotiable contracts
 

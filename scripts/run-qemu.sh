@@ -62,9 +62,16 @@ mkdir -p "$ESP/EFI/BOOT"
 cp "$EFI_SRC" "$ESP/EFI/BOOT/BOOTAA64.EFI"
 cp "$FIRMWARE_VARS_TEMPLATE" "$VARS_COPY"
 
+# The guest finds bil-softcpu through the device tree, and AAVMF only passes the
+# tree on when ACPI is off.
+MACHINE=virt
+if [[ "$SOFTCPU" == "1" ]]; then
+  MACHINE=virt,acpi=off
+fi
+
 ARGS=(
   "$QEMU_BIN"
-  -machine virt
+  -machine "$MACHINE"
   -cpu cortex-a72
   -m 256M
   -nographic
