@@ -163,7 +163,7 @@ Encode/decode: `bilkrnl-core::image::BytecodeImage`.
 | 1A oracle | `bilkrnl-core/src/isa.rs` | Authoritative interpreter |
 | 1C SoftISA body | `softcpu/qemu/bil_isa.{h,c}` | Independent C port; `make -C softcpu/qemu test-isa` |
 | MMIO host sim | `softcpu` crate | Protocol seam; **wraps `Vm`** |
-| Guest opt-in | `SOFTCPU=1` + MAGIC `@ 0x0c000000` | QEMU `-device bil-softcpu` |
+| Guest opt-in | `SOFTCPU=1` (`acpi=off`, address from the device tree, MAGIC check) | QEMU `-device bil-softcpu` |
 | Formal sketch | `specs/bil/softisa_step.bil` | Host-side model (not in UEFI TCB) |
 
 Extend the ISA: [HOWTO — Extend the SoftISA](HOWTO.md#extend-the-softisa). Write programs: [SOFTISA-GUIDE](SOFTISA-GUIDE.md).
