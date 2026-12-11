@@ -71,5 +71,5 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 - Branch `feat/bilisa-qemu-device` (off `main` @ `7761ac6`).
 - Done: `softcpu/qemu/bil-bilisa.c` + build/FDT wiring; `bridge_diff/qtest_bilisa_diff.py`; stage 4 of `scripts/bilisa-board-bridge.sh`; `docs/qemu-board-bridge.md`.
 - Proof: 56 pinned fixtures on the C model; protocol transcript and 280 vectors identical to the Verilator RTL; injected fault caught. Sim only.
-- Open (bil-softcpu-rtl): RTL keeps the previous run's memory after `BEGIN` with fewer `MAX_PAGES`, and `ZEROIZE` still reports `zero_verified=1`. Not fixed. Repro in `docs/qemu-board-bridge.md`.
-- Next: fix that RTL defect; ULX3S order + `synth_ecp5` size check.
+- RTL residue defect found by this work: fixed in bil-softcpu-rtl#17 (`6f2cdf5`).
+- Next: ULX3S order + `synth_ecp5` size check.

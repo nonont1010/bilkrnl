@@ -90,11 +90,11 @@ Where it differs from the RTL:
 | Case | QEMU model | RTL |
 |------|------------|-----|
 | XL_GFX (`custom-0`) | executes | `IllegalInsn` |
-| Memory beyond the new run's `MAX_PAGES` after `BEGIN` or `ZEROIZE` | scrubbed | **keeps the previous run's bytes** |
 
-The second row is an RTL defect found 2026-12-10. After a 2-page run, `BEGIN` with `MAX_PAGES=1`
-clears the dirty-page bits but scrubs only page 0. Page 1 stays readable through `DBG_MEM_DATA`, and
-a following `ZEROIZE` still reports `zero_verified=1`.
+Both scrub all earlier run data on `BEGIN` or `ZEROIZE`. The RTL needs bil-softcpu-rtl#17 or later:
+before it, a smaller `MAX_PAGES` left the previous run's pages readable through `DBG_MEM_DATA`.
+A rejected `BEGIN` differs: the model scrubs at once, the RTL at the next accepted `BEGIN` or
+`ZEROIZE`.
 
 ## Not covered
 
