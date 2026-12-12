@@ -93,3 +93,10 @@ make -C sim bilisa-dpi bilisa-parity wb-all
 # docs: docs/roadmap/3a-bilisa-crucible-evolution.md · docs/isa/PARITY.md · docs/research/2026-12-03-fpga-devboard-spike.md
 # sibling docs: docs/litex-sim.md · docs/bilisa-m5.md
 ```
+
+
+## Resume here (2026-12-11, size check)
+
+- ULX3S-85F size check of an RV64 core (stand-in: CVA6 rv64im, no FPU, from a scratch clone): Yosys `synth_ecp5` gives 18.7k LUT4 + 788 carry cells (about 20.3k of 84k, 24%), 6.6k FF, 16 of 156 multipliers; cache RAMs were blackboxed, so treat it as a floor. nextpnr placement agrees (20,431 / 83,640 COMB); pre-route fmax 29.2 MHz.
+- Routing was still converging when the session paused; the post-route frequency is not recorded yet.
+- Nothing from this check is committed in this repo. Next: record the final numbers in `docs/HANDOFF.md` once routing finishes.

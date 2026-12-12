@@ -73,3 +73,10 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 - Proof: 56 pinned fixtures on the C model; protocol transcript and 280 vectors identical to the Verilator RTL; injected fault caught. Sim only.
 - RTL residue defect found by this work: fixed in bil-softcpu-rtl#17 (`6f2cdf5`).
 - Next: ULX3S order + `synth_ecp5` size check.
+
+## Checkpoint 2026-12-11 (ULX3S-85F size check)
+- Stand-in core: CVA6 rv64im, no FPU, scratch clone (not in this repo). No bilkrnl RV64 RTL exists yet.
+- Yosys `synth_ecp5`: 18.7k LUT4 + 788 carry cells (about 20.3k of 84k, 24%), 6.6k FF, 16 of 156 multipliers. Cache RAMs were blackboxed, so this is a floor.
+- nextpnr-ecp5 (`--85k`, CABGA381, out-of-context, 25 MHz target): placement 20,431 of 83,640 COMB. Post-route fmax 37.13 MHz (seed 2) and 38.82 MHz (seed 4), both PASS at 25 MHz. Seed 3 was still routing when this was written.
+- Conclusion: the RV64 core fits ULX3S-85F with wide margin, so the 84k overflow fallback (Arty A7-100T / Tang 138K) is not needed for the core alone. XL array and BilISA blocks are not included.
+- Next: ULX3S order (user decision).
