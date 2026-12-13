@@ -13,6 +13,7 @@ depends: [bil-softcpu-rtl]
 
 - VexRiscv LiteX guest reran green on bil-softcpu-rtl `3a90506` (includes PR #18): `litex-vex-magic` OK; `litex-vex-chamber` OK, 52 records, 605 checks/mode, negative control fails as expected.
 - [bil-softcpu-rtl#19](https://github.com/nonont1010/bil-softcpu-rtl/pull/19) (`LVX_BUILD` fix) merged: rtl `main` @ `d127a8b`; its worktree and local branch removed. No open work from this session. Remote branch `fix/lvx-build-var` left in place.
+- This checkpoint is in [bilkrnl#69](https://github.com/nonont1010/bilkrnl/pull/69) (branch `docs/checkpoint-vexriscv-sim`). If it is merged, switch to `main` and pull; if still open, it awaits the user's merge decision.
 - LiteX packages for a remote sim run: the local `bil-softcpu-rtl/.venv-litex` site-packages via `PYTHONPATH`.
 
 ## Resume here (2026-12-12, earlier; supersedes older "Resume here" sections)
