@@ -1,13 +1,27 @@
 ---
-status: IN PROGRESS — needs resume — soft-emu + RTL sim green; no board yet
-next: `cd /home/bill/src/os/bilkrnl && git checkout main && git pull && ./scripts/verify.sh --quick`
+status: PAUSED, nothing in progress; VexRiscv sim green; bil-softcpu-rtl#19 merged; no board yet
+next: order the ULX3S-85F (user decision)
 depends: [bil-softcpu-rtl]
 ---
 
 # Checkpoint — bilkrnl — 2026-12-03
 
-**Status:** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
+**Status (as of 2026-12-03, historical):** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
+
+## Resume here (2026-12-12, VexRiscv sim run; supersedes older "Resume here" sections)
+
+- VexRiscv LiteX guest reran green on bil-softcpu-rtl `3a90506` (includes PR #18): `litex-vex-magic` OK; `litex-vex-chamber` OK, 52 records, 605 checks/mode, negative control fails as expected.
+- [bil-softcpu-rtl#19](https://github.com/nonont1010/bil-softcpu-rtl/pull/19) (`LVX_BUILD` fix) merged: rtl `main` @ `d127a8b`; its worktree and local branch removed. No open work from this session. Remote branch `fix/lvx-build-var` left in place.
+- This checkpoint is in [bilkrnl#69](https://github.com/nonont1010/bilkrnl/pull/69) (branch `docs/checkpoint-vexriscv-sim`). If it is merged, switch to `main` and pull; if still open, it awaits the user's merge decision.
+- LiteX packages for a remote sim run: the local `bil-softcpu-rtl/.venv-litex` site-packages via `PYTHONPATH`.
+
+## Resume here (2026-12-12, earlier; supersedes older "Resume here" sections)
+
+- `main` @ `3a393f1`; PRs #67 and #68 (ULX3S-85F size check) merged; no open work.
+- Baseline: `verify.sh --quick` on a fresh clone of `3a393f1` exited 0 (one SKIP: `bil` CLI not found).
+- Seed 3 nextpnr run was killed (not converging); nothing left running.
+- This checkpoint edit was uncommitted at the time.
 
 ## Resume here (2026-12-10)
 
