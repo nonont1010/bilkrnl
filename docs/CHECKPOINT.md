@@ -1,6 +1,6 @@
 ---
-status: PAUSED, nothing in progress; tree-mux measured and committed locally; book written on docs/book; nothing pushed
-next: user decides on push/PR for bilkrnl docs/book and bil-softcpu-rtl fix/top-timing; then the SoftISA zeroize gap (book ch. 12)
+status: PAUSED, nothing in progress; bilkrnl#70 and bil-softcpu-rtl#20 open, not merged
+next: user reviews and decides on merging both PRs; then the SoftISA zeroize gap (book ch. 12)
 depends: [bil-softcpu-rtl]
 ---
 
@@ -11,8 +11,8 @@ depends: [bil-softcpu-rtl]
 
 ## Resume here (2026-12-25; supersedes older "Resume here" sections)
 
-- **RTL:** `../bil-softcpu-rtl-timing`, branch `fix/top-timing`, two local commits over `d127a8b`, not pushed. Untracked `sim/build-bilisa-pipe-bram/`, `synth/build-bilisa-fpga/` are build output. Results: HANDOFF "Checkpoint 2026-12-25". Nothing left running on the build host.
-- **Book:** branch `docs/book`, local only. 13 chapters and appendices in `docs/book/`, about 100 PDF pages; outputs committed in `docs/book/dist/`; index links added in `docs/index.html`. Rebuild: `./scripts/build-book.sh` (fails if `docs/book/generated-*.md` are stale). Pages serves it only after merge to `main`.
+- **RTL:** `../bil-softcpu-rtl-timing`, branch `fix/top-timing`, two commits over `d127a8b`, pushed; PR nonont1010/bil-softcpu-rtl#20 open, not merged. Untracked `sim/build-bilisa-pipe-bram/`, `synth/build-bilisa-fpga/` are build output. Results: HANDOFF "Checkpoint 2026-12-25". Nothing left running on the build host.
+- **Book:** branch `docs/book`, pushed; PR #70 open, not merged. 13 chapters and appendices in `docs/book/`, about 100 PDF pages; outputs committed in `docs/book/dist/`; index links added in `docs/index.html`. Rebuild: `./scripts/build-book.sh` (fails if `docs/book/generated-*.md` are stale). Pages serves it only after merge to `main`.
 - **Baseline:** `./scripts/verify.sh` ALL GREEN on 2026-12-25 (kernel sources `8d54051`); it churns `assets/` and `docs/assets/`, restore with `git checkout -- assets docs/assets`.
 - **Open:** SoftISA dispose zeroizes a clone; two `bil verify` refutations; `ADR-0003` and `bilisa-rv32i.md` are stale in places.
 - **Seen, not merged:** fork `bsommers/bil-softcpu-rtl` `main` has two commits dated 2026-12-23 (CODE_OF_CONDUCT.md `f13e1af`, CONTRIBUTING.md `b0603ab`) on an old base.

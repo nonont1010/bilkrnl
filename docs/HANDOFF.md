@@ -95,7 +95,7 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 bil-softcpu-rtl `51b95f6` (branch `fix/top-timing`, not pushed) registers the artifact offsets and wipe-check compares. Eight BilISA sim targets pass. Fmax (seed 1, 25 MHz target): PE 2x2 15.47 -> 15.12 MHz, PE 4x4 13.70 -> 14.96 MHz; both still fail 25 MHz and pass 12 MHz. The slowest path now runs through the output-buffer read, a 256-entry linear mux over `outb` in `rtl/bil_bilisa_top.sv`.
 
 ## Checkpoint 2026-12-25 (tree mux measured)
-- bil-softcpu-rtl `fix/top-timing`: the out-buffer read is now a balanced mux tree. Committed locally on top of `51b95f6`; not pushed, no PR.
+- bil-softcpu-rtl `fix/top-timing`: the out-buffer read is now a balanced mux tree. Committed on top of `51b95f6`; pushed as PR nonont1010/bil-softcpu-rtl#20 (not merged). The book is PR #70 (not merged).
 - Sim on the build host (Verilator 5.055): 8 BilISA targets exit 0 (4156/4156 x4, 446/446 x2, bridge 5079/5079, wb 5080/5080).
 - nextpnr-ecp5 (same configuration and flags as 2026-12-13): PE 2x2 22.18 MHz (seed 1); PE 4x4 22.28 / 23.01 / 21.76 MHz (seeds 1 / 2 / 3). All FAIL at 25 MHz, pass 12 MHz.
 - Resources: PE 2x2 15,896 TRELLIS_COMB, 6,278 FF, 21 DP16KD, 9 multipliers; PE 4x4 17,432, 6,542, 21, 21 (of 83,640 / 83,640 / 208 / 156).
