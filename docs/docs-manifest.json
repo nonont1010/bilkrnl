@@ -78,6 +78,121 @@
    "group": "docs/adr"
   },
   {
+   "path": "docs/book/00-background-and-purpose.md",
+   "title": "Background and Purpose: The bilkrnl and Crucible Technical Monograph",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/01-threat-model-and-lifecycle.md",
+   "title": "Threat Model, the Crucible Lifecycle, and Capability Ratchets",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/02-softisa-and-the-kernel.md",
+   "title": "SoftISA (BIL1) and the Shipped Kernel",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/03-bilisa.md",
+   "title": "BilISA (bilisa and bilisa/2): RV32I-Compatible Crucible Execution",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/04-architectural-time-and-parity.md",
+   "title": "Architectural Time and Multi-Body Parity",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/05-xl-gfx.md",
+   "title": "XLGFX: Pinned Binary32 Vector and Pixel Math",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/06-xl-sys.md",
+   "title": "XLSYS: Systolic Tile Compute and Pulse Tariffs",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/07-bilisa64-draft.md",
+   "title": "bilisa64/draft: A 64-Bit Sibling",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/08-formal-methods.md",
+   "title": "Host-Side Formal Methods: bil, Lean 4, and bil1asm",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/09-devices-and-bridge.md",
+   "title": "QEMU Soft-CPU Devices and the Hardware Bridge",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/10-rtl-and-fpga.md",
+   "title": "Microarchitecture, RTL and FPGA",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/11-scaling-and-design-space.md",
+   "title": "Scaling: Two Chambers, Bank Pools and a Real Model",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/12-critique-and-roadmap.md",
+   "title": "Critique and Roadmap",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/README.md",
+   "title": "The bilkrnl and Crucible Book",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/appendix-a-reference.md",
+   "title": "Appendix A: Encoding and Register Reference",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/appendix-b-ledger.md",
+   "title": "Appendix B: Verification Ledger",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/appendix-d-running.md",
+   "title": "Appendix D: Running and Extending the System",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/appendix-g-glossary.md",
+   "title": "Appendix G: Glossary",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/dist/bilkrnl-book.md",
+   "title": "Chapter 0. Background and Purpose",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/generated-job-ledger.md",
+   "title": "Appendix C: Sealed job ledger (generated)",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/generated-job-listings.md",
+   "title": "Appendix E: Sealed job listings (generated)",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/generated-source-excerpts.md",
+   "title": "Appendix F: The trusted core in code (generated)",
+   "group": "docs/book"
+  },
+  {
+   "path": "docs/book/generated-worked-example.md",
+   "title": "Appendix W: The worked example, step by step (generated)",
+   "group": "docs/book"
+  },
+  {
    "path": "docs/diagrams/README.md",
    "title": "Diagrams catalog",
    "group": "docs/diagrams"
