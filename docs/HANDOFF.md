@@ -80,3 +80,26 @@ Rtl#13 (VexRiscv MAGIC probe) had also merged before this session started (not i
 - nextpnr-ecp5 (`--85k`, CABGA381, out-of-context, 25 MHz target): placement 20,431 of 83,640 COMB. Post-route fmax 37.13 MHz (seed 2) and 38.82 MHz (seed 4), both PASS at 25 MHz. Seed 3 was killed after about 442k routing iterations without converging (overuse still fluctuating); it has no post-route number.
 - Conclusion: the RV64 core fits ULX3S-85F with wide margin, so the 84k overflow fallback (Arty A7-100T / Tang 138K) is not needed for the core alone. XL array and BilISA blocks are not included.
 - Next: ULX3S order (user decision).
+
+## Checkpoint 2026-12-13 (ULX3S-85F size check: BilISA + XL array)
+- Source: bil-softcpu-rtl `d127a8b`, `bil_bilisa_fpga_top`, XL 16x16x64 (`XL_ARRAY=1 XL_BRAM=1 PIPE_SCALAR=1`), `MAX_PAGES=1 OUT_DEPTH=256`, `--85k` CABGA381 speed 6, 25 MHz target, seed 1.
+- PE 2x2: 13,686 LUT4 + 1,287 carry cells (about 16.3k of 84k, 19%), 6.2k FF, 21 DP16KD, 9 multipliers. Fmax 15.47 MHz (FAIL at 25 MHz).
+- PE 4x4: 14,909 LUT4 + 1,518 carry cells (about 17.9k, 21%), 6.4k FF, 21 DP16KD, 21 multipliers. Fmax 13.70 MHz (FAIL at 25 MHz).
+- Both exceed the repo's 12 MHz ECP5 goal. One seed; routing estimate, not hardware.
+- Critical paths are in `rtl/bil_bilisa_top.sv`: the artifact offset adders / `out_raddr` mux (2x2) and the zeroize-verify compare on `zmem_q` (4x4). About three quarters of each delay is routing.
+- Sum with the CVA6 floor (not integrated, caches excluded): about 38k of 84k LUT4 (46%), 37 of 156 multipliers with PE 4x4.
+
+
+### Timing fix attempt (2026-12-13)
+
+bil-softcpu-rtl `51b95f6` (branch `fix/top-timing`, not pushed) registers the artifact offsets and wipe-check compares. Eight BilISA sim targets pass. Fmax (seed 1, 25 MHz target): PE 2x2 15.47 -> 15.12 MHz, PE 4x4 13.70 -> 14.96 MHz; both still fail 25 MHz and pass 12 MHz. The slowest path now runs through the output-buffer read, a 256-entry linear mux over `outb` in `rtl/bil_bilisa_top.sv`.
+
+## Checkpoint 2026-12-25 (tree mux measured)
+- bil-softcpu-rtl `fix/top-timing`: the out-buffer read is now a balanced mux tree. Committed locally on top of `51b95f6`; not pushed, no PR.
+- Sim on the build host (Verilator 5.055): 8 BilISA targets exit 0 (4156/4156 x4, 446/446 x2, bridge 5079/5079, wb 5080/5080).
+- nextpnr-ecp5 (same configuration and flags as 2026-12-13): PE 2x2 22.18 MHz (seed 1); PE 4x4 22.28 / 23.01 / 21.76 MHz (seeds 1 / 2 / 3). All FAIL at 25 MHz, pass 12 MHz.
+- Resources: PE 2x2 15,896 TRELLIS_COMB, 6,278 FF, 21 DP16KD, 9 multipliers; PE 4x4 17,432, 6,542, 21, 21 (of 83,640 / 83,640 / 208 / 156).
+- Critical paths (seed 1) now start at a guest-memory block RAM read (5.83 ns clock-to-out): 2x2 15.25 ns logic + 29.85 ns routing, 4x4 16.15 + 28.74.
+- Book: `docs/book/` (build with `scripts/build-book.sh`). Open findings are listed in its chapter 12; the main one is that the SoftISA `EnclaveSlot` zeroizes a clone, not the live VM (code reading, no test yet).
+- `bil verify` (not part of `verify.sh`) refutes guard totality in `enclave_chamber.bil` and `softisa_step.bil`; cause unconfirmed.
+

@@ -1,6 +1,6 @@
 ---
-status: PAUSED, nothing in progress; VexRiscv sim green; bil-softcpu-rtl#19 merged; no board yet
-next: order the ULX3S-85F (user decision)
+status: PAUSED, nothing in progress; tree-mux measured and committed locally; book written on docs/book; nothing pushed
+next: user decides on push/PR for bilkrnl docs/book and bil-softcpu-rtl fix/top-timing; then the SoftISA zeroize gap (book ch. 12)
 depends: [bil-softcpu-rtl]
 ---
 
@@ -8,6 +8,58 @@ depends: [bil-softcpu-rtl]
 
 **Status (as of 2026-12-03, historical):** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
+
+## Resume here (2026-12-25; supersedes older "Resume here" sections)
+
+- **RTL:** `../bil-softcpu-rtl-timing`, branch `fix/top-timing`, two local commits over `d127a8b`, not pushed. Untracked `sim/build-bilisa-pipe-bram/`, `synth/build-bilisa-fpga/` are build output. Results: HANDOFF "Checkpoint 2026-12-25". Nothing left running on the build host.
+- **Book:** branch `docs/book`, local only. 13 chapters and appendices in `docs/book/`, about 100 PDF pages; outputs committed in `docs/book/dist/`; index links added in `docs/index.html`. Rebuild: `./scripts/build-book.sh` (fails if `docs/book/generated-*.md` are stale). Pages serves it only after merge to `main`.
+- **Baseline:** `./scripts/verify.sh` ALL GREEN on 2026-12-25 (kernel sources `8d54051`); it churns `assets/` and `docs/assets/`, restore with `git checkout -- assets docs/assets`.
+- **Open:** SoftISA dispose zeroizes a clone; two `bil verify` refutations; `ADR-0003` and `bilisa-rv32i.md` are stale in places.
+- **Seen, not merged:** fork `bsommers/bil-softcpu-rtl` `main` has two commits dated 2026-12-23 (CODE_OF_CONDUCT.md `f13e1af`, CONTRIBUTING.md `b0603ab`) on an old base.
+
+## Resume here (2026-12-19, tree-mux verified locally; needs nextpnr-ecp5 on build host)
+
+- **Done (uncommitted in `../bil-softcpu-rtl-timing` on `fix/top-timing` @ `51b95f6`):**
+  - `rtl/bil_bilisa_top.sv` balanced binary mux tree (`rd_node[1:2*OUT_DEPTH-1]`) replaces linear `always_comb` loop over `outb` (0 `UNOPTFLAT` warnings in Verilator 5.054; 0 `sv2v` warnings).
+  - All 8 Verilator sim targets passed (`OUT_DEPTH=4096`):
+    - `bilisa-parity`: 4156/4156 ok
+    - `bilisa-xl-sweep`: 446/446 ok
+    - `bilisa-parity-scalar`: 4156/4156 ok
+    - `bilisa-parity-bram`: 4156/4156 ok
+    - `bilisa-xl-sweep-bram`: 446/446 ok
+    - `bilisa-parity-pipe-bram`: 4156/4156 ok
+    - `bilisa-bridge-parity`: 5079/5079 ok
+    - `bilisa-wb-parity`: 5080/5080 ok
+  - Local `sv2v 0.0.13` + Yosys 0.71+post `ecp5-synth` (`check -assert`) passed for `OUT_DEPTH=256`:
+    - PE 2×2: `12,776` LUT4, `1,343` CCU2C, `21` DP16KD, `6,278` TRELLIS_FF (`23,697` cells)
+    - PE 4×4: `13,046` LUT4, `1,558` CCU2C, `21` DP16KD, `21` MULT18X18D, `528` L6MUX21, `1,916` PFUMX, `128` TRELLIS_DPR16X4, `6,542` TRELLIS_FF (`23,767` cells)
+- **Blocked / remaining:** `nextpnr-ecp5` is not installed locally (only `nextpnr-ice40`). Build host is unnamed in repo files. Run `ecp5-pnr` on the build host in separate copies (with `synth/build*` removed) for `pe` in `2 4`:
+  `make -C synth ecp5-pnr TOP=bil_bilisa_fpga_top MAX_PAGES=1 OUT_DEPTH=256 XL_M_MAX=16 XL_N_MAX=16 XL_K_MAX=64 XL_ARRAY=1 XL_BRAM=1 XL_PE_R=$pe XL_PE_C=$pe PIPE_SCALAR=1 ECP5_DEVICE=--85k ECP5_FREQ=25`
+  Compare `synth/build-bilisa-fpga/pnr-ecp5.log` fmax against baseline `15.47 / 13.70 MHz` and `51b95f6` `15.12 / 14.96 MHz` (2×2 / 4×4, seed 1).
+- **Working tree state (uncommitted):**
+  - `bilkrnl`: `M docs/CHECKPOINT.md`, `M docs/HANDOFF.md`, `?? docs/book/`
+  - `../bil-softcpu-rtl-timing` (`fix/top-timing` @ `51b95f6`): `M rtl/bil_bilisa_top.sv`, `?? sim/build-bilisa-pipe-bram/`, `?? synth/build-bilisa-fpga/` (other `sim/build-*` dirs are gitignored).
+- Nothing running in background. No commits/pushes made.
+
+## Resume here (2026-12-13, handoff: tree-mux change; superseded by 2026-12-19)
+
+- User (latest): "yes, make the tree change and rerun on [build host]", then "checkpoint. I am going to switch agents". **The change is not started.**
+- Where: repo `bil-softcpu-rtl`, worktree `../bil-softcpu-rtl-timing`, branch `fix/top-timing` @ `51b95f6` (clean, local only, not pushed, no PR; base `d127a8b`).
+- Change: in `rtl/bil_bilisa_top.sv` ("out buffer" block, ~lines 207-218) replace the `always_comb` for-loop read of `outb` with a balanced mux tree, about 8 levels for `OUT_DEPTH` 256 (must work for any power of two >= 4), no added latency. Sketch: generate-built heap `rd_node[1:2*OUT_DEPTH-1]`, leaves = `outb`, node `n` selects on `out_raddr[OUT_AW-$clog2(n+1)]`. Verilator may warn UNOPTFLAT on that form. The block's comment says a bare array read was avoided because of sv2v/Yosys sensitivity problems.
+- Then on the build host (see user instructions; export the oss-cad-suite PATH): copy the worktree there, run `make -C sim` for `bilisa-parity`, `-parity-scalar`, `-parity-bram`, `-xl-sweep`, `-xl-sweep-bram`, `-parity-pipe-bram`, `-bridge-parity`, `-wb-parity`; then for PE 2 and 4, in separate copies with `synth/build*` removed:
+  `make -C synth ecp5-pnr TOP=bil_bilisa_fpga_top MAX_PAGES=1 OUT_DEPTH=256 XL_M_MAX=16 XL_N_MAX=16 XL_K_MAX=64 XL_ARRAY=1 XL_BRAM=1 XL_PE_R=$pe XL_PE_C=$pe PIPE_SCALAR=1 ECP5_DEVICE=--85k ECP5_FREQ=25`
+  Timing log: `synth/build-bilisa-fpga/pnr-ecp5.log`; `make` exits 2 when timing fails even though routing completed.
+- Compare fmax with: baseline 15.47 / 13.70 MHz; after `51b95f6` 15.12 / 14.96 MHz (2x2 / 4x4, seed 1).
+- Nothing is running. Uncommitted: `docs/CHECKPOINT.md`, `docs/HANDOFF.md` in bilkrnl (commit/push only if asked).
+
+## Resume here (2026-12-13, BilISA + XL size check; supersedes older "Resume here" sections)
+
+- User: "yes, run the size check on [build host] with XL array and BilISA".
+- Done: results in HANDOFF "Checkpoint 2026-12-13". Fits (about 19-21% of 84k); fmax 15.47 / 13.70 MHz, fails 25 MHz, passes 12 MHz. Build trees kept in a scratch directory `bilisa-size` on the build host.
+- Baseline: `verify.sh --quick` on fresh clone of bilkrnl `8d54051` exit 0 (one SKIP: `bil` CLI not found).
+- These HANDOFF and CHECKPOINT edits are uncommitted; no commit or PR was requested.
+- Then user: "yes, try the timing fix and re-run both builds". Commit `51b95f6` on bil-softcpu-rtl branch `fix/top-timing` (worktree `../bil-softcpu-rtl-timing`), local only, not pushed. 8 BilISA sim targets pass; fmax 2x2 15.47 -> 15.12, 4x4 13.70 -> 14.96 MHz (seed 1).
+- Next limit: linear read mux over `outb` (`rtl/bil_bilisa_top.sv` ~lines 213-217, 256 entries). Not changed yet.
 
 ## Resume here (2026-12-12, VexRiscv sim run; supersedes older "Resume here" sections)
 
