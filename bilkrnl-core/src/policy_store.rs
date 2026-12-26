@@ -89,9 +89,96 @@ pub fn encode_policy_identity(name: &str, spec: &RatifySpec) -> alloc::vec::Vec<
     v
 }
 
-/// SHA-256 policy digest for a named registry entry.
+/// SHA-256 policy digest for a named registry entry (`BKPOL1`, legacy).
 pub fn policy_digest(name: &str, spec: &RatifySpec) -> [u8; 32] {
     sha256(&encode_policy_identity(name, spec))
+}
+
+/// `"BKPOL2\0"` — versioned policy encoding that binds `allowed_exits` and
+/// `out_predicate` in addition to all `BKPOL1` fields.
+pub const BKPOL2_MAGIC: [u8; 7] = *b"BKPOL2\0";
+
+/// Encode canonical policy identity + full acceptance rule (`allowed_exits`, `out_predicate`).
+pub fn encode_policy_identity_v2(name: &str, spec: &RatifySpec) -> alloc::vec::Vec<u8> {
+    use crate::chamber::OutPred;
+    use crate::isa::ExitReason;
+    let mut v = alloc::vec::Vec::new();
+    v.extend_from_slice(&BKPOL2_MAGIC);
+    v.extend_from_slice(name.as_bytes());
+    v.push(0);
+    v.extend_from_slice(&spec.max_cycles.to_le_bytes());
+    v.extend_from_slice(&spec.max_out_bytes.to_le_bytes());
+    v.push(spec.required_caps_ceiling.as_u8());
+    v.extend_from_slice(&(spec.allowed_exits.len() as u32).to_le_bytes());
+    for e in spec.allowed_exits {
+        match *e {
+            ExitReason::Halt => {
+                v.push(0);
+                v.extend_from_slice(&0u16.to_le_bytes());
+                v.extend_from_slice(&0u32.to_le_bytes());
+            }
+            ExitReason::BudgetExceeded => {
+                v.push(1);
+                v.extend_from_slice(&0u16.to_le_bytes());
+                v.extend_from_slice(&0u32.to_le_bytes());
+            }
+            ExitReason::Fault(_) => {
+                let (fk, fd) = crate::enclave::fault_encoding(*e);
+                v.push(2);
+                v.extend_from_slice(&fk.to_le_bytes());
+                v.extend_from_slice(&fd.to_le_bytes());
+            }
+        }
+    }
+    match &spec.out_predicate {
+        OutPred::Any => v.push(0),
+        OutPred::LenLe(n) => {
+            v.push(1);
+            v.extend_from_slice(&n.to_le_bytes());
+        }
+        OutPred::ExactBytes(bytes) => {
+            v.push(2);
+            v.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            v.extend_from_slice(bytes);
+        }
+        OutPred::Sha256Eq(hash) => {
+            v.push(3);
+            v.extend_from_slice(hash);
+        }
+    }
+    v
+}
+
+/// SHA-256 versioned policy digest binding `allowed_exits` and `out_predicate`.
+pub fn policy_digest_v2(name: &str, spec: &RatifySpec) -> [u8; 32] {
+    sha256(&encode_policy_identity_v2(name, spec))
+}
+
+#[cfg(test)]
+mod v2_tests {
+    use super::*;
+    use crate::chamber::OutPred;
+    use crate::isa::ExitReason;
+
+    #[test]
+    fn bkpol2_binds_exits_and_out_predicate() {
+        let base = demo_policy_pass_spec();
+        let mut diff_pred = base.clone();
+        diff_pred.out_predicate = OutPred::Any;
+        let mut diff_exit = base.clone();
+        diff_exit.allowed_exits = &[ExitReason::BudgetExceeded];
+
+        assert_eq!(policy_digest("policy", &base), policy_digest("policy", &diff_pred));
+        assert_eq!(policy_digest("policy", &base), policy_digest("policy", &diff_exit));
+        assert_ne!(
+            policy_digest_v2("policy", &base),
+            policy_digest_v2("policy", &diff_pred)
+        );
+        assert_ne!(
+            policy_digest_v2("policy", &base),
+            policy_digest_v2("policy", &diff_exit)
+        );
+    }
 }
 
 impl PolicyStore {

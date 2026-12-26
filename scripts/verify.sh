@@ -220,6 +220,7 @@ run_bil_specs() {
   fi
   if [[ -z "$bil_bin" ]]; then
     echo "SKIP: bil CLI not found (install https://github.com/bsommers/bil or set BIL_BIN)"
+    SKIP_COUNT=$((${SKIP_COUNT:-0} + 1))
     return 0
   fi
   local spec
@@ -235,6 +236,21 @@ run_bil_specs() {
     pass "lean specs (BusIrqRefinement + CapLattice + XlGfxPinnedFp)"
   else
     echo "SKIP: lake not found (optional Lean 4 specs/lean gate)"
+    SKIP_COUNT=$((${SKIP_COUNT:-0} + 1))
+  fi
+}
+
+finish_gate() {
+  local label="$1"
+  local skips="${SKIP_COUNT:-0}"
+  if [[ "$skips" -gt 0 ]]; then
+    echo "$label: OK ($skips skipped)"
+    if [[ "${STRICT_CI:-0}" -eq 1 ]]; then
+      echo "FAIL: STRICT_CI=1 forbids skipped gates ($skips)" >&2
+      exit 1
+    fi
+  else
+    echo "$label: OK (0 skipped)"
   fi
 }
 
@@ -255,7 +271,7 @@ case "${ONLY}" in
       check_1c_roadmap
       run_bil_specs
       refresh_docs
-      echo "verify.sh --quick: OK"
+      finish_gate "verify.sh --quick"
       exit 0
     fi
     run_boot_qemu
@@ -268,7 +284,7 @@ case "${ONLY}" in
     check_1c_roadmap
     run_bil_specs
     refresh_docs
-    echo "verify.sh: ALL GREEN"
+    finish_gate "verify.sh"
     ;;
   boot)
     run_boot_qemu
