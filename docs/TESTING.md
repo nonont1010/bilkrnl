@@ -50,3 +50,14 @@
 | Full / `--quick` verify | Same, **skipped** with a note if `bil` / `BIL_BIN` unavailable |
 
 See [`roadmap/bil-integration.md`](roadmap/bil-integration.md).
+
+## Local-only CI gate
+
+No hosted GitHub Actions workflow is used. Run locally before pushing:
+
+| Command | Behavior |
+|---------|----------|
+| `./scripts/local-ci.sh` | Runs `gen-docs-manifest.py --check`, `cargo test -p bilkrnl-core --lib`, and `verify.sh --quick` with skip count; restores generated asset churn |
+| `./scripts/local-ci.sh --strict` | Same, fails if any optional gate (`bil`, `lake`) is skipped (`STRICT_CI=1`) |
+| `./scripts/local-ci.sh --full` | Runs full `verify.sh` including QEMU / perf / torture |
+| `git config core.hooksPath .githooks` | Enables versioned `pre-commit` (manifest check) and `pre-push` (`local-ci.sh`) hooks |

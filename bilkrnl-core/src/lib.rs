@@ -20,7 +20,8 @@ pub mod policy_store;
 mod wipe;
 
 pub use attestation::{
-    AttestationDecision, AttestationLog, AttestationRecord, CAPACITY as ATTESTATION_LOG_CAPACITY,
+    hmac_sha256, AttestationDecision, AttestationLog, AttestationQuote, AttestationRecord,
+    CAPACITY as ATTESTATION_LOG_CAPACITY, QUOTE_MAGIC,
 };
 pub use budget::ResourceBudget;
 pub use cap::{Cap, CapError, CapPoset};

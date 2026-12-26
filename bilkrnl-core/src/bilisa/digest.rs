@@ -113,6 +113,82 @@ pub fn bilisa_ratify_tariff(
     }
 }
 
+/// `"BKART3\0"` — additive BilISA artifact envelope that also binds `fault_detail_u32`
+/// (e.g. `IllegalInsn(word)`, `IllegalOpcode(op)`, `HostEscapeAttempt(op)`).
+/// Existing `BKART2` framing and pinned goldens remain unchanged.
+pub const BKART3_MAGIC: [u8; 7] = *b"BKART3\0";
+pub const ISA_VERSION_V3: u16 = 3;
+/// Bytes before `out`: magic 7 + isa_id 4 + isa_version 2 + tariff_id 2 + fault_kind 2
+/// + fault_detail 4 + exit_tag 1 + cycles 8 + out_len 4.
+pub const BKART3_HEADER_LEN: usize = 34;
+
+/// BKART3 bytes for a BilISA result (binds fault payloads in addition to BKART2 fields).
+pub fn bilisa_artifact_bytes_v3(result: &EnclaveResult, tariff: BilTariff) -> Vec<u8> {
+    let tag: u8 = match result.exit {
+        ExitReason::Halt => 0,
+        ExitReason::BudgetExceeded => 1,
+        ExitReason::Fault(_) => 2,
+    };
+    let (fk, fd) = crate::enclave::fault_encoding(result.exit);
+    let mut v = Vec::with_capacity(BKART3_HEADER_LEN + result.out.len() + 64);
+    v.extend_from_slice(&BKART3_MAGIC);
+    v.extend_from_slice(&ISA_ID_BILISA.to_le_bytes());
+    v.extend_from_slice(&ISA_VERSION_V3.to_le_bytes());
+    v.extend_from_slice(&tariff.id().to_le_bytes());
+    v.extend_from_slice(&fk.to_le_bytes());
+    v.extend_from_slice(&fd.to_le_bytes());
+    v.push(tag);
+    v.extend_from_slice(&result.cycles.to_le_bytes());
+    v.extend_from_slice(&(result.out.len() as u32).to_le_bytes());
+    v.extend_from_slice(&result.out);
+    v.extend_from_slice(&result.code_digest);
+    v.extend_from_slice(&result.out_digest);
+    v
+}
+
+pub fn bilisa_artifact_digest_v3(result: &EnclaveResult, tariff: BilTariff) -> [u8; 32] {
+    sha256(&bilisa_artifact_bytes_v3(result, tariff))
+}
+
+/// `chamber_ratify` policy checks, returning a `BKART3` artifact digest.
+pub fn bilisa_ratify_v3(
+    result: &EnclaveResult,
+    spec: &RatifySpec,
+    tariff: BilTariff,
+) -> ChamberDecision {
+    match chamber_ratify(result, spec) {
+        ChamberDecision::Ratified { .. } => ChamberDecision::Ratified {
+            artifact_digest: bilisa_artifact_digest_v3(result, tariff),
+        },
+        reject @ ChamberDecision::Reject { .. } => reject,
+    }
+}
+
+#[cfg(test)]
+mod v3_tests {
+    use super::*;
+
+    #[test]
+    fn bkart3_binds_fault_payload() {
+        let mk = |w: u32| EnclaveResult {
+            exit: ExitReason::Fault(FaultKind::IllegalInsn(w)),
+            out: alloc::vec![],
+            cycles: 1,
+            mem_high_water: 0,
+            caps_at_exit: crate::cap::Cap::Compute,
+            code_digest: [0x11; 32],
+            out_digest: [0x22; 32],
+        };
+        let r1 = mk(0x0000_000b);
+        let r2 = mk(0xdead_beef);
+        assert_eq!(bilisa_artifact_digest(&r1), bilisa_artifact_digest(&r2));
+        assert_ne!(
+            bilisa_artifact_digest_v3(&r1, BilTariff::Flat1),
+            bilisa_artifact_digest_v3(&r2, BilTariff::Flat1)
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

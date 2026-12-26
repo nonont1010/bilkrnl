@@ -703,6 +703,39 @@ pub fn demo_dotpack_spec() -> RatifySpec {
     }
 }
 
+/// Bind `bilisa_dotpack`'s numeric register result (`x5` RGBA8 pack) into `BKART3`
+/// without mutating the sealed `fixture_dotpack_ebreak` / `demo_dotpack_spec` contract.
+pub fn bilisa_dotpack_bound_digest(
+    result: &EnclaveResult,
+    x5_packed_rgba8: u32,
+) -> [u8; 32] {
+    let mut bound = result.clone();
+    bound.out = x5_packed_rgba8.to_le_bytes().to_vec();
+    bound.out_digest = crate::digest::sha256(&bound.out);
+    digest::bilisa_artifact_digest_v3(&bound, BilTariff::Flat1)
+}
+
+#[cfg(test)]
+mod dotpack_bind_tests {
+    use super::*;
+
+    #[test]
+    fn dotpack_bound_digest_detects_numeric_change() {
+        let base = EnclaveResult {
+            exit: ExitReason::Halt,
+            out: alloc::vec![],
+            cycles: 15,
+            mem_high_water: 0xA0,
+            caps_at_exit: Cap::Compute,
+            code_digest: [0x55; 32],
+            out_digest: crate::digest::sha256(&[]),
+        };
+        let d_good = bilisa_dotpack_bound_digest(&base, 0x8080_8080);
+        let d_bad = bilisa_dotpack_bound_digest(&base, 0x8080_8081);
+        assert_ne!(d_good, d_bad);
+    }
+}
+
 impl xl_host::XlHost for BilVm {
     fn xl_reg(&self, r: usize) -> u64 {
         self.reg_read(r) as u64
