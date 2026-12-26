@@ -11,6 +11,8 @@ After 3A **M3 Done (partial)**, BilISA `bilisa/2` has Rust oracle + C second-bod
 
 The evaluation is **docs-only**; no default flip ships with this ADR.
 
+> **Note (2026-12-26).** The evaluation below is the snapshot of 2026-12-02. One row has since changed: the C body now implements `XL_GFX` (`dot4`, `madd4`, `pack_rgba8` in `softcpu/qemu/bil_bilisa.c`), so the statements that C cannot run GFX workloads no longer hold. The other rows have not been re-assessed. The status and the proposed decision are unchanged.
+
 ## Decision (proposed)
 
 **Keep SoftISA as the default sealed-job path** in product demos and UEFI blast. M3 satisfied the **tensor-on-both-bodies** precondition that gated reconsideration, but remaining gaps (XL_GFX absent in C, Spike/QEMU differential incomplete, SoftCPU live path SoftISA-only, no published operator migration map) block a product default flip without a follow-on **Accepted** ADR and an explicit code/config change.
