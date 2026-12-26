@@ -1,6 +1,6 @@
 ---
-status: PAUSED, nothing in progress; all PRs from the book and fix work merged to main
-next: user decides on CI, digest versioning and attestation; RTL 25 MHz and a physical board remain
+status: COMPLETE for this session; all PRs merged on main in both repos
+next: run nextpnr-ecp5 on build host for bil-softcpu-rtl main @ fb84f21 (or add IF/ID stage if still <25 MHz); sim-only until ULX3S-85F ordered
 depends: [bil-softcpu-rtl]
 ---
 
@@ -8,6 +8,17 @@ depends: [bil-softcpu-rtl]
 
 **Status (as of 2026-12-03, historical):** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
+
+## Resume here (2026-12-26 session 2; supersedes older "Resume here" sections)
+
+- **Merged to `main`:**
+  - `bilkrnl#75` (`1eb41d5`): versioned digests (`BKART1V2`, `BKART3`, `BKPOL2`, `bilisa_dotpack_bound_digest`), local-only `no_std` RFC 2104 HMAC-SHA256 `AttestationQuote`, local CI gate (`scripts/local-ci.sh [--strict|--full]`, `.githooks/pre-commit`, `.githooks/pre-push`, explicit skip count in `verify.sh`). `./scripts/local-ci.sh` passed (142/142 core tests, 6/6 `bil`, 3/3 Lean, 0 skipped).
+  - `bil-softcpu-rtl#21` (`a503994`): cherry-picked `.github/CODE_OF_CONDUCT.md` and `.github/CONTRIBUTING.md` from `bsommers/bil-softcpu-rtl`.
+  - `bil-softcpu-rtl#22` (`fb84f21`): tariff-invariant BRAM-to-EX critical-path trims (`bil_bilisa_mem.sv`, `bil_bilisa_acct.sv`, `bil_bilisa_core.sv`). All 8 Verilator BilISA sim targets passed (`bilisa-wb-parity` 5080/5080); Yosys `ecp5-synth` (`check -assert`, `OUT_DEPTH=256 MAX_PAGES=1`): PE 2×2 **11,922 LUT4** (was 12,776), 1,334 CCU2C, 6,276 FF; PE 4×4 **12,861 LUT4** (was 13,046), 1,555 CCU2C, 6,540 FF.
+- **Housekeeping done:** removed merged worktree `../bil-softcpu-rtl-timing` and all stale merged local branches in both repos (only `main` remains locally in each).
+- **Decisions (user, verbatim):** "1,2,3 - local only as much as possible., 4- yes continue optimizing doing some research on what is holding us back. ; 5 - sim only for now. I still have to order the board. ; 6 - yes cherry pick and removed merged worktree and stales"
+- **Next:** run `nextpnr-ecp5` on build host against `bil-softcpu-rtl` `main` @ `fb84f21` (not installed locally). If still <25 MHz on `-6` silicon, add an IF/ID stage in `bil_bilisa_core.sv` (`PIPE_SCALAR=1`) to break the `5.83 ns` `DP16KD` `NOREG` -> decode -> EX -> commit chain.
+- **Untracked (leave alone):** `graphify-out/` in both checkouts.
 
 ## Resume here (2026-12-26; supersedes older "Resume here" sections)
 
