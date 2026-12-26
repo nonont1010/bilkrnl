@@ -37,7 +37,7 @@ The order is `load → run → dispose → ratify → digest`.
 
 ![Blast chamber](../assets/examples/blast-chamber.svg)
 
-*Figure: the intended sequence. For the SoftISA slot, "zeroize linear RAM + out" is subject to the gap described under Dispose.*
+*Figure: the lifecycle sequence.*
 
 ### Load
 
@@ -59,13 +59,41 @@ A second `run` returns `AlreadyRan`. A `run` after `dispose` returns `Disposed`.
 
 ### Dispose
 
-`dispose` zeroizes guest state and moves the slot to `Disposed`. It is idempotent. What "zeroizes" means differs between the two slot types, and the difference is real.
+`dispose` zeroizes guest state and moves the slot to `Disposed`. It is idempotent. Both slot types keep the live virtual machine after `run`, so what gets overwritten is the memory and output buffer the guest actually used.
 
-**BilISA (`BilIsaEnclaveSlot`).** The slot keeps the live virtual machine after `run`. `dispose` calls `BilVm::zeroize` on it, which overwrites memory and the output buffer, clears the 32 registers, the program counter, capabilities, accounting and accelerator state, and then snapshots every one of those fields into a `BilResidue` that tests inspect.
+**BilISA (`BilIsaEnclaveSlot`).** `dispose` calls `BilVm::zeroize`, which overwrites memory and the output buffer, clears the 32 registers, the program counter, capabilities, accounting and accelerator state, and then snapshots every one of those fields into a `BilResidue` that tests inspect.
 
-**SoftISA (`EnclaveSlot`).** `run` copies the guest memory (`vm.mem.clone()`) and then drops the virtual machine that did the work. `dispose` overwrites the *copy*. The original allocation is returned to the heap without being cleared, and so is the output buffer inside the dropped machine. The zeroization test (TC-14) reads the copy, so it passes. The comment at the top of `bilisa/slot.rs` records this difference. Other repository documents, among them [`EVIDENCE.md`](../EVIDENCE.md), state "dispose zeros RAM" without the qualification.
+**SoftISA (`EnclaveSlot`).** `dispose` calls `Vm::zeroize` on the live machine.
 
-> **Status.** For SoftISA on the in-kernel interpreter, "guest RAM is zeroed before ratification" is **not** established by the code as of this writing. It holds for BilISA's slot. Fixing it means keeping the SoftISA machine alive until `dispose`, as BilISA does.
+Two further paths would otherwise leave guest data in freed memory. A slot or machine dropped without `dispose` is zeroized as it drops. An output buffer that outgrows its allocation is wiped before the old one is released. The zeroing uses volatile writes so that the compiler does not remove it as a dead store.
+
+> **History.** While this book was being written, the SoftISA slot was found to copy guest memory after `run` and to zero only the copy. The older zeroization test read that copy, so it passed. `tests/integration/test_dispose_live_mem.rs` now inspects every block at the moment it is freed, and fails on the old code.
+
+### A test that could not fail
+
+The SoftISA defect is worth a closer look, because the lifecycle had a zeroization test throughout, and the test passed.
+
+TC-14 ran a job, disposed of it, asked the slot for the disposed memory through `disposed_mem`, and asserted that every byte was zero. The bytes it got back were zero. They were the bytes `dispose` had just overwritten: a copy made after the run. Nothing in the test could observe the buffer the interpreter had written to, because by then that buffer belonged to the allocator again. Any implementation that handed the probe a buffer of zeros would have passed, including one that did no zeroization at all.
+
+The replacement test does not ask the slot anything. It installs its own global allocator, which inspects each block at the moment it is freed. Two conditions count as a leak: a block the size of guest memory that holds any non-zero byte, and a block of any size that holds a marker sequence. The guest *computes* the marker at run time, so it cannot be confused with a copy of the program.
+
+```text
+watch on
+  run      -> guest writes its marker into the output buffer
+  dispose  -> buffers overwritten, then released
+watch off
+every block freed in between is checked before it goes back to the heap
+```
+
+The same watch then found two further leaks that no probe would have reached: earlier allocations of an output buffer that had grown, and the buffers of a slot dropped without `dispose`.
+
+Three points carry over to other zeroization claims:
+
+- A probe should observe the original storage, or the moment of release. A snapshot taken by the code under test is that code's own report.
+- A new test for a defect should be run against the old code and seen to fail.
+- Run it in release mode as well. A compiler may delete a write to memory that is about to be freed.
+
+The test's reach has limits. It sees heap blocks only, not registers or stack spills, and only the paths that the test programs drive.
 
 Neither slot clears the `EnclaveResult` handed back to the caller. That is intended: it is the job's output.
 
@@ -151,7 +179,7 @@ The full `./scripts/verify.sh`, including the QEMU boot, the optional soft-CPU d
 | Capabilities only weaken | `CapPoset::weaken` | Enforced for guest instructions |
 | Budgets | Charge-before-execute | Enforced |
 | Guest memory zeroed, BilISA | `zeroize` on the live machine | Enforced and probed |
-| Guest memory zeroed, SoftISA | Copy zeroed | **Not established** |
+| Guest memory zeroed, SoftISA | `zeroize` on the live machine | Enforced; freed blocks checked by test |
 | Dispose before ratify | Order inside `blast` / `bil_blast` | Convention |
 | Host side channels | None | Accepted risk |
 

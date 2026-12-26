@@ -144,14 +144,14 @@
   pdfcreator={LaTeX via pandoc}}
 
 \ifXeTeX
-\special{pdf:trailerid [ <7d1ab233207e8fbf0acdb133b67beace> <7d1ab233207e8fbf0acdb133b67beace> ]}
+\special{pdf:trailerid [ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
 \fi
 \ifPDFTeX
 \pdftrailerid{}
-\pdftrailer{/ID [ <7d1ab233207e8fbf0acdb133b67beace> <7d1ab233207e8fbf0acdb133b67beace> ]}
+\pdftrailer{/ID [ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
 \fi
 \ifLuaTeX
-\pdfvariable trailerid {[ <7d1ab233207e8fbf0acdb133b67beace> <7d1ab233207e8fbf0acdb133b67beace> ]}
+\pdfvariable trailerid {[ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
 \fi
 
 \title{bilkrnl and Crucible}
@@ -353,9 +353,9 @@ while active fails with \texttt{Busy}. In the hardware model
 ends by asserting \texttt{ZERO\_VERIFIED}, which a host is expected to
 see before ratifying. Residual state leaks (TC-14 for SoftISA;
 \texttt{BilResidue} 7-row manifest for BilISA) are treated as
-correctness failures, not best-effort cleanup. One gap is open: the
-SoftISA \texttt{EnclaveSlot} clears a copy of guest memory, not the live
-interpreter\textquotesingle s buffers (Chapter 12).
+correctness failures, not best-effort cleanup. Both slot types clear the
+live interpreter\textquotesingle s memory and output buffer, and a slot
+dropped without \texttt{dispose} is cleared too.
 
 \subsection{3.2 Architectural Time Is a Tariff, Not Wall-Clock Time
 (ADR-0002)}\label{32-architectural-time-is-a-tariff-not-wall-clock-time-adr-0002}
@@ -715,8 +715,7 @@ The order is \texttt{load\ →\ run\ →\ dispose\ →\ ratify\ →\ digest}.
 
 \pandocbounded{\includegraphics[keepaspectratio,alt={Blast chamber}]{figures/blast-chamber.png}}
 
-\emph{Figure: the intended sequence. For the SoftISA slot, "zeroize
-linear RAM + out" is subject to the gap described under Dispose.}
+\emph{Figure: the lifecycle sequence.}
 
 \subsection{Load}\label{load}
 
@@ -758,34 +757,88 @@ A second \texttt{run} returns \texttt{AlreadyRan}. A \texttt{run} after
 \subsection{Dispose}\label{dispose}
 
 \texttt{dispose} zeroizes guest state and moves the slot to
-\texttt{Disposed}. It is idempotent. What "zeroizes" means differs
-between the two slot types, and the difference is real.
+\texttt{Disposed}. It is idempotent. Both slot types keep the live
+virtual machine after \texttt{run}, so what gets overwritten is the
+memory and output buffer the guest actually used.
 
-\textbf{BilISA (\texttt{BilIsaEnclaveSlot}).} The slot keeps the live
-virtual machine after \texttt{run}. \texttt{dispose} calls
-\texttt{BilVm::zeroize} on it, which overwrites memory and the output
-buffer, clears the 32 registers, the program counter, capabilities,
-accounting and accelerator state, and then snapshots every one of those
-fields into a \texttt{BilResidue} that tests inspect.
+\textbf{BilISA (\texttt{BilIsaEnclaveSlot}).} \texttt{dispose} calls
+\texttt{BilVm::zeroize}, which overwrites memory and the output buffer,
+clears the 32 registers, the program counter, capabilities, accounting
+and accelerator state, and then snapshots every one of those fields into
+a \texttt{BilResidue} that tests inspect.
 
-\textbf{SoftISA (\texttt{EnclaveSlot}).} \texttt{run} copies the guest
-memory (\texttt{vm.mem.clone()}) and then drops the virtual machine that
-did the work. \texttt{dispose} overwrites the \emph{copy}. The original
-allocation is returned to the heap without being cleared, and so is the
-output buffer inside the dropped machine. The zeroization test (TC-14)
-reads the copy, so it passes. The comment at the top of
-\texttt{bilisa/slot.rs} records this difference. Other repository
-documents, among them
-\href{https://github.com/nonont1010/bilkrnl/blob/main/docs/EVIDENCE.md}{\texttt{EVIDENCE.md}},
-state "dispose zeros RAM" without the qualification.
+\textbf{SoftISA (\texttt{EnclaveSlot}).} \texttt{dispose} calls
+\texttt{Vm::zeroize} on the live machine.
+
+Two further paths would otherwise leave guest data in freed memory. A
+slot or machine dropped without \texttt{dispose} is zeroized as it
+drops. An output buffer that outgrows its allocation is wiped before the
+old one is released. The zeroing uses volatile writes so that the
+compiler does not remove it as a dead store.
 
 \begin{quote}
-\textbf{Status.} For SoftISA on the in-kernel interpreter, "guest RAM is
-zeroed before ratification" is \textbf{not} established by the code as
-of this writing. It holds for BilISA\textquotesingle s slot. Fixing it
-means keeping the SoftISA machine alive until \texttt{dispose}, as
-BilISA does.
+\textbf{History.} While this book was being written, the SoftISA slot
+was found to copy guest memory after \texttt{run} and to zero only the
+copy. The older zeroization test read that copy, so it passed.
+\texttt{tests/integration/test\_dispose\_live\_mem.rs} now inspects
+every block at the moment it is freed, and fails on the old code.
 \end{quote}
+
+\subsection{A test that could not
+fail}\label{a-test-that-could-not-fail}
+
+The SoftISA defect is worth a closer look, because the lifecycle had a
+zeroization test throughout, and the test passed.
+
+TC-14 ran a job, disposed of it, asked the slot for the disposed memory
+through \texttt{disposed\_mem}, and asserted that every byte was zero.
+The bytes it got back were zero. They were the bytes \texttt{dispose}
+had just overwritten: a copy made after the run. Nothing in the test
+could observe the buffer the interpreter had written to, because by then
+that buffer belonged to the allocator again. Any implementation that
+handed the probe a buffer of zeros would have passed, including one that
+did no zeroization at all.
+
+The replacement test does not ask the slot anything. It installs its own
+global allocator, which inspects each block at the moment it is freed.
+Two conditions count as a leak: a block the size of guest memory that
+holds any non-zero byte, and a block of any size that holds a marker
+sequence. The guest \emph{computes} the marker at run time, so it cannot
+be confused with a copy of the program.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{watch on}
+\NormalTok{  run      {-}\textgreater{} guest writes its marker into the output buffer}
+\NormalTok{  dispose  {-}\textgreater{} buffers overwritten, then released}
+\NormalTok{watch off}
+\NormalTok{every block freed in between is checked before it goes back to the heap}
+\end{Highlighting}
+\end{Shaded}
+
+The same watch then found two further leaks that no probe would have
+reached: earlier allocations of an output buffer that had grown, and the
+buffers of a slot dropped without \texttt{dispose}.
+
+Three points carry over to other zeroization claims:
+
+\begin{itemize}
+\tightlist
+\item
+  A probe should observe the original storage, or the moment of release.
+  A snapshot taken by the code under test is that code\textquotesingle s
+  own report.
+\item
+  A new test for a defect should be run against the old code and seen to
+  fail.
+\item
+  Run it in release mode as well. A compiler may delete a write to
+  memory that is about to be freed.
+\end{itemize}
+
+The test\textquotesingle s reach has limits. It sees heap blocks only,
+not registers or stack spills, and only the paths that the test programs
+drive.
 
 Neither slot clears the \texttt{EnclaveResult} handed back to the
 caller. That is intended: it is the job\textquotesingle s output.
@@ -975,7 +1028,8 @@ guest instructions \\
 Budgets & Charge-before-execute & Enforced \\
 Guest memory zeroed, BilISA & \texttt{zeroize} on the live machine &
 Enforced and probed \\
-Guest memory zeroed, SoftISA & Copy zeroed & \textbf{Not established} \\
+Guest memory zeroed, SoftISA & \texttt{zeroize} on the live machine &
+Enforced; freed blocks checked by test \\
 Dispose before ratify & Order inside \texttt{blast} /
 \texttt{bil\_blast} & Convention \\
 Host side channels & None & Accepted risk \\
@@ -1632,10 +1686,9 @@ digests.
 
 \section{The lifecycle, typed}\label{the-lifecycle-typed}
 
-\texttt{BilIsaEnclaveSlot} mirrors the SoftISA slot with two
-improvements: it zeroizes the live machine (Chapter 1), and it records a
-post-dispose residue that names every field. The manifest a second
-implementation must clear is:
+\texttt{BilIsaEnclaveSlot} mirrors the SoftISA slot and adds one thing:
+it records a post-dispose residue that names every field. The manifest a
+second implementation must clear is:
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -1667,20 +1720,14 @@ marked \emph{Proposed}, lists what stood between BilISA and the default
 at that time. One item on its list, \texttt{XL\_GFX} in the C
 implementation, has since been ported
 (\href{https://github.com/nonont1010/bilkrnl/blob/main/docs/isa/PARITY.md}{\texttt{PARITY.md}}),
-so the ADR\textquotesingle s table is out of date on that row. The
-others, a full differential against outside simulators for the custom
-operations, live soft-CPU execution of BilISA from the kernel, and an
-operator migration guide, should be re-assessed before the question is
-reopened.
+and the ADR now carries a note saying so. The others, a full
+differential against outside simulators for the custom operations, live
+soft-CPU execution of BilISA from the kernel, and an operator migration
+guide, should be re-assessed before the question is reopened.
 
-Some statements in
+Where this book and the
 \href{https://github.com/nonont1010/bilkrnl/blob/main/docs/isa/bilisa-rv32i.md}{\texttt{bilisa-rv32i.md}}
-have also been overtaken by the code: that only \texttt{gfx.pack\_rgba8}
-is live on \texttt{custom-0} (three operations are), that the Rust
-interpreter does not yet canonicalize NaNs (it does, in
-\texttt{xl\_gfx.rs}), and the closing line that V1 is documentation
-only. Where this book and that datasheet differ, the source files are
-the authority.
+datasheet differ, the source files are the authority.
 
 \chapter{Chapter 4. Architectural Time and Multi-Body
 Parity}\label{chapter-4-architectural-time-and-multi-body-parity}
@@ -2619,49 +2666,19 @@ exhaustively by the model checker over small finite bounds, and
 \subsection{What the gate runs, and what it does
 not}\label{what-the-gate-runs-and-what-it-does-not}
 
-\texttt{verify.sh} runs \texttt{bil\ check} and
-\texttt{bil\ model-check} on all six files. It does \textbf{not} run
-\texttt{bil\ verify}, the step that proves the function contracts, even
-though several files name it in their headers. On 2026-12-25 it was run
-separately with \texttt{bil} 0.7.1:
+\texttt{verify.sh} runs \texttt{bil\ check}, \texttt{bil\ model-check}
+and \texttt{bil\ verify} on all six files (\texttt{chamber\_ratify}
+needs \texttt{-\/-allow-bounded}), and all of them pass. The whole step
+is skipped when \texttt{bil} is not installed.
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3712}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3059}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3229}}@{}}
-\toprule\noalign{}
-\begin{minipage}[b]{\linewidth}\raggedright
-Specification
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-\texttt{model-check} (in the gate)
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-\texttt{verify} (not in the gate)
-\end{minipage} \\
-\midrule\noalign{}
-\endhead
-\bottomrule\noalign{}
-\endlastfoot
-\texttt{cap\_lattice} & Verified & Passed \\
-\texttt{chamber\_ratify} & Verified & Passed with
-\texttt{-\/-allow-bounded} \\
-\texttt{dual\_chamber\_pingpong} & Verified & Passed \\
-\texttt{host\_bus\_zeroize} & Verified & Passed \\
-\texttt{enclave\_chamber} & Verified & \textbf{One obligation
-refuted} \\
-\texttt{softisa\_step} & Verified & \textbf{Two obligations refuted} \\
-\end{longtable}
-}
-
-The three refutations are all the same kind: \emph{guard totality} for
-the functions \texttt{can\_weaken} (in both files) and \texttt{rank}.
-Each branches over the three capability constructors, and as written the
-guards appear to cover every case, so the likeliest explanation is that
-the tool\textquotesingle s solver encoding lacks the fact that there are
-no other constructors. That explanation is a reading of the source and
-has \textbf{not} been confirmed with the tool\textquotesingle s authors.
-Until it is, the honest statement is that two files do not pass
-\texttt{bil\ verify}.
+\texttt{verify} was added to the gate late. Run by hand with
+\texttt{bil} 0.7.1, it had refuted \emph{guard totality} for
+\texttt{can\_weaken} (in two files) and \texttt{rank}. The
+counterexample assigned the value 3 to an enumeration whose three
+constructors are numbered 0 to 2: the verifier does not restrict an enum
+parameter to its variants. Those functions now state the range with
+\texttt{requires}. The specifications were total all along; the
+limitation in the tool remains.
 
 \subsection{Reading a model\textquotesingle s
 claims}\label{reading-a-models-claims}
@@ -3597,14 +3614,45 @@ future profile could require fusion; it must not merely permit it.
 book}\label{defects-and-gaps-found-while-writing-this-book}
 
 These come from reading the sources and re-running the checks on
-2026-12-25. They are recorded here so they are not forgotten, and none
-of them has been fixed as part of this writing.
+2026-12-25.
+
+\subsection{Fixed since}\label{fixed-since}
 
 {\def\LTcaptype{none} % do not increment counter
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5121}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4879}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Finding
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Fix
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+The SoftISA \texttt{EnclaveSlot} zeroized a copy of guest memory and
+freed the live buffers unwiped & The slot keeps the live machine and
+zeroizes it \\
+Outgrown output buffers, and slots dropped without \texttt{dispose},
+were freed with guest data in them & Wiped before release; zeroized on
+drop \\
+\texttt{bil\ verify} refuted three obligations, and the gate did not run
+it & Ranges stated as preconditions; \texttt{verify} added to the
+gate \\
+Statements in \texttt{ADR-0003} and \texttt{bilisa-rv32i.md} predated
+the code & Datasheet corrected; dated note added to the ADR \\
+\end{longtable}
+}
+
+\subsection{Still open}\label{still-open}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3982}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3982}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2035}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Finding
@@ -3617,37 +3665,22 @@ Status of evidence
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-The SoftISA \texttt{EnclaveSlot} zeroizes a \textbf{copy} of guest
-memory; the live interpreter\textquotesingle s memory and output buffer
-are freed without being overwritten & The "dispose zeroes RAM" statement
-is stronger than the code for SoftISA. The BilISA slot does clear the
-live machine & From reading \texttt{slot.rs}, whose own comment says so.
-Not demonstrated by a test \\
 The SoftISA artifact digest does not bind the fault kind & Two runs that
 fail differently with the same output and cycle count are
 indistinguishable & From the digest layout \\
-\texttt{bil\ verify} refutes guard totality in
-\texttt{enclave\_chamber.bil} and \texttt{softisa\_step.bil}; the gate
-runs only \texttt{check} and \texttt{model-check} & Two specifications
-do not pass their proof step & Observed; the cause is unconfirmed
-(Chapter 8) \\
 Some sealed jobs never emit their numeric result
 (\texttt{bilisa\_dotpack}) & A wrong computation would not change the
 artifact digest & From the job definition \\
 The policy digest does not bind the output predicate or the allowed
 exits & A consumer cannot tell from it which acceptance rule was applied
 & From the digest layout \\
-Statements in \texttt{ADR-0003} and \texttt{bilisa-rv32i.md} predate the
-code & A reader may believe features are missing that exist & Compared
-with the sources \\
 No continuous integration & "Green" is a claim about one run on one
 machine & --- \\
 \end{longtable}
 }
 
-The first is the most important. It is also small to fix: overwrite the
-live machine\textquotesingle s buffers before dropping it, as the BilISA
-slot already does, and add a test that inspects them.
+The first three change sealed digests, so each needs a decision about
+versioning before any code.
 
 \section{Roadmap}\label{roadmap}
 
@@ -3693,10 +3726,13 @@ In the order this author would take them.
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{Close the SoftISA zeroize gap}, with a test that fails today.
+  \textbf{Turn on continuous integration}, with every skip visible.
 \item
-  \textbf{Run \texttt{bil\ verify} in the gate}, and either fix or
-  explain the two refutations.
+  \textbf{Design attestation}: keys, signatures and freshness, or state
+  permanently that the digest is a parity check and nothing more.
+\item
+  \textbf{Version the digests} so that fault kind, numeric results and
+  the acceptance rule are bound.
 \item
   \textbf{Put a physical board on a desk.} The simulation chain is as
   complete as simulation can make it.
@@ -3706,14 +3742,9 @@ In the order this author would take them.
 \item
   \textbf{Decide the concurrency model} before any further chamber-pool
   analysis.
-\item
-  \textbf{Design attestation}: keys, signatures and freshness, or state
-  permanently that the digest is a parity check and nothing more.
-\item
-  \textbf{Turn on continuous integration}, with every skip visible.
 \end{enumerate}
 
-Items 1, 2 and 6 matter more than any new instruction. The
+The first three matter more than any new instruction. The
 project\textquotesingle s distinctive asset is that its claims can be
 checked. That asset is only as good as its least accurate sentence.
 
@@ -3965,8 +3996,9 @@ TC-16 & System & Ratify gate over the serial log \\
 
 Two limits are worth stating. TC-12 kills QEMU 0.3 s after start, so it
 shows that an early kill leaves no success markers, not that every
-interruption point is safe. TC-14 does not inspect the live SoftISA
-interpreter\textquotesingle s memory (Chapter 12).
+interruption point is safe. TC-14\textquotesingle s snapshot probe
+cannot see the live interpreter; a second test checks blocks as they are
+freed (Chapter 1).
 
 \section{B.3 Opt-in checks outside the
 gate}\label{b3-opt-in-checks-outside-the-gate}
@@ -3988,8 +4020,6 @@ Run for this book
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-\texttt{bil\ verify} on each \texttt{specs/bil/*.bil} & SMT function
-contracts & Yes; two files have refuted obligations \\
 \texttt{lake\ build} in \texttt{specs/lean} & Lean proofs & Yes; built,
 no \texttt{sorry} \\
 \texttt{make\ -C\ sim\ \textless{}bilisa\ targets\textgreater{}} (RTL
@@ -5135,7 +5165,7 @@ Every fault leaves through \texttt{FaultKind}.
                 \ConstantTok{Err}\NormalTok{(\_) }\OperatorTok{=\textgreater{}} \PreprocessorTok{unreachable!}\NormalTok{()}\OperatorTok{,}
                 \ConstantTok{Ok}\NormalTok{(()) }\OperatorTok{=\textgreater{}} \OperatorTok{\{\}}
             \OperatorTok{\}}
-            \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{push(}\KeywordTok{self}\OperatorTok{.}\NormalTok{acc)}\OperatorTok{;}
+            \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{extend\_wiping(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{,} \OperatorTok{\&}\NormalTok{[}\KeywordTok{self}\OperatorTok{.}\NormalTok{acc])}\OperatorTok{;}
             \ConstantTok{Ok}\NormalTok{(}\ConstantTok{None}\NormalTok{)}
         \OperatorTok{\}}
 \NormalTok{        x }\ControlFlowTok{if}\NormalTok{ x }\OperatorTok{==} \PreprocessorTok{Op::}\NormalTok{Weaken }\KeywordTok{as} \DataTypeTok{u8} \OperatorTok{=\textgreater{}} \OperatorTok{\{}
@@ -5156,7 +5186,7 @@ Every fault leaves through \texttt{FaultKind}.
 Single flight, run once, dispose. Compare \texttt{dispose} here with the
 finding in Chapter 12: it is worth reading closely.
 
-\texttt{bilkrnl-core/src/enclave.rs}, line 61:
+\texttt{bilkrnl-core/src/enclave.rs}, line 57:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -5176,7 +5206,7 @@ finding in Chapter 12: it is worth reading closely.
 \end{Highlighting}
 \end{Shaded}
 
-\texttt{bilkrnl-core/src/enclave.rs}, line 80:
+\texttt{bilkrnl-core/src/enclave.rs}, line 76:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -5188,7 +5218,7 @@ finding in Chapter 12: it is worth reading closely.
         \OperatorTok{\}}
         \ControlFlowTok{match}\NormalTok{ phase }\OperatorTok{\{}
             \PreprocessorTok{Phase::}\NormalTok{Disposed }\OperatorTok{\{} \OperatorTok{..} \OperatorTok{\}} \OperatorTok{=\textgreater{}} \ControlFlowTok{return} \ConstantTok{Err}\NormalTok{(}\PreprocessorTok{RunError::}\NormalTok{Disposed(id))}\OperatorTok{,}
-            \PreprocessorTok{Phase::}\NormalTok{Ran }\OperatorTok{\{} \OperatorTok{..} \OperatorTok{\}} \OperatorTok{=\textgreater{}} \ControlFlowTok{return} \ConstantTok{Err}\NormalTok{(}\PreprocessorTok{RunError::}\NormalTok{AlreadyRan(id))}\OperatorTok{,}
+            \PreprocessorTok{Phase::}\NormalTok{Ran(\_) }\OperatorTok{=\textgreater{}} \ControlFlowTok{return} \ConstantTok{Err}\NormalTok{(}\PreprocessorTok{RunError::}\NormalTok{AlreadyRan(id))}\OperatorTok{,}
             \PreprocessorTok{Phase::}\NormalTok{Loaded(\_) }\OperatorTok{=\textgreater{}} \OperatorTok{\{\}}
         \OperatorTok{\}}
     \OperatorTok{\}}
@@ -5198,20 +5228,14 @@ finding in Chapter 12: it is worth reading closely.
 \NormalTok{        \_ }\OperatorTok{=\textgreater{}} \PreprocessorTok{unreachable!}\NormalTok{()}\OperatorTok{,}
     \OperatorTok{\};}
     \KeywordTok{let}\NormalTok{ result }\OperatorTok{=}\NormalTok{ vm}\OperatorTok{.}\NormalTok{run()}\OperatorTok{;}
-    \KeywordTok{let}\NormalTok{ mem }\OperatorTok{=}\NormalTok{ vm}\OperatorTok{.}\NormalTok{mem}\OperatorTok{.}\NormalTok{clone()}\OperatorTok{;}
-    \KeywordTok{self}\OperatorTok{.}\NormalTok{active }\OperatorTok{=} \ConstantTok{Some}\NormalTok{((}
-\NormalTok{        id}\OperatorTok{,}
-        \PreprocessorTok{Phase::}\NormalTok{Ran }\OperatorTok{\{}
-\NormalTok{            result}\OperatorTok{:}\NormalTok{ result}\OperatorTok{.}\NormalTok{clone()}\OperatorTok{,}
-\NormalTok{            mem}\OperatorTok{,}
-        \OperatorTok{\},}
-\NormalTok{    ))}\OperatorTok{;}
+    \CommentTok{// Keep the live VM: dispose must zeroize the real state, not a copy.}
+    \KeywordTok{self}\OperatorTok{.}\NormalTok{active }\OperatorTok{=} \ConstantTok{Some}\NormalTok{((id}\OperatorTok{,} \PreprocessorTok{Phase::}\NormalTok{Ran(vm)))}\OperatorTok{;}
     \ConstantTok{Ok}\NormalTok{(result)}
 \OperatorTok{\}}
 \end{Highlighting}
 \end{Shaded}
 
-\texttt{bilkrnl-core/src/enclave.rs}, line 109:
+\texttt{bilkrnl-core/src/enclave.rs}, line 99:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -5222,17 +5246,9 @@ finding in Chapter 12: it is worth reading closely.
     \OperatorTok{\}}
     \ControlFlowTok{match}\NormalTok{ phase }\OperatorTok{\{}
         \PreprocessorTok{Phase::}\NormalTok{Disposed }\OperatorTok{\{} \OperatorTok{..} \OperatorTok{\}} \OperatorTok{=\textgreater{}} \ConstantTok{Ok}\NormalTok{(())}\OperatorTok{,} \CommentTok{// idempotent}
-        \PreprocessorTok{Phase::}\NormalTok{Loaded(vm) }\OperatorTok{=\textgreater{}} \OperatorTok{\{}
+        \PreprocessorTok{Phase::}\NormalTok{Loaded(vm) }\OperatorTok{|} \PreprocessorTok{Phase::}\NormalTok{Ran(vm) }\OperatorTok{=\textgreater{}} \OperatorTok{\{}
 \NormalTok{            vm}\OperatorTok{.}\NormalTok{zeroize()}\OperatorTok{;}
             \KeywordTok{let}\NormalTok{ zero\_probe }\OperatorTok{=}\NormalTok{ vm}\OperatorTok{.}\NormalTok{mem}\OperatorTok{.}\NormalTok{clone()}\OperatorTok{;}
-            \OperatorTok{*}\NormalTok{phase }\OperatorTok{=} \PreprocessorTok{Phase::}\NormalTok{Disposed }\OperatorTok{\{}\NormalTok{ zero\_probe }\OperatorTok{\};}
-            \ConstantTok{Ok}\NormalTok{(())}
-        \OperatorTok{\}}
-        \PreprocessorTok{Phase::}\NormalTok{Ran }\OperatorTok{\{}\NormalTok{ mem}\OperatorTok{,} \OperatorTok{..} \OperatorTok{\}} \OperatorTok{=\textgreater{}} \OperatorTok{\{}
-            \ControlFlowTok{for}\NormalTok{ b }\KeywordTok{in}\NormalTok{ mem}\OperatorTok{.}\NormalTok{iter\_mut() }\OperatorTok{\{}
-                \OperatorTok{*}\NormalTok{b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
-            \OperatorTok{\}}
-            \KeywordTok{let}\NormalTok{ zero\_probe }\OperatorTok{=}\NormalTok{ mem}\OperatorTok{.}\NormalTok{clone()}\OperatorTok{;}
             \OperatorTok{*}\NormalTok{phase }\OperatorTok{=} \PreprocessorTok{Phase::}\NormalTok{Disposed }\OperatorTok{\{}\NormalTok{ zero\_probe }\OperatorTok{\};}
             \ConstantTok{Ok}\NormalTok{(())}
         \OperatorTok{\}}
@@ -5247,12 +5263,8 @@ finding in Chapter 12: it is worth reading closely.
 \begin{Highlighting}[]
 \CommentTok{/// Zeroize linear memory and out buffer (dispose helper).}
 \KeywordTok{pub} \KeywordTok{fn}\NormalTok{ zeroize(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\NormalTok{) }\OperatorTok{\{}
-    \ControlFlowTok{for}\NormalTok{ b }\KeywordTok{in} \KeywordTok{self}\OperatorTok{.}\NormalTok{mem}\OperatorTok{.}\NormalTok{iter\_mut() }\OperatorTok{\{}
-        \OperatorTok{*}\NormalTok{b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
-    \OperatorTok{\}}
-    \ControlFlowTok{for}\NormalTok{ b }\KeywordTok{in} \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{iter\_mut() }\OperatorTok{\{}
-        \OperatorTok{*}\NormalTok{b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
-    \OperatorTok{\}}
+    \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{wipe(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\OperatorTok{.}\NormalTok{mem)}\OperatorTok{;}
+    \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{wipe(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\OperatorTok{.}\NormalTok{out)}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{clear()}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{acc }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{pc }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
@@ -5319,7 +5331,7 @@ Five checks in a fixed order. The first failure names the rejection.
 
 What the SoftISA digest covers, and by omission what it does not.
 
-\texttt{bilkrnl-core/src/enclave.rs}, line 175:
+\texttt{bilkrnl-core/src/enclave.rs}, line 159:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -5346,7 +5358,7 @@ What the SoftISA digest covers, and by omission what it does not.
 
 The same lifecycle, clearing the live machine.
 
-\texttt{bilkrnl-core/src/bilisa/slot.rs}, line 183:
+\texttt{bilkrnl-core/src/bilisa/slot.rs}, line 182:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -5374,12 +5386,8 @@ The same lifecycle, clearing the live machine.
 \begin{Shaded}
 \begin{Highlighting}[]
 \KeywordTok{pub} \KeywordTok{fn}\NormalTok{ zeroize(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\NormalTok{) }\OperatorTok{\{}
-    \ControlFlowTok{for}\NormalTok{ b }\KeywordTok{in} \KeywordTok{self}\OperatorTok{.}\NormalTok{mem}\OperatorTok{.}\NormalTok{iter\_mut() }\OperatorTok{\{}
-        \OperatorTok{*}\NormalTok{b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
-    \OperatorTok{\}}
-    \ControlFlowTok{for}\NormalTok{ b }\KeywordTok{in} \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{iter\_mut() }\OperatorTok{\{}
-        \OperatorTok{*}\NormalTok{b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
-    \OperatorTok{\}}
+    \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{wipe(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\OperatorTok{.}\NormalTok{mem)}\OperatorTok{;}
+    \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{wipe(}\OperatorTok{\&}\KeywordTok{mut} \KeywordTok{self}\OperatorTok{.}\NormalTok{out)}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{clear()}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{x }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\OperatorTok{;} \DecValTok{32}\NormalTok{]}\OperatorTok{;}
     \KeywordTok{self}\OperatorTok{.}\NormalTok{pc }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
@@ -5437,7 +5445,7 @@ all-or-nothing append.
             \OperatorTok{\}}
 \NormalTok{            charge\_out(vm}\OperatorTok{,} \DecValTok{1}\NormalTok{)}\OperatorTok{?;}
             \KeywordTok{let}\NormalTok{ byte }\OperatorTok{=}\NormalTok{ vm}\OperatorTok{.}\NormalTok{reg\_read(rs1) }\KeywordTok{as} \DataTypeTok{u8}\OperatorTok{;}
-\NormalTok{            vm}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{push(byte)}\OperatorTok{;}
+            \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{extend\_wiping(}\OperatorTok{\&}\KeywordTok{mut}\NormalTok{ vm}\OperatorTok{.}\NormalTok{out}\OperatorTok{,} \OperatorTok{\&}\NormalTok{[byte])}\OperatorTok{;}
         \OperatorTok{\}}
 \NormalTok{        FUNCT7\_OUT\_BUF }\OperatorTok{=\textgreater{}} \OperatorTok{\{}
             \ControlFlowTok{if}\NormalTok{ vm}\OperatorTok{.}\NormalTok{caps }\OperatorTok{\textless{}} \PreprocessorTok{Cap::}\NormalTok{IoOutBounded }\OperatorTok{\{}
@@ -5452,7 +5460,7 @@ all-or-nothing append.
 \NormalTok{                charge\_out(vm}\OperatorTok{,}\NormalTok{ len)}\OperatorTok{?;}
                 \KeywordTok{let}\NormalTok{ a }\OperatorTok{=}\NormalTok{ vm}\OperatorTok{.}\NormalTok{mem\_range(ptr}\OperatorTok{,}\NormalTok{ len }\KeywordTok{as} \DataTypeTok{usize}\NormalTok{)}\OperatorTok{?;}
                 \KeywordTok{let}\NormalTok{ end }\OperatorTok{=}\NormalTok{ a }\OperatorTok{+}\NormalTok{ len }\KeywordTok{as} \DataTypeTok{usize}\OperatorTok{;}
-\NormalTok{                vm}\OperatorTok{.}\NormalTok{out}\OperatorTok{.}\NormalTok{extend\_from\_slice(}\OperatorTok{\&}\NormalTok{vm}\OperatorTok{.}\NormalTok{mem[a}\OperatorTok{..}\NormalTok{end])}\OperatorTok{;}
+                \KeywordTok{crate}\PreprocessorTok{::wipe::}\NormalTok{extend\_wiping(}\OperatorTok{\&}\KeywordTok{mut}\NormalTok{ vm}\OperatorTok{.}\NormalTok{out}\OperatorTok{,} \OperatorTok{\&}\NormalTok{vm}\OperatorTok{.}\NormalTok{mem[a}\OperatorTok{..}\NormalTok{end])}\OperatorTok{;}
             \OperatorTok{\}}
         \OperatorTok{\}}
 \NormalTok{        \_ }\OperatorTok{=\textgreater{}} \ControlFlowTok{return}\NormalTok{ illegal}\OperatorTok{,}

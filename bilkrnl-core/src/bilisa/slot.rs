@@ -1,9 +1,8 @@
 //! BilISA single-flight enclave lifecycle (3A M2): load → run → dispose, with a typed
 //! `Disposed` phase and a [`BilResidue`] zero probe.
 //!
-//! Mirrors [`crate::enclave::EnclaveSlot`] (SoftISA, unchanged) for [`BilVm`]. Unlike the SoftISA
-//! slot — which only zeroes a memory clone after `Ran` — dispose here calls the real
-//! [`BilVm::zeroize`] on the live VM, then snapshots **every** zeroize-manifest field
+//! Mirrors [`crate::enclave::EnclaveSlot`] (SoftISA) for [`BilVm`]. As there, dispose calls
+//! [`BilVm::zeroize`] on the live VM; this slot then also snapshots **every** zeroize-manifest field
 //! (`docs/isa/bilisa-rv32i.md` §8.2) so tests can prove nothing survived.
 //!
 //! Digest framing is untouched: [`BilVm::run`] produces the same [`EnclaveResult`] as before;

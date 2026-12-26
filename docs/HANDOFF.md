@@ -103,3 +103,7 @@ bil-softcpu-rtl `51b95f6` (branch `fix/top-timing`, not pushed) registers the ar
 - Book: `docs/book/` (build with `scripts/build-book.sh`). Open findings are listed in its chapter 12; the main one is that the SoftISA `EnclaveSlot` zeroizes a clone, not the live VM (code reading, no test yet).
 - `bil verify` (not part of `verify.sh`) refutes guard totality in `enclave_chamber.bil` and `softisa_step.bil`; cause unconfirmed.
 
+
+## Checkpoint 2026-12-26 (open findings fixed, PRs merged)
+- Merged to `main`: bilkrnl #71 (SoftISA dispose), #72 (output-buffer growth, drop without dispose), #73 (`bil verify` in the gate), #74 (datasheet, ADR-0003 note), then #70 (book). bil-softcpu-rtl #20 (timing).
+- Still open, each needs a design decision: digests do not bind fault kind, numeric result (`bilisa_dotpack`) or output predicate; attestation is unsigned; no CI. RTL still misses 25 MHz; no physical board.

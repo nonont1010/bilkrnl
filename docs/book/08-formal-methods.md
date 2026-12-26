@@ -21,18 +21,9 @@ A specification contains **state-machine invariants**, explored exhaustively by 
 
 ### What the gate runs, and what it does not
 
-`verify.sh` runs `bil check` and `bil model-check` on all six files. It does **not** run `bil verify`, the step that proves the function contracts, even though several files name it in their headers. On 2026-12-25 it was run separately with `bil` 0.7.1:
+`verify.sh` runs `bil check`, `bil model-check` and `bil verify` on all six files (`chamber_ratify` needs `--allow-bounded`), and all of them pass. The whole step is skipped when `bil` is not installed.
 
-| Specification | `model-check` (in the gate) | `verify` (not in the gate) |
-|---|---|---|
-| `cap_lattice` | Verified | Passed |
-| `chamber_ratify` | Verified | Passed with `--allow-bounded` |
-| `dual_chamber_pingpong` | Verified | Passed |
-| `host_bus_zeroize` | Verified | Passed |
-| `enclave_chamber` | Verified | **One obligation refuted** |
-| `softisa_step` | Verified | **Two obligations refuted** |
-
-The three refutations are all the same kind: *guard totality* for the functions `can_weaken` (in both files) and `rank`. Each branches over the three capability constructors, and as written the guards appear to cover every case, so the likeliest explanation is that the tool's solver encoding lacks the fact that there are no other constructors. That explanation is a reading of the source and has **not** been confirmed with the tool's authors. Until it is, the honest statement is that two files do not pass `bil verify`.
+`verify` was added to the gate late. Run by hand with `bil` 0.7.1, it had refuted *guard totality* for `can_weaken` (in two files) and `rank`. The counterexample assigned the value 3 to an enumeration whose three constructors are numbered 0 to 2: the verifier does not restrict an enum parameter to its variants. Those functions now state the range with `requires`. The specifications were total all along; the limitation in the tool remains.
 
 ### Reading a model's claims
 

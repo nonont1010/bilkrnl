@@ -27,13 +27,12 @@ What can be run, what it checks, and what was run for this book.
 | TC-15 | Performance | Cycle ratchet |
 | TC-16 | System | Ratify gate over the serial log |
 
-Two limits are worth stating. TC-12 kills QEMU 0.3 s after start, so it shows that an early kill leaves no success markers, not that every interruption point is safe. TC-14 does not inspect the live SoftISA interpreter's memory (Chapter 12).
+Two limits are worth stating. TC-12 kills QEMU 0.3 s after start, so it shows that an early kill leaves no success markers, not that every interruption point is safe. TC-14's snapshot probe cannot see the live interpreter; a second test checks blocks as they are freed (Chapter 1).
 
 ## B.3 Opt-in checks outside the gate
 
 | Command | Compares | Run for this book |
 |---|---|---|
-| `bil verify` on each `specs/bil/*.bil` | SMT function contracts | Yes; two files have refuted obligations |
 | `lake build` in `specs/lean` | Lean proofs | Yes; built, no `sorry` |
 | `make -C sim <bilisa targets>` (RTL repository) | RTL simulation against vectors | Yes; eight targets, all passed |
 | `make -C synth ecp5-pnr` (RTL repository) | Area and timing estimate | Yes; Chapter 10 |

@@ -53,7 +53,7 @@ Crucible starts from an adversarial premise: **never trust a run just because it
 Across every milestone—from 8-bit SoftISA to 64-bit `bilisa64/draft` and reticle-scale SRAM pool studies—five architectural invariants remain non-negotiable:
 
 ### 3.1 Dispose-Before-Ratify (`load → run → dispose → ratify → digest`)
-A chamber is single-flight (`EnclaveSlot` for SoftISA; `BilIsaEnclaveSlot` for BilISA). Calling `run` after `dispose` fails with `Disposed`; calling `load` while active fails with `Busy`. In the hardware model (`bil-softcpu-rtl`, simulation only), `RESET_ZEROIZE` ends by asserting `ZERO_VERIFIED`, which a host is expected to see before ratifying. Residual state leaks (TC-14 for SoftISA; `BilResidue` 7-row manifest for BilISA) are treated as correctness failures, not best-effort cleanup. One gap is open: the SoftISA `EnclaveSlot` clears a copy of guest memory, not the live interpreter's buffers (Chapter 12).
+A chamber is single-flight (`EnclaveSlot` for SoftISA; `BilIsaEnclaveSlot` for BilISA). Calling `run` after `dispose` fails with `Disposed`; calling `load` while active fails with `Busy`. In the hardware model (`bil-softcpu-rtl`, simulation only), `RESET_ZEROIZE` ends by asserting `ZERO_VERIFIED`, which a host is expected to see before ratifying. Residual state leaks (TC-14 for SoftISA; `BilResidue` 7-row manifest for BilISA) are treated as correctness failures, not best-effort cleanup. Both slot types clear the live interpreter's memory and output buffer, and a slot dropped without `dispose` is cleared too.
 
 ### 3.2 Architectural Time Is a Tariff, Not Wall-Clock Time (ADR-0002)
 `artifact_digest` hashes the `cycles` counter. If `cycles` reflected physical FPGA clock edges, cache misses, pipeline stalls, or systolic array dimensions, every microarchitectural optimization would break golden attestation digests. Under **ADR-0002**, `cycles` is a pure function of the retired instruction stream and architecturally visible descriptor shapes, charged in a normative order (`charge tariff → check Compute cap → fetch PcOob → decode → execute`). Consequently:
@@ -164,7 +164,7 @@ The order is `load → run → dispose → ratify → digest`.
 
 ![Blast chamber](../assets/examples/blast-chamber.svg)
 
-*Figure: the intended sequence. For the SoftISA slot, "zeroize linear RAM + out" is subject to the gap described under Dispose.*
+*Figure: the lifecycle sequence.*
 
 ### Load
 
@@ -186,13 +186,41 @@ A second `run` returns `AlreadyRan`. A `run` after `dispose` returns `Disposed`.
 
 ### Dispose
 
-`dispose` zeroizes guest state and moves the slot to `Disposed`. It is idempotent. What "zeroizes" means differs between the two slot types, and the difference is real.
+`dispose` zeroizes guest state and moves the slot to `Disposed`. It is idempotent. Both slot types keep the live virtual machine after `run`, so what gets overwritten is the memory and output buffer the guest actually used.
 
-**BilISA (`BilIsaEnclaveSlot`).** The slot keeps the live virtual machine after `run`. `dispose` calls `BilVm::zeroize` on it, which overwrites memory and the output buffer, clears the 32 registers, the program counter, capabilities, accounting and accelerator state, and then snapshots every one of those fields into a `BilResidue` that tests inspect.
+**BilISA (`BilIsaEnclaveSlot`).** `dispose` calls `BilVm::zeroize`, which overwrites memory and the output buffer, clears the 32 registers, the program counter, capabilities, accounting and accelerator state, and then snapshots every one of those fields into a `BilResidue` that tests inspect.
 
-**SoftISA (`EnclaveSlot`).** `run` copies the guest memory (`vm.mem.clone()`) and then drops the virtual machine that did the work. `dispose` overwrites the *copy*. The original allocation is returned to the heap without being cleared, and so is the output buffer inside the dropped machine. The zeroization test (TC-14) reads the copy, so it passes. The comment at the top of `bilisa/slot.rs` records this difference. Other repository documents, among them [`EVIDENCE.md`](../EVIDENCE.md), state "dispose zeros RAM" without the qualification.
+**SoftISA (`EnclaveSlot`).** `dispose` calls `Vm::zeroize` on the live machine.
 
-> **Status.** For SoftISA on the in-kernel interpreter, "guest RAM is zeroed before ratification" is **not** established by the code as of this writing. It holds for BilISA's slot. Fixing it means keeping the SoftISA machine alive until `dispose`, as BilISA does.
+Two further paths would otherwise leave guest data in freed memory. A slot or machine dropped without `dispose` is zeroized as it drops. An output buffer that outgrows its allocation is wiped before the old one is released. The zeroing uses volatile writes so that the compiler does not remove it as a dead store.
+
+> **History.** While this book was being written, the SoftISA slot was found to copy guest memory after `run` and to zero only the copy. The older zeroization test read that copy, so it passed. `tests/integration/test_dispose_live_mem.rs` now inspects every block at the moment it is freed, and fails on the old code.
+
+### A test that could not fail
+
+The SoftISA defect is worth a closer look, because the lifecycle had a zeroization test throughout, and the test passed.
+
+TC-14 ran a job, disposed of it, asked the slot for the disposed memory through `disposed_mem`, and asserted that every byte was zero. The bytes it got back were zero. They were the bytes `dispose` had just overwritten: a copy made after the run. Nothing in the test could observe the buffer the interpreter had written to, because by then that buffer belonged to the allocator again. Any implementation that handed the probe a buffer of zeros would have passed, including one that did no zeroization at all.
+
+The replacement test does not ask the slot anything. It installs its own global allocator, which inspects each block at the moment it is freed. Two conditions count as a leak: a block the size of guest memory that holds any non-zero byte, and a block of any size that holds a marker sequence. The guest *computes* the marker at run time, so it cannot be confused with a copy of the program.
+
+```text
+watch on
+  run      -> guest writes its marker into the output buffer
+  dispose  -> buffers overwritten, then released
+watch off
+every block freed in between is checked before it goes back to the heap
+```
+
+The same watch then found two further leaks that no probe would have reached: earlier allocations of an output buffer that had grown, and the buffers of a slot dropped without `dispose`.
+
+Three points carry over to other zeroization claims:
+
+- A probe should observe the original storage, or the moment of release. A snapshot taken by the code under test is that code's own report.
+- A new test for a defect should be run against the old code and seen to fail.
+- Run it in release mode as well. A compiler may delete a write to memory that is about to be freed.
+
+The test's reach has limits. It sees heap blocks only, not registers or stack spills, and only the paths that the test programs drive.
 
 Neither slot clears the `EnclaveResult` handed back to the caller. That is intended: it is the job's output.
 
@@ -278,7 +306,7 @@ The full `./scripts/verify.sh`, including the QEMU boot, the optional soft-CPU d
 | Capabilities only weaken | `CapPoset::weaken` | Enforced for guest instructions |
 | Budgets | Charge-before-execute | Enforced |
 | Guest memory zeroed, BilISA | `zeroize` on the live machine | Enforced and probed |
-| Guest memory zeroed, SoftISA | Copy zeroed | **Not established** |
+| Guest memory zeroed, SoftISA | `zeroize` on the live machine | Enforced; freed blocks checked by test |
 | Dispose before ratify | Order inside `blast` / `bil_blast` | Convention |
 | Host side channels | None | Accepted risk |
 
@@ -576,7 +604,7 @@ The dump of the policy gate's `BKART2` bytes is in Appendix W: `42 4b 41 52 54 3
 
 ## The lifecycle, typed
 
-`BilIsaEnclaveSlot` mirrors the SoftISA slot with two improvements: it zeroizes the live machine (Chapter 1), and it records a post-dispose residue that names every field. The manifest a second implementation must clear is:
+`BilIsaEnclaveSlot` mirrors the SoftISA slot and adds one thing: it records a post-dispose residue that names every field. The manifest a second implementation must clear is:
 
 1. the whole memory arena;
 2. the output buffer;
@@ -590,9 +618,9 @@ Configuration that is part of the job's identity, such as budget, path, tariff a
 
 ## What BilISA does not yet do
 
-It is not the product default. The boot demo runs SoftISA; BilISA jobs run from the monitor and in tests. ADR-0003, dated 2026-12-02 and still marked *Proposed*, lists what stood between BilISA and the default at that time. One item on its list, `XL_GFX` in the C implementation, has since been ported ([`PARITY.md`](../isa/PARITY.md)), so the ADR's table is out of date on that row. The others, a full differential against outside simulators for the custom operations, live soft-CPU execution of BilISA from the kernel, and an operator migration guide, should be re-assessed before the question is reopened.
+It is not the product default. The boot demo runs SoftISA; BilISA jobs run from the monitor and in tests. ADR-0003, dated 2026-12-02 and still marked *Proposed*, lists what stood between BilISA and the default at that time. One item on its list, `XL_GFX` in the C implementation, has since been ported ([`PARITY.md`](../isa/PARITY.md)), and the ADR now carries a note saying so. The others, a full differential against outside simulators for the custom operations, live soft-CPU execution of BilISA from the kernel, and an operator migration guide, should be re-assessed before the question is reopened.
 
-Some statements in [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) have also been overtaken by the code: that only `gfx.pack_rgba8` is live on `custom-0` (three operations are), that the Rust interpreter does not yet canonicalize NaNs (it does, in `xl_gfx.rs`), and the closing line that V1 is documentation only. Where this book and that datasheet differ, the source files are the authority.
+Where this book and the [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) datasheet differ, the source files are the authority.
 
 
 # Chapter 4. Architectural Time and Multi-Body Parity
@@ -992,18 +1020,9 @@ A specification contains **state-machine invariants**, explored exhaustively by 
 
 ### What the gate runs, and what it does not
 
-`verify.sh` runs `bil check` and `bil model-check` on all six files. It does **not** run `bil verify`, the step that proves the function contracts, even though several files name it in their headers. On 2026-12-25 it was run separately with `bil` 0.7.1:
+`verify.sh` runs `bil check`, `bil model-check` and `bil verify` on all six files (`chamber_ratify` needs `--allow-bounded`), and all of them pass. The whole step is skipped when `bil` is not installed.
 
-| Specification | `model-check` (in the gate) | `verify` (not in the gate) |
-|---|---|---|
-| `cap_lattice` | Verified | Passed |
-| `chamber_ratify` | Verified | Passed with `--allow-bounded` |
-| `dual_chamber_pingpong` | Verified | Passed |
-| `host_bus_zeroize` | Verified | Passed |
-| `enclave_chamber` | Verified | **One obligation refuted** |
-| `softisa_step` | Verified | **Two obligations refuted** |
-
-The three refutations are all the same kind: *guard totality* for the functions `can_weaken` (in both files) and `rank`. Each branches over the three capability constructors, and as written the guards appear to cover every case, so the likeliest explanation is that the tool's solver encoding lacks the fact that there are no other constructors. That explanation is a reading of the source and has **not** been confirmed with the tool's authors. Until it is, the honest statement is that two files do not pass `bil verify`.
+`verify` was added to the gate late. Run by hand with `bil` 0.7.1, it had refuted *guard totality* for `can_weaken` (in two files) and `rank`. The counterexample assigned the value 3 to an enumeration whose three constructors are numbered 0 to 2: the verifier does not restrict an enum parameter to its variants. Those functions now state the range with `requires`. The specifications were total all along; the limitation in the tool remains.
 
 ### Reading a model's claims
 
@@ -1391,19 +1410,27 @@ It gives up fused multiply-add and free reduction order. The integer tensor path
 
 ## Defects and gaps found while writing this book
 
-These come from reading the sources and re-running the checks on 2026-12-25. They are recorded here so they are not forgotten, and none of them has been fixed as part of this writing.
+These come from reading the sources and re-running the checks on 2026-12-25.
+
+### Fixed since
+
+| Finding | Fix |
+|---|---|
+| The SoftISA `EnclaveSlot` zeroized a copy of guest memory and freed the live buffers unwiped | The slot keeps the live machine and zeroizes it |
+| Outgrown output buffers, and slots dropped without `dispose`, were freed with guest data in them | Wiped before release; zeroized on drop |
+| `bil verify` refuted three obligations, and the gate did not run it | Ranges stated as preconditions; `verify` added to the gate |
+| Statements in `ADR-0003` and `bilisa-rv32i.md` predated the code | Datasheet corrected; dated note added to the ADR |
+
+### Still open
 
 | Finding | Effect | Status of evidence |
 |---|---|---|
-| The SoftISA `EnclaveSlot` zeroizes a **copy** of guest memory; the live interpreter's memory and output buffer are freed without being overwritten | The "dispose zeroes RAM" statement is stronger than the code for SoftISA. The BilISA slot does clear the live machine | From reading `slot.rs`, whose own comment says so. Not demonstrated by a test |
 | The SoftISA artifact digest does not bind the fault kind | Two runs that fail differently with the same output and cycle count are indistinguishable | From the digest layout |
-| `bil verify` refutes guard totality in `enclave_chamber.bil` and `softisa_step.bil`; the gate runs only `check` and `model-check` | Two specifications do not pass their proof step | Observed; the cause is unconfirmed (Chapter 8) |
 | Some sealed jobs never emit their numeric result (`bilisa_dotpack`) | A wrong computation would not change the artifact digest | From the job definition |
 | The policy digest does not bind the output predicate or the allowed exits | A consumer cannot tell from it which acceptance rule was applied | From the digest layout |
-| Statements in `ADR-0003` and `bilisa-rv32i.md` predate the code | A reader may believe features are missing that exist | Compared with the sources |
 | No continuous integration | "Green" is a claim about one run on one machine | — |
 
-The first is the most important. It is also small to fix: overwrite the live machine's buffers before dropping it, as the BilISA slot already does, and add a test that inspects them.
+The first three change sealed digests, so each needs a decision about versioning before any code.
 
 ## Roadmap
 
@@ -1425,15 +1452,14 @@ The repository's milestone plan for BilISA ([`3a-bilisa-crucible-evolution.md`](
 
 In the order this author would take them.
 
-1. **Close the SoftISA zeroize gap**, with a test that fails today.
-2. **Run `bil verify` in the gate**, and either fix or explain the two refutations.
-3. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
-4. **Cut the memory-read timing path** and measure across several seeds.
-5. **Decide the concurrency model** before any further chamber-pool analysis.
-6. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
-7. **Turn on continuous integration**, with every skip visible.
+1. **Turn on continuous integration**, with every skip visible.
+2. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
+3. **Version the digests** so that fault kind, numeric results and the acceptance rule are bound.
+4. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
+5. **Cut the memory-read timing path** and measure across several seeds.
+6. **Decide the concurrency model** before any further chamber-pool analysis.
 
-Items 1, 2 and 6 matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
+The first three matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
 
 
 # Appendix A: Encoding and Register Reference
@@ -1564,13 +1590,12 @@ What can be run, what it checks, and what was run for this book.
 | TC-15 | Performance | Cycle ratchet |
 | TC-16 | System | Ratify gate over the serial log |
 
-Two limits are worth stating. TC-12 kills QEMU 0.3 s after start, so it shows that an early kill leaves no success markers, not that every interruption point is safe. TC-14 does not inspect the live SoftISA interpreter's memory (Chapter 12).
+Two limits are worth stating. TC-12 kills QEMU 0.3 s after start, so it shows that an early kill leaves no success markers, not that every interruption point is safe. TC-14's snapshot probe cannot see the live interpreter; a second test checks blocks as they are freed (Chapter 1).
 
 ## B.3 Opt-in checks outside the gate
 
 | Command | Compares | Run for this book |
 |---|---|---|
-| `bil verify` on each `specs/bil/*.bil` | SMT function contracts | Yes; two files have refuted obligations |
 | `lake build` in `specs/lean` | Lean proofs | Yes; built, no `sorry` |
 | `make -C sim <bilisa targets>` (RTL repository) | RTL simulation against vectors | Yes; eight targets, all passed |
 | `make -C synth ecp5-pnr` (RTL repository) | Area and timing estimate | Yes; Chapter 10 |
@@ -2410,7 +2435,7 @@ pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
                 Err(_) => unreachable!(),
                 Ok(()) => {}
             }
-            self.out.push(self.acc);
+            crate::wipe::extend_wiping(&mut self.out, &[self.acc]);
             Ok(None)
         }
         x if x == Op::Weaken as u8 => {
@@ -2429,7 +2454,7 @@ pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
 
 Single flight, run once, dispose. Compare `dispose` here with the finding in Chapter 12: it is worth reading closely.
 
-`bilkrnl-core/src/enclave.rs`, line 61:
+`bilkrnl-core/src/enclave.rs`, line 57:
 
 ```rust
 pub fn load(&mut self, img: BytecodeImage) -> Result<EnclaveId, LoadError> {
@@ -2447,7 +2472,7 @@ pub fn load(&mut self, img: BytecodeImage) -> Result<EnclaveId, LoadError> {
 }
 ```
 
-`bilkrnl-core/src/enclave.rs`, line 80:
+`bilkrnl-core/src/enclave.rs`, line 76:
 
 ```rust
 pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
@@ -2458,7 +2483,7 @@ pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
         }
         match phase {
             Phase::Disposed { .. } => return Err(RunError::Disposed(id)),
-            Phase::Ran { .. } => return Err(RunError::AlreadyRan(id)),
+            Phase::Ran(_) => return Err(RunError::AlreadyRan(id)),
             Phase::Loaded(_) => {}
         }
     }
@@ -2468,19 +2493,13 @@ pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
         _ => unreachable!(),
     };
     let result = vm.run();
-    let mem = vm.mem.clone();
-    self.active = Some((
-        id,
-        Phase::Ran {
-            result: result.clone(),
-            mem,
-        },
-    ));
+    // Keep the live VM: dispose must zeroize the real state, not a copy.
+    self.active = Some((id, Phase::Ran(vm)));
     Ok(result)
 }
 ```
 
-`bilkrnl-core/src/enclave.rs`, line 109:
+`bilkrnl-core/src/enclave.rs`, line 99:
 
 ```rust
 pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
@@ -2490,17 +2509,9 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
     }
     match phase {
         Phase::Disposed { .. } => Ok(()), // idempotent
-        Phase::Loaded(vm) => {
+        Phase::Loaded(vm) | Phase::Ran(vm) => {
             vm.zeroize();
             let zero_probe = vm.mem.clone();
-            *phase = Phase::Disposed { zero_probe };
-            Ok(())
-        }
-        Phase::Ran { mem, .. } => {
-            for b in mem.iter_mut() {
-                *b = 0;
-            }
-            let zero_probe = mem.clone();
             *phase = Phase::Disposed { zero_probe };
             Ok(())
         }
@@ -2513,12 +2524,8 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
 ```rust
 /// Zeroize linear memory and out buffer (dispose helper).
 pub fn zeroize(&mut self) {
-    for b in self.mem.iter_mut() {
-        *b = 0;
-    }
-    for b in self.out.iter_mut() {
-        *b = 0;
-    }
+    crate::wipe::wipe(&mut self.mem);
+    crate::wipe::wipe(&mut self.out);
     self.out.clear();
     self.acc = 0;
     self.pc = 0;
@@ -2582,7 +2589,7 @@ pub fn chamber_ratify(res: &EnclaveResult, expect: &RatifySpec) -> ChamberDecisi
 
 What the SoftISA digest covers, and by omission what it does not.
 
-`bilkrnl-core/src/enclave.rs`, line 175:
+`bilkrnl-core/src/enclave.rs`, line 159:
 
 ```rust
 /// Artifact digest over exit tag + out bytes + digests (stable ratification input).
@@ -2607,7 +2614,7 @@ pub fn artifact_bytes(result: &EnclaveResult) -> Vec<u8> {
 
 The same lifecycle, clearing the live machine.
 
-`bilkrnl-core/src/bilisa/slot.rs`, line 183:
+`bilkrnl-core/src/bilisa/slot.rs`, line 182:
 
 ```rust
 /// Zeroize the VM (loaded or ran), snapshot the residue probe, drop the VM. Idempotent.
@@ -2632,12 +2639,8 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
 
 ```rust
 pub fn zeroize(&mut self) {
-    for b in self.mem.iter_mut() {
-        *b = 0;
-    }
-    for b in self.out.iter_mut() {
-        *b = 0;
-    }
+    crate::wipe::wipe(&mut self.mem);
+    crate::wipe::wipe(&mut self.out);
     self.out.clear();
     self.x = [0; 32];
     self.pc = 0;
@@ -2690,7 +2693,7 @@ pub(super) fn execute(
             }
             charge_out(vm, 1)?;
             let byte = vm.reg_read(rs1) as u8;
-            vm.out.push(byte);
+            crate::wipe::extend_wiping(&mut vm.out, &[byte]);
         }
         FUNCT7_OUT_BUF => {
             if vm.caps < Cap::IoOutBounded {
@@ -2705,7 +2708,7 @@ pub(super) fn execute(
                 charge_out(vm, len)?;
                 let a = vm.mem_range(ptr, len as usize)?;
                 let end = a + len as usize;
-                vm.out.extend_from_slice(&vm.mem[a..end]);
+                crate::wipe::extend_wiping(&mut vm.out, &vm.mem[a..end]);
             }
         }
         _ => return illegal,

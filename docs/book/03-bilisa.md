@@ -160,7 +160,7 @@ The dump of the policy gate's `BKART2` bytes is in Appendix W: `42 4b 41 52 54 3
 
 ## The lifecycle, typed
 
-`BilIsaEnclaveSlot` mirrors the SoftISA slot with two improvements: it zeroizes the live machine (Chapter 1), and it records a post-dispose residue that names every field. The manifest a second implementation must clear is:
+`BilIsaEnclaveSlot` mirrors the SoftISA slot and adds one thing: it records a post-dispose residue that names every field. The manifest a second implementation must clear is:
 
 1. the whole memory arena;
 2. the output buffer;
@@ -174,6 +174,6 @@ Configuration that is part of the job's identity, such as budget, path, tariff a
 
 ## What BilISA does not yet do
 
-It is not the product default. The boot demo runs SoftISA; BilISA jobs run from the monitor and in tests. ADR-0003, dated 2026-12-02 and still marked *Proposed*, lists what stood between BilISA and the default at that time. One item on its list, `XL_GFX` in the C implementation, has since been ported ([`PARITY.md`](../isa/PARITY.md)), so the ADR's table is out of date on that row. The others, a full differential against outside simulators for the custom operations, live soft-CPU execution of BilISA from the kernel, and an operator migration guide, should be re-assessed before the question is reopened.
+It is not the product default. The boot demo runs SoftISA; BilISA jobs run from the monitor and in tests. ADR-0003, dated 2026-12-02 and still marked *Proposed*, lists what stood between BilISA and the default at that time. One item on its list, `XL_GFX` in the C implementation, has since been ported ([`PARITY.md`](../isa/PARITY.md)), and the ADR now carries a note saying so. The others, a full differential against outside simulators for the custom operations, live soft-CPU execution of BilISA from the kernel, and an operator migration guide, should be re-assessed before the question is reopened.
 
-Some statements in [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) have also been overtaken by the code: that only `gfx.pack_rgba8` is live on `custom-0` (three operations are), that the Rust interpreter does not yet canonicalize NaNs (it does, in `xl_gfx.rs`), and the closing line that V1 is documentation only. Where this book and that datasheet differ, the source files are the authority.
+Where this book and the [`bilisa-rv32i.md`](../isa/bilisa-rv32i.md) datasheet differ, the source files are the authority.

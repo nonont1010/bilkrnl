@@ -131,7 +131,7 @@ pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
                 Err(_) => unreachable!(),
                 Ok(()) => {}
             }
-            self.out.push(self.acc);
+            crate::wipe::extend_wiping(&mut self.out, &[self.acc]);
             Ok(None)
         }
         x if x == Op::Weaken as u8 => {
@@ -150,7 +150,7 @@ pub fn step(&mut self) -> Result<Option<ExitReason>, FaultKind> {
 
 Single flight, run once, dispose. Compare `dispose` here with the finding in Chapter 12: it is worth reading closely.
 
-`bilkrnl-core/src/enclave.rs`, line 61:
+`bilkrnl-core/src/enclave.rs`, line 57:
 
 ```rust
 pub fn load(&mut self, img: BytecodeImage) -> Result<EnclaveId, LoadError> {
@@ -168,7 +168,7 @@ pub fn load(&mut self, img: BytecodeImage) -> Result<EnclaveId, LoadError> {
 }
 ```
 
-`bilkrnl-core/src/enclave.rs`, line 80:
+`bilkrnl-core/src/enclave.rs`, line 76:
 
 ```rust
 pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
@@ -179,7 +179,7 @@ pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
         }
         match phase {
             Phase::Disposed { .. } => return Err(RunError::Disposed(id)),
-            Phase::Ran { .. } => return Err(RunError::AlreadyRan(id)),
+            Phase::Ran(_) => return Err(RunError::AlreadyRan(id)),
             Phase::Loaded(_) => {}
         }
     }
@@ -189,19 +189,13 @@ pub fn run(&mut self, id: EnclaveId) -> Result<EnclaveResult, RunError> {
         _ => unreachable!(),
     };
     let result = vm.run();
-    let mem = vm.mem.clone();
-    self.active = Some((
-        id,
-        Phase::Ran {
-            result: result.clone(),
-            mem,
-        },
-    ));
+    // Keep the live VM: dispose must zeroize the real state, not a copy.
+    self.active = Some((id, Phase::Ran(vm)));
     Ok(result)
 }
 ```
 
-`bilkrnl-core/src/enclave.rs`, line 109:
+`bilkrnl-core/src/enclave.rs`, line 99:
 
 ```rust
 pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
@@ -211,17 +205,9 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
     }
     match phase {
         Phase::Disposed { .. } => Ok(()), // idempotent
-        Phase::Loaded(vm) => {
+        Phase::Loaded(vm) | Phase::Ran(vm) => {
             vm.zeroize();
             let zero_probe = vm.mem.clone();
-            *phase = Phase::Disposed { zero_probe };
-            Ok(())
-        }
-        Phase::Ran { mem, .. } => {
-            for b in mem.iter_mut() {
-                *b = 0;
-            }
-            let zero_probe = mem.clone();
             *phase = Phase::Disposed { zero_probe };
             Ok(())
         }
@@ -234,12 +220,8 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
 ```rust
 /// Zeroize linear memory and out buffer (dispose helper).
 pub fn zeroize(&mut self) {
-    for b in self.mem.iter_mut() {
-        *b = 0;
-    }
-    for b in self.out.iter_mut() {
-        *b = 0;
-    }
+    crate::wipe::wipe(&mut self.mem);
+    crate::wipe::wipe(&mut self.out);
     self.out.clear();
     self.acc = 0;
     self.pc = 0;
@@ -303,7 +285,7 @@ pub fn chamber_ratify(res: &EnclaveResult, expect: &RatifySpec) -> ChamberDecisi
 
 What the SoftISA digest covers, and by omission what it does not.
 
-`bilkrnl-core/src/enclave.rs`, line 175:
+`bilkrnl-core/src/enclave.rs`, line 159:
 
 ```rust
 /// Artifact digest over exit tag + out bytes + digests (stable ratification input).
@@ -328,7 +310,7 @@ pub fn artifact_bytes(result: &EnclaveResult) -> Vec<u8> {
 
 The same lifecycle, clearing the live machine.
 
-`bilkrnl-core/src/bilisa/slot.rs`, line 183:
+`bilkrnl-core/src/bilisa/slot.rs`, line 182:
 
 ```rust
 /// Zeroize the VM (loaded or ran), snapshot the residue probe, drop the VM. Idempotent.
@@ -353,12 +335,8 @@ pub fn dispose(&mut self, id: EnclaveId) -> Result<(), DisposeError> {
 
 ```rust
 pub fn zeroize(&mut self) {
-    for b in self.mem.iter_mut() {
-        *b = 0;
-    }
-    for b in self.out.iter_mut() {
-        *b = 0;
-    }
+    crate::wipe::wipe(&mut self.mem);
+    crate::wipe::wipe(&mut self.out);
     self.out.clear();
     self.x = [0; 32];
     self.pc = 0;
@@ -411,7 +389,7 @@ pub(super) fn execute(
             }
             charge_out(vm, 1)?;
             let byte = vm.reg_read(rs1) as u8;
-            vm.out.push(byte);
+            crate::wipe::extend_wiping(&mut vm.out, &[byte]);
         }
         FUNCT7_OUT_BUF => {
             if vm.caps < Cap::IoOutBounded {
@@ -426,7 +404,7 @@ pub(super) fn execute(
                 charge_out(vm, len)?;
                 let a = vm.mem_range(ptr, len as usize)?;
                 let end = a + len as usize;
-                vm.out.extend_from_slice(&vm.mem[a..end]);
+                crate::wipe::extend_wiping(&mut vm.out, &vm.mem[a..end]);
             }
         }
         _ => return illegal,

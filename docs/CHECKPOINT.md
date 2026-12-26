@@ -1,6 +1,6 @@
 ---
-status: PAUSED, nothing in progress; bilkrnl#70 and bil-softcpu-rtl#20 open, not merged
-next: user reviews and decides on merging both PRs; then the SoftISA zeroize gap (book ch. 12)
+status: PAUSED, nothing in progress; all PRs from the book and fix work merged to main
+next: user decides on CI, digest versioning and attestation; RTL 25 MHz and a physical board remain
 depends: [bil-softcpu-rtl]
 ---
 
@@ -8,6 +8,12 @@ depends: [bil-softcpu-rtl]
 
 **Status (as of 2026-12-03, historical):** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
+
+## Resume here (2026-12-26; supersedes older "Resume here" sections)
+
+- bilkrnl #70 to #74 and bil-softcpu-rtl #20 are merged. Details and open findings: HANDOFF "Checkpoint 2026-12-26".
+- `./scripts/verify.sh` churns `assets/` and `docs/assets/`; restore with `git checkout -- assets docs/assets`.
+- `graphify-out/` in both checkouts is untracked and not from this work.
 
 ## Resume here (2026-12-25; supersedes older "Resume here" sections)
 

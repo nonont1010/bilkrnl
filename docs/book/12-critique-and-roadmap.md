@@ -30,19 +30,27 @@ It gives up fused multiply-add and free reduction order. The integer tensor path
 
 ## Defects and gaps found while writing this book
 
-These come from reading the sources and re-running the checks on 2026-12-25. They are recorded here so they are not forgotten, and none of them has been fixed as part of this writing.
+These come from reading the sources and re-running the checks on 2026-12-25.
+
+### Fixed since
+
+| Finding | Fix |
+|---|---|
+| The SoftISA `EnclaveSlot` zeroized a copy of guest memory and freed the live buffers unwiped | The slot keeps the live machine and zeroizes it |
+| Outgrown output buffers, and slots dropped without `dispose`, were freed with guest data in them | Wiped before release; zeroized on drop |
+| `bil verify` refuted three obligations, and the gate did not run it | Ranges stated as preconditions; `verify` added to the gate |
+| Statements in `ADR-0003` and `bilisa-rv32i.md` predated the code | Datasheet corrected; dated note added to the ADR |
+
+### Still open
 
 | Finding | Effect | Status of evidence |
 |---|---|---|
-| The SoftISA `EnclaveSlot` zeroizes a **copy** of guest memory; the live interpreter's memory and output buffer are freed without being overwritten | The "dispose zeroes RAM" statement is stronger than the code for SoftISA. The BilISA slot does clear the live machine | From reading `slot.rs`, whose own comment says so. Not demonstrated by a test |
 | The SoftISA artifact digest does not bind the fault kind | Two runs that fail differently with the same output and cycle count are indistinguishable | From the digest layout |
-| `bil verify` refutes guard totality in `enclave_chamber.bil` and `softisa_step.bil`; the gate runs only `check` and `model-check` | Two specifications do not pass their proof step | Observed; the cause is unconfirmed (Chapter 8) |
 | Some sealed jobs never emit their numeric result (`bilisa_dotpack`) | A wrong computation would not change the artifact digest | From the job definition |
 | The policy digest does not bind the output predicate or the allowed exits | A consumer cannot tell from it which acceptance rule was applied | From the digest layout |
-| Statements in `ADR-0003` and `bilisa-rv32i.md` predate the code | A reader may believe features are missing that exist | Compared with the sources |
 | No continuous integration | "Green" is a claim about one run on one machine | — |
 
-The first is the most important. It is also small to fix: overwrite the live machine's buffers before dropping it, as the BilISA slot already does, and add a test that inspects them.
+The first three change sealed digests, so each needs a decision about versioning before any code.
 
 ## Roadmap
 
@@ -64,12 +72,11 @@ The repository's milestone plan for BilISA ([`3a-bilisa-crucible-evolution.md`](
 
 In the order this author would take them.
 
-1. **Close the SoftISA zeroize gap**, with a test that fails today.
-2. **Run `bil verify` in the gate**, and either fix or explain the two refutations.
-3. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
-4. **Cut the memory-read timing path** and measure across several seeds.
-5. **Decide the concurrency model** before any further chamber-pool analysis.
-6. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
-7. **Turn on continuous integration**, with every skip visible.
+1. **Turn on continuous integration**, with every skip visible.
+2. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
+3. **Version the digests** so that fault kind, numeric results and the acceptance rule are bound.
+4. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
+5. **Cut the memory-read timing path** and measure across several seeds.
+6. **Decide the concurrency model** before any further chamber-pool analysis.
 
-Items 1, 2 and 6 matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
+The first three matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
