@@ -153,7 +153,7 @@ Architectural time follows [ADR-0002](../adr/0002-architectural-time-tariff.md):
 
 Custom BilISA extensions use only the RISC-V **custom-0 … custom-3** primary-opcode quadrants (`inst[6:0]` in the ratified unprivileged encoding map). Hex values in the table below are the RISC-V unprivileged **custom-*** major opcodes; BilISA assigns **owners** for compatible research use — not RVI certification or trademark claims.
 
-In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**. Under **`bilisa/2`** (`PATH_TAG_V2`), custom-3 additionally decodes the three Crucible control ops in [§7.1](#71-custom-3-crucible-control-bilisa2); custom-1 stays illegal. Under **`bilisa/2` `tariff_id = 2`** the custom-2 space is the int8 tile v2 profile of [`xl-sys.md`](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2) (`load_row_a` / `load_col_b` / `store_slice_c` live; `cfg_tile` / `pulse_mac` redefined; `drain_acc` illegal) — see [§8.3](#83-tariff_id--2-xl-pulse-profile-m3).
+In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx.dot4` / `gfx.madd4` / `gfx.pack_rgba8` (custom-0) and `sys.cfg_tile` / `sys.pulse_mac` / `sys.drain_acc` (custom-2) are live. Every other custom-0..3 encoding (unknown `funct3`/`funct7`, all of custom-1 and custom-3) remains **illegal**. Under **`bilisa/2`** (`PATH_TAG_V2`), custom-3 additionally decodes the three Crucible control ops in [§7.1](#71-custom-3-crucible-control-bilisa2); custom-1 stays illegal. Under **`bilisa/2` `tariff_id = 2`** the custom-2 space is the int8 tile v2 profile of [`xl-sys.md`](xl-sys.md#m3--int8-tile-v2-bilisa2-tariff_id--2) (`load_row_a` / `load_col_b` / `store_slice_c` live; `cfg_tile` / `pulse_mac` redefined; `drain_acc` illegal) — see [§8.3](#83-tariff_id--2-xl-pulse-profile-m3).
 
 ![BilISA ISA map: RV32I base, custom-0 XL_GFX, custom-1 AME reserve, custom-2 XL_SYS, custom-3 future control](../assets/examples/bilisa-isa-map.svg)
 
@@ -163,7 +163,7 @@ In the V1 `BilVm` (`PATH_TAG=bilisa`), custom space is **not** all-illegal: `gfx
 
 | Quadrant | `opcode[6:0]` (binary) | Hex (`inst[6:0]`) | Owner | V1 behavior |
 |----------|------------------------|-------------------|-------|-------------|
-| **custom-0** | `0001011` | `0x0B` | **XL_GFX** | `pack_rgba8` live (`funct3=0`, `funct7=0b0000101`); all else illegal; see [`xl-gfx.md`](xl-gfx.md) |
+| **custom-0** | `0001011` | `0x0B` | **XL_GFX** | `dot4` / `madd4` / `pack_rgba8` live (`funct3=0`, `funct7=0b0000001` / `0b0000010` / `0b0000101`); all else illegal; see [`xl-gfx.md`](xl-gfx.md) |
 | **custom-1** | `0101011` | `0x2B` | **AME collision reserve** | Illegal and intentionally empty because draft AME also uses opcode `0x2B`; never XL_GFX overflow |
 | **custom-2** | `1011011` | `0x5B` | **XL_SYS** | `cfg_tile` / `pulse_mac` / `drain_acc` live (`funct3=0`); all else illegal; `drain_acc` needs `IoOutBounded`; see [`xl-sys.md`](xl-sys.md) |
 | **custom-3** | `1111011` | `0x7B` | **Crucible control** (`bilisa/2`) | **V1: illegal.** `bilisa/2`: `bil.weaken` / `bil.out` / `bil.out_buf` live (`funct3=000`); all else illegal; see [§7.1](#71-custom-3-crucible-control-bilisa2) |
@@ -201,7 +201,7 @@ Once any of these faults, the run ends (`ExitReason::Fault`); a partially-charge
 
 `XlDescriptor`, `XlState`, `MisalignedFetch` from the research table are **deferred** (not wired in M1; `PcOob` keeps its name for misaligned/out-of-range fetch).
 
-**Pinned f32 (XL_GFX; restated, no behavior change).** IEEE-754 binary32, round-to-nearest-even, **no FP contraction** (`gfx.madd4` is `RNE(RNE(a*b)+c)`, not fused), lanes folded **left to right**, NaN results canonicalised to `0x7fc00000` (RISC-V F canonical NaN). A second body (C, RTL) must disable contraction (`-ffp-contract=off` or equivalent). See [`xl-gfx.md`](xl-gfx.md). **Conformance note:** the Rust oracle implements RNE, no contraction and left-fold lane order today; NaN *canonicalisation* is a normative requirement that the oracle does **not** yet enforce (NaN inputs are not exercised by any golden and no XL result reaches `out` before M3) — closing that gap is deferred to the M2 second-body / M3 work and must not change any pinned digest.
+**Pinned f32 (XL_GFX; restated, no behavior change).** IEEE-754 binary32, round-to-nearest-even, **no FP contraction** (`gfx.madd4` is `RNE(RNE(a*b)+c)`, not fused), lanes folded **left to right**, NaN results canonicalised to `0x7fc00000` (RISC-V F canonical NaN). A second body (C, RTL) must disable contraction (`-ffp-contract=off` or equivalent). See [`xl-gfx.md`](xl-gfx.md). **Conformance:** the Rust interpreter (`bilisa/xl_gfx.rs`) and the C body (`softcpu/qemu/bil_bilisa.c`) both canonicalise NaN results.
 
 ---
 
@@ -340,4 +340,4 @@ The sealed V1 base remains RV32I. Any RV64 evolution is a separate `bilisa64/` p
 
 ---
 
-*V1 is documentation-only until Phase 4–5 interpreter stub and first sealed BilISA crucible fixture exist.*
+*V1 is implemented: the Rust interpreter in `bilkrnl-core/src/bilisa/` and the C body in `softcpu/qemu/bil_bilisa.c`, with sealed goldens in `tests/bilisa/golden/`.*
