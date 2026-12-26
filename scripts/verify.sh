@@ -50,7 +50,7 @@ run_security() {
 }
 
 run_integration() {
-  cargo test -p bilkrnl-tests --test test_dispose --test test_zeroization --test test_bilisa_dispose -q
+  cargo test -p bilkrnl-tests --test test_dispose --test test_zeroization --test test_dispose_live_mem --test test_bilisa_dispose -q
 }
 
 run_system_host() {

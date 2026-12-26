@@ -56,6 +56,10 @@ name = "test_zeroization"
 path = "integration/test_zeroization.rs"
 
 [[test]]
+name = "test_dispose_live_mem"
+path = "integration/test_dispose_live_mem.rs"
+
+[[test]]
 name = "test_bilisa_dispose"
 path = "integration/test_bilisa_dispose.rs"
 
