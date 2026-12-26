@@ -17,6 +17,7 @@ pub mod image;
 pub mod isa;
 pub mod job;
 pub mod policy_store;
+mod wipe;
 
 pub use attestation::{
     AttestationDecision, AttestationLog, AttestationRecord, CAPACITY as ATTESTATION_LOG_CAPACITY,
