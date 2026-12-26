@@ -12,7 +12,10 @@ type CapLevel = CapNone | CapCompute | CapIoOut
 type ExitKind = ExitHalt | ExitBudget | ExitFault | ExitNone
 
 // Capability ratchet: ordinal None < Compute < IoOut. Weaken only.
+// `bil verify` does not restrict an enum parameter to its variants (it reports a counterexample
+// with an out-of-range ordinal), so the range is stated as a precondition.
 fn can_weaken(from: CapLevel, to: CapLevel) -> Bool
+  requires from == CapIoOut || from == CapCompute || from == CapNone
   ensures result == true || result == false
 =
   if from == CapIoOut -> true

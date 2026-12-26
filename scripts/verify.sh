@@ -227,6 +227,7 @@ run_bil_specs() {
     [[ -f "$spec" ]] || fail "missing $spec"
     "$bil_bin" check "$spec" || fail "bil check $(basename "$spec")"
     "$bil_bin" model-check "$spec" || fail "bil model-check $(basename "$spec")"
+    "$bil_bin" verify "$spec" --allow-bounded || fail "bil verify $(basename "$spec")"
   done
   pass "bil specs (enclave_chamber + softisa_step + chamber_ratify + host_bus_zeroize + cap_lattice + dual_chamber_pingpong)"
   if command -v lake >/dev/null 2>&1 && [[ -f "$ROOT/specs/lean/lakefile.toml" ]]; then
