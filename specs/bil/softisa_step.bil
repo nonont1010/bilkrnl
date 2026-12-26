@@ -69,6 +69,7 @@ type FaultKind = FaultNone | FaultMissingCap | FaultOutOverflow | FaultHostEscap
 
 // Ordinal of Cap: None=0 < Compute=1 < IoOutBounded=2 (cap.rs).
 fn rank(c: CapLevel) -> Int
+  requires c == CapNone || c == CapCompute || c == CapIoOut
   ensures result >= 0 && result <= 2
 =
   if c == CapNone -> 0
@@ -77,7 +78,10 @@ fn rank(c: CapLevel) -> Int
   fi
 
 // CapPoset::weaken succeeds iff to <= from.
+// `bil verify` does not restrict an enum parameter to its variants (it reports a counterexample
+// with an out-of-range ordinal), so the range is stated as a precondition.
 fn can_weaken(from: CapLevel, to: CapLevel) -> Bool
+  requires from == CapIoOut || from == CapCompute || from == CapNone
   ensures result == true || result == false
 =
   if from == CapIoOut -> true

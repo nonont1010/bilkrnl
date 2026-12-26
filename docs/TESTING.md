@@ -46,7 +46,7 @@
 
 | Command | Behavior |
 |---------|----------|
-| `./scripts/verify.sh --only bil-specs` | `bil check` + `bil model-check` on `specs/bil/enclave_chamber.bil` |
+| `./scripts/verify.sh --only bil-specs` | `bil check`, `bil model-check` and `bil verify` on the specs in `specs/bil/`; skipped if `bil` is not installed |
 | Full / `--quick` verify | Same, **skipped** with a note if `bil` / `BIL_BIN` unavailable |
 
 See [`roadmap/bil-integration.md`](roadmap/bil-integration.md).
