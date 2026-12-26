@@ -497,18 +497,21 @@ impl BilVm {
     }
 
     pub fn zeroize(&mut self) {
-        for b in self.mem.iter_mut() {
-            *b = 0;
-        }
-        for b in self.out.iter_mut() {
-            *b = 0;
-        }
+        crate::wipe::wipe(&mut self.mem);
+        crate::wipe::wipe(&mut self.out);
         self.out.clear();
         self.x = [0; 32];
         self.pc = 0;
         self.caps = Cap::None;
         self.account = BudgetAccount::default();
         self.xl_sys.wipe();
+    }
+}
+
+/// A VM dropped without [`BilVm::zeroize`] still must not free guest data.
+impl Drop for BilVm {
+    fn drop(&mut self) {
+        self.zeroize();
     }
 }
 

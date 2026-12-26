@@ -223,7 +223,7 @@ impl Vm {
                     Err(_) => unreachable!(),
                     Ok(()) => {}
                 }
-                self.out.push(self.acc);
+                crate::wipe::extend_wiping(&mut self.out, &[self.acc]);
                 Ok(None)
             }
             x if x == Op::Weaken as u8 => {
@@ -259,17 +259,20 @@ impl Vm {
 
     /// Zeroize linear memory and out buffer (dispose helper).
     pub fn zeroize(&mut self) {
-        for b in self.mem.iter_mut() {
-            *b = 0;
-        }
-        for b in self.out.iter_mut() {
-            *b = 0;
-        }
+        crate::wipe::wipe(&mut self.mem);
+        crate::wipe::wipe(&mut self.out);
         self.out.clear();
         self.acc = 0;
         self.pc = 0;
         self.caps = Cap::None;
         self.account = BudgetAccount::default();
+    }
+}
+
+/// A VM dropped without [`Vm::zeroize`] still must not free guest data.
+impl Drop for Vm {
+    fn drop(&mut self) {
+        self.zeroize();
     }
 }
 
