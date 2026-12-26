@@ -107,3 +107,11 @@ bil-softcpu-rtl `51b95f6` (branch `fix/top-timing`, not pushed) registers the ar
 ## Checkpoint 2026-12-26 (open findings fixed, PRs merged)
 - Merged to `main`: bilkrnl #71 (SoftISA dispose), #72 (output-buffer growth, drop without dispose), #73 (`bil verify` in the gate), #74 (datasheet, ADR-0003 note), then #70 (book). bil-softcpu-rtl #20 (timing).
 - Still open, each needs a design decision: digests do not bind fault kind, numeric result (`bilisa_dotpack`) or output predicate; attestation is unsigned; no CI. RTL still misses 25 MHz; no physical board.
+
+## Checkpoint 2026-12-26 session 2 (local-only digests/attest/CI, RTL BRAM-to-EX trim, housekeeping)
+- Merged to `main`:
+  - `bilkrnl#75` (`1eb41d5`): additive `BKART1V2` (`artifact_digest_v2`), `BKART3` (`bilisa_artifact_digest_v3`), `bilisa_dotpack_bound_digest`, `BKPOL2` (`policy_digest_v2`), local-only `no_std` RFC 2104 HMAC-SHA256 `AttestationQuote` (constant-time verify, nonce+key_id, RFC 4231 test), `scripts/local-ci.sh [--strict|--full]`, `.githooks/pre-commit` & `pre-push`, explicit skip counter in `verify.sh`. Proof: `./scripts/local-ci.sh` PASS (142/142 core unit tests, 6/6 `bil`, 3/3 Lean, 0 skipped).
+  - `bil-softcpu-rtl#21` (`a503994`): cherry-picked `.github/CODE_OF_CONDUCT.md` and `.github/CONTRIBUTING.md` from `bsommers/bil-softcpu-rtl`.
+  - `bil-softcpu-rtl#22` (`fb84f21`): removed IF unaligned byte rotation (`bil_bilisa_mem.sv`), simplified `ok_a`/`ok_b` (`bil_bilisa_acct.sv`), precomputed XL tariff-2 surcharges at `cfg_tile` (`bil_bilisa_core.sv`). Proof: 8/8 Verilator BilISA sim targets PASS (`bilisa-wb-parity` 5080/5080); Yosys `ecp5-synth` (`check -assert`): PE 2×2 11,922 LUT4 (-854), PE 4×4 12,861 LUT4 (-185). Post-route fmax pending `nextpnr-ecp5` on build host.
+- Cleaned up: removed merged worktree `../bil-softcpu-rtl-timing` and deleted all stale merged local branches in both repos.
+- Board status: sim-only pending user ULX3S-85F order.
