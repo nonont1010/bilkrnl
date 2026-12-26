@@ -83,6 +83,16 @@ pub struct BilVm64 {
     pub resv: Option<u64>,
 }
 
+/// Guest data must not outlive the VM (the draft path has no dispose step of its own).
+impl Drop for BilVm64 {
+    fn drop(&mut self) {
+        crate::wipe::wipe(&mut self.mem);
+        crate::wipe::wipe(&mut self.out);
+        self.x = [0; 32];
+        self.xl_sys.wipe();
+    }
+}
+
 fn sx12(insn: u32) -> i64 {
     ((insn as i32) >> 20) as i64
 }
@@ -290,7 +300,7 @@ impl BilVm64 {
                 }
                 self.charge_out(1)?;
                 let byte = self.rr(rs1) as u8;
-                self.out.push(byte);
+                crate::wipe::extend_wiping(&mut self.out, &[byte]);
             }
             0b000_0011 => {
                 // bil.out_buf
@@ -304,7 +314,7 @@ impl BilVm64 {
                     self.charge_out(n)?;
                     let a = self.mem_range(ptr, n as usize)?;
                     let end = a + n as usize;
-                    self.out.extend_from_slice(&self.mem[a..end]);
+                    crate::wipe::extend_wiping(&mut self.out, &self.mem[a..end]);
                 }
             }
             _ => return illegal,

@@ -50,7 +50,7 @@ pub(super) fn execute(
             }
             charge_out(vm, 1)?;
             let byte = vm.reg_read(rs1) as u8;
-            vm.out.push(byte);
+            crate::wipe::extend_wiping(&mut vm.out, &[byte]);
         }
         FUNCT7_OUT_BUF => {
             if vm.caps < Cap::IoOutBounded {
@@ -65,7 +65,7 @@ pub(super) fn execute(
                 charge_out(vm, len)?;
                 let a = vm.mem_range(ptr, len as usize)?;
                 let end = a + len as usize;
-                vm.out.extend_from_slice(&vm.mem[a..end]);
+                crate::wipe::extend_wiping(&mut vm.out, &vm.mem[a..end]);
             }
         }
         _ => return illegal,

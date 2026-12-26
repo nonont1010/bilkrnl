@@ -30,11 +30,7 @@ pub enum DisposeError {
 
 enum Phase {
     Loaded(Vm),
-    Ran {
-        #[allow(dead_code)]
-        result: EnclaveResult,
-        mem: Vec<u8>,
-    },
+    Ran(Vm),
     Disposed { zero_probe: Vec<u8> },
 }
 
@@ -85,7 +81,7 @@ impl EnclaveSlot {
             }
             match phase {
                 Phase::Disposed { .. } => return Err(RunError::Disposed(id)),
-                Phase::Ran { .. } => return Err(RunError::AlreadyRan(id)),
+                Phase::Ran(_) => return Err(RunError::AlreadyRan(id)),
                 Phase::Loaded(_) => {}
             }
         }
@@ -95,14 +91,8 @@ impl EnclaveSlot {
             _ => unreachable!(),
         };
         let result = vm.run();
-        let mem = vm.mem.clone();
-        self.active = Some((
-            id,
-            Phase::Ran {
-                result: result.clone(),
-                mem,
-            },
-        ));
+        // Keep the live VM: dispose must zeroize the real state, not a copy.
+        self.active = Some((id, Phase::Ran(vm)));
         Ok(result)
     }
 
@@ -113,17 +103,9 @@ impl EnclaveSlot {
         }
         match phase {
             Phase::Disposed { .. } => Ok(()), // idempotent
-            Phase::Loaded(vm) => {
+            Phase::Loaded(vm) | Phase::Ran(vm) => {
                 vm.zeroize();
                 let zero_probe = vm.mem.clone();
-                *phase = Phase::Disposed { zero_probe };
-                Ok(())
-            }
-            Phase::Ran { mem, .. } => {
-                for b in mem.iter_mut() {
-                    *b = 0;
-                }
-                let zero_probe = mem.clone();
                 *phase = Phase::Disposed { zero_probe };
                 Ok(())
             }
@@ -133,7 +115,9 @@ impl EnclaveSlot {
     /// Probe disposed memory (integration/zeroization tests).
     pub fn disposed_mem(&self, id: EnclaveId) -> Option<&[u8]> {
         match &self.active {
-            Some((sid, Phase::Disposed { zero_probe })) if *sid == id => Some(zero_probe.as_slice()),
+            Some((sid, Phase::Disposed { zero_probe })) if *sid == id => {
+                Some(zero_probe.as_slice())
+            }
             _ => None,
         }
     }

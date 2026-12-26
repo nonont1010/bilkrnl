@@ -156,7 +156,7 @@ fn scalar_step(vm: &mut BilVm, funct7: u32, rs1: usize) -> Result<(), FaultKind>
                 Err(BudgetError::OutBytesExceeded { .. }) => Err(FaultKind::OutOverflow),
                 Err(_) => unreachable!(),
                 Ok(()) => {
-                    vm.out.extend_from_slice(&vm.xl_sys.acc.to_le_bytes());
+                    crate::wipe::extend_wiping(&mut vm.out, &vm.xl_sys.acc.to_le_bytes());
                     Ok(())
                 }
             }
