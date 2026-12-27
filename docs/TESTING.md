@@ -51,9 +51,9 @@
 
 See [`roadmap/bil-integration.md`](roadmap/bil-integration.md).
 
-## Local-only CI gate
+## Local CI gate and GitHub Actions
 
-No hosted GitHub Actions workflow is used. Run locally before pushing:
+`.github/workflows/verify.yml` runs the full gate (`STRICT_CI=1`), the workspace tests and `book-gen --check` on pull requests and pushes to `main`. The same gate runs locally; run it before pushing:
 
 | Command | Behavior |
 |---------|----------|

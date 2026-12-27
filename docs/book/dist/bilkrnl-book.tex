@@ -144,14 +144,14 @@
   pdfcreator={LaTeX via pandoc}}
 
 \ifXeTeX
-\special{pdf:trailerid [ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
+\special{pdf:trailerid [ <7a5941b9fcf462b64554e985b6a8ef1f> <7a5941b9fcf462b64554e985b6a8ef1f> ]}
 \fi
 \ifPDFTeX
 \pdftrailerid{}
-\pdftrailer{/ID [ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
+\pdftrailer{/ID [ <7a5941b9fcf462b64554e985b6a8ef1f> <7a5941b9fcf462b64554e985b6a8ef1f> ]}
 \fi
 \ifLuaTeX
-\pdfvariable trailerid {[ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
+\pdfvariable trailerid {[ <7a5941b9fcf462b64554e985b6a8ef1f> <7a5941b9fcf462b64554e985b6a8ef1f> ]}
 \fi
 
 \title{bilkrnl and Crucible}
@@ -3640,8 +3640,8 @@ These come from reading the sources and re-running the checks on
 
 {\def\LTcaptype{none} % do not increment counter
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5121}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4879}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Finding
@@ -3669,6 +3669,8 @@ and \texttt{BKART3} added, in Rust and C \\
 \texttt{bilisa2\_dotpack} added, which emits and ratifies it \\
 The policy digest does not bind the output predicate or the allowed
 exits & \texttt{BKPOL2} added \\
+No continuous integration & GitHub Actions runs the gate on pull
+requests; \texttt{scripts/local-ci.sh} runs it locally \\
 \end{longtable}
 }
 
@@ -3747,10 +3749,6 @@ In the order this author would take them.
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{Decide where the gate runs.} \texttt{scripts/local-ci.sh} and
-  git hooks run it locally; nothing runs it for a contributor who skips
-  them.
-\item
   \textbf{Move consumers to the versioned digests}, starting with the
   attestation log, and decide when the earlier ones are retired.
 \item
@@ -3767,7 +3765,7 @@ In the order this author would take them.
   analysis.
 \end{enumerate}
 
-The first three matter more than any new instruction. The
+The first two matter more than any new instruction. The
 project\textquotesingle s distinctive asset is that its claims can be
 checked. That asset is only as good as its least accurate sentence.
 
