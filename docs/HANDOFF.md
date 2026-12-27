@@ -115,3 +115,10 @@ bil-softcpu-rtl `51b95f6` (branch `fix/top-timing`, not pushed) registers the ar
   - `bil-softcpu-rtl#22` (`fb84f21`): removed IF unaligned byte rotation (`bil_bilisa_mem.sv`), simplified `ok_a`/`ok_b` (`bil_bilisa_acct.sv`), precomputed XL tariff-2 surcharges at `cfg_tile` (`bil_bilisa_core.sv`). Proof: 8/8 Verilator BilISA sim targets PASS (`bilisa-wb-parity` 5080/5080); Yosys `ecp5-synth` (`check -assert`): PE 2×2 11,922 LUT4 (-854), PE 4×4 12,861 LUT4 (-185). Post-route fmax pending `nextpnr-ecp5` on build host.
 - Cleaned up: removed merged worktree `../bil-softcpu-rtl-timing` and deleted all stale merged local branches in both repos.
 - Board status: sim-only pending user ULX3S-85F order.
+
+## Checkpoint 2026-12-26 session 3 (C digest bodies, dotpack job, GitHub Actions)
+- Merged: `bilkrnl#78` (C bodies and pinned vectors for `BKART1V2` / `BKART3`; job `bilisa2_dotpack`; monitor prints versioned digests; book updated; removed the unused `bilisa_dotpack_bound_digest`), `bilkrnl#77` (`.github/workflows/verify.yml`, green on `main`).
+- #77 adds hosted CI although session 2 recorded "local only as much as possible"; the user approved GitHub Actions afterwards. The repo is public. To return to local-only, delete the workflow file.
+- `bil` is pinned in the workflow to `45787a4`, the last revision that builds without the unpublished `bilz` crate.
+- Open: ratification, attestation log and goldens still use the earlier framings; RTL computes only those; attestation is shared-key HMAC only.
+
