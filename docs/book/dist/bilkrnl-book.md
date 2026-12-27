@@ -252,6 +252,8 @@ exit_tag(1) ‖ cycles(8, LE) ‖ out_len(4, LE) ‖ out ‖ code_digest(32) ‖
 
 The exit tag is `0` for halt, `1` for budget exceeded and `2` for any fault. **The fault kind is not bound** in this format: two runs that differ only in *why* they faulted, with equal cycles, output and code, share a digest. The `bilisa/2` format (Chapter 3) adds the fault kind, along with the ISA identifier and tariff.
 
+Versioned framings bind the fault kind and its payload, and leave the sealed digests above as they are: `BKART1V2` for SoftISA (`artifact_digest_v2`) and `BKART3` for BilISA (`bilisa_artifact_digest_v3`). Rust and the C bodies are pinned to the same vectors; the hardware model computes only the sealed framings. The monitor prints the versioned digest on a second line after `RATIFIED`.
+
 The digest is a fingerprint, not a signature. Nothing in the repository signs it with a device key, so it shows *which* computation a party claims to have run, not *who* ran it. A verifier who wants assurance re-runs the sealed image and compares.
 
 ## Capabilities
@@ -420,6 +422,8 @@ The serial lines are the product's output surface. `scripts/ratify-gate.sh` show
 ## Policy and the attestation log
 
 `PolicyStore` maps a job name to its `RatifySpec` and to a *policy digest*: SHA-256 over `BKPOL1`, the name, the cycle ceiling, the output ceiling and the capability ceiling. The output predicate and the allowed exits are not part of that digest, so two policies that differ only in expected bytes share it. A consumer who needs to know exactly what was accepted should pin the artifact digest, which binds the output.
+
+`policy_digest_v2` (`BKPOL2`) adds the allowed exits and the output predicate with its payload. The attestation log still records `BKPOL1`; the monitor prints the `BKPOL2` value beside each ratified job.
 
 `AttestationLog` is a fixed array of 32 records, each holding an image digest, policy digest, artifact digest and decision. When full it drops new records and keeps the earliest. It lives in memory and does not survive a reboot.
 
@@ -795,7 +799,7 @@ Each operation costs one unit under every tariff. That under-prices real work: `
 
 The `bilisa_dotpack` job takes one dot product, stores the result four times and packs those four lanes to a pixel: with `A = (1, 0, 0, 0)` and `B = (0.5, 0, 0, 0)`, `x6` holds the bits of `0.5` and `x5` becomes `0x80808080`, in fifteen instructions.
 
-It also shows a gap in what the digest sees. The result never reaches `out`; the job's `ExactBytes` predicate is the empty string. A wrong dot product would leave the artifact digest unchanged, because nothing about registers is bound into it. The Rust tests check the registers, and the C lockstep compares the end-state digest, so the behaviour *is* tested. But a consumer holding only the artifact digest learns nothing about the arithmetic. To attest a numeric result, a job has to emit it.
+It also shows a gap in what the digest sees. The result never reaches `out`; the job's `ExactBytes` predicate is the empty string. A wrong dot product would leave the artifact digest unchanged, because nothing about registers is bound into it. The Rust tests check the registers, and the C lockstep compares the end-state digest, so the behaviour *is* tested. But a consumer holding only the artifact digest learns nothing about the arithmetic. To attest a numeric result, a job has to emit it. The job `bilisa2_dotpack` closes it for new use: the same computation under `bilisa/2`, followed by a short tail that emits `x6` and `x5` with `bil.out_buf`, so that a wrong number is a rejected job. It takes 21 cycles. The original `bilisa_dotpack` and its goldens are unchanged.
 
 ## Second body
 
@@ -1394,7 +1398,7 @@ It is, and this is the largest unprotected surface. Parsing, scheduling, network
 
 ### "A digest is not attestation"
 
-Correct. The artifact digest is an unkeyed hash. Anyone who can run the same image can compute it, and a malicious host can simply print it. It detects *disagreement* between honest implementations. It does not prove to a remote party that a particular piece of hardware ran anything. That would need a device key, a signature over the digest and a freshness value from the verifier to prevent replay. There is no signing anywhere in either repository, and the kernel's attestation log is an in-memory list of 32 records that drops new entries when full.
+Correct. The artifact digest is an unkeyed hash. Anyone who can run the same image can compute it, and a malicious host can simply print it. It detects *disagreement* between honest implementations. It does not prove to a remote party that a particular piece of hardware ran anything. That would need a device key, a signature over the digest and a freshness value from the verifier to prevent replay. The kernel crate can attach an HMAC-SHA256 quote with a key id and nonce (`AttestationQuote`), which helps only a verifier that holds the same key. There is no public-key signature, and the kernel's attestation log is an in-memory list of 32 records that drops new entries when full.
 
 ### "No speculation does not mean no side channels"
 
@@ -1420,17 +1424,17 @@ These come from reading the sources and re-running the checks on 2026-12-25.
 | Outgrown output buffers, and slots dropped without `dispose`, were freed with guest data in them | Wiped before release; zeroized on drop |
 | `bil verify` refuted three obligations, and the gate did not run it | Ranges stated as preconditions; `verify` added to the gate |
 | Statements in `ADR-0003` and `bilisa-rv32i.md` predated the code | Datasheet corrected; dated note added to the ADR |
+| Sealed SoftISA digests do not bind the fault kind | `BKART1V2` and `BKART3` added, in Rust and C |
+| `bilisa_dotpack` never emits its numeric result | `bilisa2_dotpack` added, which emits and ratifies it |
+| The policy digest does not bind the output predicate or the allowed exits | `BKPOL2` added |
 
 ### Still open
 
 | Finding | Effect | Status of evidence |
 |---|---|---|
-| The SoftISA artifact digest does not bind the fault kind | Two runs that fail differently with the same output and cycle count are indistinguishable | From the digest layout |
-| Some sealed jobs never emit their numeric result (`bilisa_dotpack`) | A wrong computation would not change the artifact digest | From the job definition |
-| The policy digest does not bind the output predicate or the allowed exits | A consumer cannot tell from it which acceptance rule was applied | From the digest layout |
-| No continuous integration | "Green" is a claim about one run on one machine | — |
-
-The first three change sealed digests, so each needs a decision about versioning before any code.
+| Ratification, the attestation log and every pinned golden still use the earlier framings | The stronger binding is available but is not what a consumer gets by default | From the call sites |
+| The hardware model computes only the earlier framings | A hardware run cannot be compared under `BKART1V2` or `BKART3` | From the RTL |
+| Attestation has a local HMAC quote only | A verifier must share the key; there is no public-key signature or hardware root | From `attestation.rs` |
 
 ## Roadmap
 
@@ -1452,9 +1456,9 @@ The repository's milestone plan for BilISA ([`3a-bilisa-crucible-evolution.md`](
 
 In the order this author would take them.
 
-1. **Turn on continuous integration**, with every skip visible.
-2. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
-3. **Version the digests** so that fault kind, numeric results and the acceptance rule are bound.
+1. **Decide where the gate runs.** `scripts/local-ci.sh` and git hooks run it locally; nothing runs it for a contributor who skips them.
+2. **Move consumers to the versioned digests**, starting with the attestation log, and decide when the earlier ones are retired.
+3. **Extend attestation** from a shared-key quote to signatures and freshness a third party can check.
 4. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
 5. **Cut the memory-read timing path** and measure across several seeds.
 6. **Decide the concurrency model** before any further chamber-pool analysis.
@@ -1517,7 +1521,14 @@ Each artifact digest is SHA-256 over the string shown. Integers are little-endia
 | `bilisa/2` | `"BKART2\0" ‖ isa_id(4) ‖ isa_version(2) ‖ tariff_id(2) ‖ fault_kind(2) ‖ exit_tag(1) ‖ cycles(8) ‖ out_len(4) ‖ out ‖ code_digest ‖ out_digest` | 94 + `out_len` |
 | `bilisa64/draft` | `"BKART64D" ‖ isa_id(4) ‖ isa_version(2) ‖ xlen(2) ‖ tariff_id(2) ‖ fault_kind(2) ‖ exit_tag(1) ‖ cycles(8) ‖ out_len(4) ‖ out ‖ code_digest ‖ out_digest` | 97 + `out_len` |
 
-The policy digest is `SHA-256("BKPOL1\0" ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)`.
+The policy digest is `SHA-256("BKPOL1\0" ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)`. `BKPOL2` appends the allowed exits and the output predicate.
+
+Versioned artifact framings, both over the same trailing fields (`exit_tag`, `cycles`, `out_len`, `out`, `code_digest`, `out_digest`):
+
+```text
+BKART1V2\0 ‖ isa_id u32 ‖ isa_version u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …
+BKART3\0   ‖ isa_id u32 ‖ isa_version u16 ‖ tariff_id u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …
+```
 
 ## A.5 RISC-V custom instructions
 
@@ -1640,6 +1651,7 @@ Every name in `PolicyStore`, run on the Rust oracle when this appendix was built
 | `bilisa2_pack2` | bilisa/2 t1 | 8 | 1 | `\xab` |
 | `bilisa2_xl_tile_small` | bilisa/2 t2 | 52 | 24 | `\x1b\xc0\xff\xff…` |
 | `bilisa2_xl_tile_large` | bilisa/2 t2 | 254 | 256 | `\x16\x14\x00\x00…` |
+| `bilisa2_dotpack` | bilisa/2 t1 | 21 | 8 | `\x00\x00\x00?\x8…` |
 
 ## C.1 Digests
 
@@ -1737,6 +1749,11 @@ Every name in `PolicyStore`, run on the Rust oracle when this appendix was built
 
 - artifact `0ab74b296b404e78dbc96d767515302c36972731589c780721ea9684f5e61029`
 - policy `94dfa6ac529a9e4085143b8c0aac20b82907f41f6a062051e502746182893356`
+
+**`bilisa2_dotpack`**
+
+- artifact `1a4ef6cbad8a25adbc4a39c3c1d369175dc64dca27984cb5d567074095b7b8f1`
+- policy `956187407a7c28a01b8436f5222061d191fd7728c54a48771fcae217a5c2caf8`
 
 
 

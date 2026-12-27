@@ -144,14 +144,14 @@
   pdfcreator={LaTeX via pandoc}}
 
 \ifXeTeX
-\special{pdf:trailerid [ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
+\special{pdf:trailerid [ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
 \fi
 \ifPDFTeX
 \pdftrailerid{}
-\pdftrailer{/ID [ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
+\pdftrailer{/ID [ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
 \fi
 \ifLuaTeX
-\pdfvariable trailerid {[ <f874d770dd3f99ae15248e8975ccd376> <f874d770dd3f99ae15248e8975ccd376> ]}
+\pdfvariable trailerid {[ <e881de4f07cfc8f2606906d07cb0d945> <e881de4f07cfc8f2606906d07cb0d945> ]}
 \fi
 
 \title{bilkrnl and Crucible}
@@ -912,6 +912,14 @@ cycles, output and code, share a digest. The \texttt{bilisa/2} format
 (Chapter 3) adds the fault kind, along with the ISA identifier and
 tariff.
 
+Versioned framings bind the fault kind and its payload, and leave the
+sealed digests above as they are: \texttt{BKART1V2} for SoftISA
+(\texttt{artifact\_digest\_v2}) and \texttt{BKART3} for BilISA
+(\texttt{bilisa\_artifact\_digest\_v3}). Rust and the C bodies are
+pinned to the same vectors; the hardware model computes only the sealed
+framings. The monitor prints the versioned digest on a second line after
+\texttt{RATIFIED}.
+
 The digest is a fingerprint, not a signature. Nothing in the repository
 signs it with a device key, so it shows \emph{which} computation a party
 claims to have run, not \emph{who} ran it. A verifier who wants
@@ -1277,6 +1285,11 @@ predicate and the allowed exits are not part of that digest, so two
 policies that differ only in expected bytes share it. A consumer who
 needs to know exactly what was accepted should pin the artifact digest,
 which binds the output.
+
+\texttt{policy\_digest\_v2} (\texttt{BKPOL2}) adds the allowed exits and
+the output predicate with its payload. The attestation log still records
+\texttt{BKPOL1}; the monitor prints the \texttt{BKPOL2} value beside
+each ratified job.
 
 \texttt{AttestationLog} is a fixed array of 32 records, each holding an
 image digest, policy digest, artifact digest and decision. When full it
@@ -2164,7 +2177,12 @@ unchanged, because nothing about registers is bound into it. The Rust
 tests check the registers, and the C lockstep compares the end-state
 digest, so the behaviour \emph{is} tested. But a consumer holding only
 the artifact digest learns nothing about the arithmetic. To attest a
-numeric result, a job has to emit it.
+numeric result, a job has to emit it. The job \texttt{bilisa2\_dotpack}
+closes it for new use: the same computation under \texttt{bilisa/2},
+followed by a short tail that emits \texttt{x6} and \texttt{x5} with
+\texttt{bil.out\_buf}, so that a wrong number is a rejected job. It
+takes 21 cycles. The original \texttt{bilisa\_dotpack} and its goldens
+are unchanged.
 
 \section{Second body}\label{second-body}
 
@@ -3580,10 +3598,12 @@ same image can compute it, and a malicious host can simply print it. It
 detects \emph{disagreement} between honest implementations. It does not
 prove to a remote party that a particular piece of hardware ran
 anything. That would need a device key, a signature over the digest and
-a freshness value from the verifier to prevent replay. There is no
-signing anywhere in either repository, and the kernel\textquotesingle s
-attestation log is an in-memory list of 32 records that drops new
-entries when full.
+a freshness value from the verifier to prevent replay. The kernel crate
+can attach an HMAC-SHA256 quote with a key id and nonce
+(\texttt{AttestationQuote}), which helps only a verifier that holds the
+same key. There is no public-key signature, and the
+kernel\textquotesingle s attestation log is an in-memory list of 32
+records that drops new entries when full.
 
 \subsection{"No speculation does not mean no side
 channels"}\label{no-speculation-does-not-mean-no-side-channels}
@@ -3643,6 +3663,12 @@ it & Ranges stated as preconditions; \texttt{verify} added to the
 gate \\
 Statements in \texttt{ADR-0003} and \texttt{bilisa-rv32i.md} predated
 the code & Datasheet corrected; dated note added to the ADR \\
+Sealed SoftISA digests do not bind the fault kind & \texttt{BKART1V2}
+and \texttt{BKART3} added, in Rust and C \\
+\texttt{bilisa\_dotpack} never emits its numeric result &
+\texttt{bilisa2\_dotpack} added, which emits and ratifies it \\
+The policy digest does not bind the output predicate or the allowed
+exits & \texttt{BKPOL2} added \\
 \end{longtable}
 }
 
@@ -3650,9 +3676,9 @@ the code & Datasheet corrected; dated note added to the ADR \\
 
 {\def\LTcaptype{none} % do not increment counter
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3982}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3982}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2035}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4086}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4086}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1827}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Finding
@@ -3665,22 +3691,17 @@ Status of evidence
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-The SoftISA artifact digest does not bind the fault kind & Two runs that
-fail differently with the same output and cycle count are
-indistinguishable & From the digest layout \\
-Some sealed jobs never emit their numeric result
-(\texttt{bilisa\_dotpack}) & A wrong computation would not change the
-artifact digest & From the job definition \\
-The policy digest does not bind the output predicate or the allowed
-exits & A consumer cannot tell from it which acceptance rule was applied
-& From the digest layout \\
-No continuous integration & "Green" is a claim about one run on one
-machine & --- \\
+Ratification, the attestation log and every pinned golden still use the
+earlier framings & The stronger binding is available but is not what a
+consumer gets by default & From the call sites \\
+The hardware model computes only the earlier framings & A hardware run
+cannot be compared under \texttt{BKART1V2} or \texttt{BKART3} & From the
+RTL \\
+Attestation has a local HMAC quote only & A verifier must share the key;
+there is no public-key signature or hardware root & From
+\texttt{attestation.rs} \\
 \end{longtable}
 }
-
-The first three change sealed digests, so each needs a decision about
-versioning before any code.
 
 \section{Roadmap}\label{roadmap}
 
@@ -3726,13 +3747,15 @@ In the order this author would take them.
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{Turn on continuous integration}, with every skip visible.
+  \textbf{Decide where the gate runs.} \texttt{scripts/local-ci.sh} and
+  git hooks run it locally; nothing runs it for a contributor who skips
+  them.
 \item
-  \textbf{Design attestation}: keys, signatures and freshness, or state
-  permanently that the digest is a parity check and nothing more.
+  \textbf{Move consumers to the versioned digests}, starting with the
+  attestation log, and decide when the earlier ones are retired.
 \item
-  \textbf{Version the digests} so that fault kind, numeric results and
-  the acceptance rule are bound.
+  \textbf{Extend attestation} from a shared-key quote to signatures and
+  freshness a third party can check.
 \item
   \textbf{Put a physical board on a desk.} The simulation chain is as
   complete as simulation can make it.
@@ -3862,6 +3885,18 @@ SoftISA and \texttt{bilisa} &
 
 The policy digest is
 \texttt{SHA-256("BKPOL1\textbackslash{}0"\ ‖\ name\ ‖\ 0\ ‖\ max\_cycles\ ‖\ max\_out\ ‖\ caps)}.
+\texttt{BKPOL2} appends the allowed exits and the output predicate.
+
+Versioned artifact framings, both over the same trailing fields
+(\texttt{exit\_tag}, \texttt{cycles}, \texttt{out\_len}, \texttt{out},
+\texttt{code\_digest}, \texttt{out\_digest}):
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{BKART1V2\textbackslash{}0 ‖ isa\_id u32 ‖ isa\_version u16 ‖ fault\_kind u16 ‖ fault\_detail u32 ‖ …}
+\NormalTok{BKART3\textbackslash{}0   ‖ isa\_id u32 ‖ isa\_version u16 ‖ tariff\_id u16 ‖ fault\_kind u16 ‖ fault\_detail u32 ‖ …}
+\end{Highlighting}
+\end{Shaded}
 
 \section{A.5 RISC-V custom
 instructions}\label{a5-risc-v-custom-instructions}
@@ -4105,6 +4140,8 @@ out
 \texttt{\textbackslash{}x1b\textbackslash{}xc0\textbackslash{}xff\textbackslash{}xff…} \\
 \texttt{bilisa2\_xl\_tile\_large} & bilisa/2 t2 & 254 & 256 &
 \texttt{\textbackslash{}x16\textbackslash{}x14\textbackslash{}x00\textbackslash{}x00…} \\
+\texttt{bilisa2\_dotpack} & bilisa/2 t1 & 21 & 8 &
+\texttt{\textbackslash{}x00\textbackslash{}x00\textbackslash{}x00?\textbackslash{}x8…} \\
 \end{longtable}
 }
 
@@ -4336,6 +4373,18 @@ out
 \item
   policy
   \texttt{\seqsplit{94dfa6ac529a9e4085143b8c0aac20b82907f41f6a062051e502746182893356}}
+\end{itemize}
+
+\textbf{\texttt{bilisa2\_dotpack}}
+
+\begin{itemize}
+\tightlist
+\item
+  artifact
+  \texttt{\seqsplit{1a4ef6cbad8a25adbc4a39c3c1d369175dc64dca27984cb5d567074095b7b8f1}}
+\item
+  policy
+  \texttt{\seqsplit{956187407a7c28a01b8436f5222061d191fd7728c54a48771fcae217a5c2caf8}}
 \end{itemize}
 
 \chapter{Appendix D: Running and Extending the

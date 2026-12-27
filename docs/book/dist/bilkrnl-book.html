@@ -1234,6 +1234,13 @@ bound</strong> in this format: two runs that differ only in <em>why</em>
 they faulted, with equal cycles, output and code, share a digest. The
 <code>bilisa/2</code> format (Chapter 3) adds the fault kind, along with
 the ISA identifier and tariff.</p>
+<p>Versioned framings bind the fault kind and its payload, and leave the
+sealed digests above as they are: <code>BKART1V2</code> for SoftISA
+(<code>artifact_digest_v2</code>) and <code>BKART3</code> for BilISA
+(<code>bilisa_artifact_digest_v3</code>). Rust and the C bodies are
+pinned to the same vectors; the hardware model computes only the sealed
+framings. The monitor prints the versioned digest on a second line after
+<code>RATIFIED</code>.</p>
 <p>The digest is a fingerprint, not a signature. Nothing in the
 repository signs it with a device key, so it shows <em>which</em>
 computation a party claims to have run, not <em>who</em> ran it. A
@@ -1726,6 +1733,10 @@ the capability ceiling. The output predicate and the allowed exits are
 not part of that digest, so two policies that differ only in expected
 bytes share it. A consumer who needs to know exactly what was accepted
 should pin the artifact digest, which binds the output.</p>
+<p><code>policy_digest_v2</code> (<code>BKPOL2</code>) adds the allowed
+exits and the output predicate with its payload. The attestation log
+still records <code>BKPOL1</code>; the monitor prints the
+<code>BKPOL2</code> value beside each ratified job.</p>
 <p><code>AttestationLog</code> is a fixed array of 32 records, each
 holding an image digest, policy digest, artifact digest and decision.
 When full it drops new records and keeps the earliest. It lives in
@@ -2668,7 +2679,12 @@ unchanged, because nothing about registers is bound into it. The Rust
 tests check the registers, and the C lockstep compares the end-state
 digest, so the behaviour <em>is</em> tested. But a consumer holding only
 the artifact digest learns nothing about the arithmetic. To attest a
-numeric result, a job has to emit it.</p>
+numeric result, a job has to emit it. The job
+<code>bilisa2_dotpack</code> closes it for new use: the same computation
+under <code>bilisa/2</code>, followed by a short tail that emits
+<code>x6</code> and <code>x5</code> with <code>bil.out_buf</code>, so
+that a wrong number is a rejected job. It takes 21 cycles. The original
+<code>bilisa_dotpack</code> and its goldens are unchanged.</p>
 <h2 id="second-body">Second body</h2>
 <p>The C implementation of all three operations is in
 <code>bil_bilisa.c</code>, with an independent 64-bit port in
@@ -4138,9 +4154,12 @@ the same image can compute it, and a malicious host can simply print it.
 It detects <em>disagreement</em> between honest implementations. It does
 not prove to a remote party that a particular piece of hardware ran
 anything. That would need a device key, a signature over the digest and
-a freshness value from the verifier to prevent replay. There is no
-signing anywhere in either repository, and the kernel&#39;s attestation log
-is an in-memory list of 32 records that drops new entries when full.</p>
+a freshness value from the verifier to prevent replay. The kernel crate
+can attach an HMAC-SHA256 quote with a key id and nonce
+(<code>AttestationQuote</code>), which helps only a verifier that holds
+the same key. There is no public-key signature, and the kernel&#39;s
+attestation log is an in-memory list of 32 records that drops new
+entries when full.</p>
 <h3 id="no-speculation-does-not-mean-no-side-channels">&quot;No speculation
 does not mean no side channels&quot;</h3>
 <p>The tariff is public and depends on which instructions ran. A guest
@@ -4198,14 +4217,28 @@ gate</td>
 predated the code</td>
 <td>Datasheet corrected; dated note added to the ADR</td>
 </tr>
+<tr>
+<td>Sealed SoftISA digests do not bind the fault kind</td>
+<td><code>BKART1V2</code> and <code>BKART3</code> added, in Rust and
+C</td>
+</tr>
+<tr>
+<td><code>bilisa_dotpack</code> never emits its numeric result</td>
+<td><code>bilisa2_dotpack</code> added, which emits and ratifies it</td>
+</tr>
+<tr>
+<td>The policy digest does not bind the output predicate or the allowed
+exits</td>
+<td><code>BKPOL2</code> added</td>
+</tr>
 </tbody>
 </table>
 <h3 id="still-open">Still open</h3>
 <table>
 <colgroup>
-<col style="width: 39%" />
-<col style="width: 39%" />
-<col style="width: 20%" />
+<col style="width: 40%" />
+<col style="width: 40%" />
+<col style="width: 18%" />
 </colgroup>
 <thead>
 <tr>
@@ -4216,33 +4249,26 @@ predated the code</td>
 </thead>
 <tbody>
 <tr>
-<td>The SoftISA artifact digest does not bind the fault kind</td>
-<td>Two runs that fail differently with the same output and cycle count
-are indistinguishable</td>
-<td>From the digest layout</td>
+<td>Ratification, the attestation log and every pinned golden still use
+the earlier framings</td>
+<td>The stronger binding is available but is not what a consumer gets by
+default</td>
+<td>From the call sites</td>
 </tr>
 <tr>
-<td>Some sealed jobs never emit their numeric result
-(<code>bilisa_dotpack</code>)</td>
-<td>A wrong computation would not change the artifact digest</td>
-<td>From the job definition</td>
+<td>The hardware model computes only the earlier framings</td>
+<td>A hardware run cannot be compared under <code>BKART1V2</code> or
+<code>BKART3</code></td>
+<td>From the RTL</td>
 </tr>
 <tr>
-<td>The policy digest does not bind the output predicate or the allowed
-exits</td>
-<td>A consumer cannot tell from it which acceptance rule was
-applied</td>
-<td>From the digest layout</td>
-</tr>
-<tr>
-<td>No continuous integration</td>
-<td>&quot;Green&quot; is a claim about one run on one machine</td>
-<td>—</td>
+<td>Attestation has a local HMAC quote only</td>
+<td>A verifier must share the key; there is no public-key signature or
+hardware root</td>
+<td>From <code>attestation.rs</code></td>
 </tr>
 </tbody>
 </table>
-<p>The first three change sealed digests, so each needs a decision about
-versioning before any code.</p>
 <h2 id="roadmap">Roadmap</h2>
 <p>The repository&#39;s milestone plan for BilISA (<a href="https://github.com/nonont1010/bilkrnl/blob/main/docs/roadmap/3a-bilisa-crucible-evolution.md"><code>3a-bilisa-crucible-evolution.md</code></a>):</p>
 <table>
@@ -4302,13 +4328,14 @@ behind a dispose fence</td>
 <h2 id="what-to-do-next">What to do next</h2>
 <p>In the order this author would take them.</p>
 <ol type="1">
-<li><strong>Turn on continuous integration</strong>, with every skip
-visible.</li>
-<li><strong>Design attestation</strong>: keys, signatures and freshness,
-or state permanently that the digest is a parity check and nothing
-more.</li>
-<li><strong>Version the digests</strong> so that fault kind, numeric
-results and the acceptance rule are bound.</li>
+<li><strong>Decide where the gate runs.</strong>
+<code>scripts/local-ci.sh</code> and git hooks run it locally; nothing
+runs it for a contributor who skips them.</li>
+<li><strong>Move consumers to the versioned digests</strong>, starting
+with the attestation log, and decide when the earlier ones are
+retired.</li>
+<li><strong>Extend attestation</strong> from a shared-key quote to
+signatures and freshness a third party can check.</li>
 <li><strong>Put a physical board on a desk.</strong> The simulation
 chain is as complete as simulation can make it.</li>
 <li><strong>Cut the memory-read timing path</strong> and measure across
@@ -4530,7 +4557,15 @@ little-endian. Exit tags: 0 halt, 1 budget exceeded, 2 fault.</p>
 </tbody>
 </table>
 <p>The policy digest is
-<code>SHA-256(&quot;BKPOL1\0&quot; ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)</code>.</p>
+<code>SHA-256(&quot;BKPOL1\0&quot; ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)</code>.
+<code>BKPOL2</code> appends the allowed exits and the output
+predicate.</p>
+<p>Versioned artifact framings, both over the same trailing fields
+(<code>exit_tag</code>, <code>cycles</code>, <code>out_len</code>,
+<code>out</code>, <code>code_digest</code>,
+<code>out_digest</code>):</p>
+<pre class="text"><code>BKART1V2\0 ‖ isa_id u32 ‖ isa_version u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …
+BKART3\0   ‖ isa_id u32 ‖ isa_version u16 ‖ tariff_id u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …</code></pre>
 <h2 id="a5-risc-v-custom-instructions">A.5 RISC-V custom
 instructions</h2>
 <p>All BilISA custom operations use <code>funct3 = 000</code>.</p>
@@ -4866,8 +4901,8 @@ repository)</td>
 </table>
 <h2 id="b4-regenerating-this-books-computed-appendices">B.4 Regenerating
 this book&#39;s computed appendices</h2>
-<div class="sourceCode" id="cb13"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="va">CARGO_TARGET_DIR</span><span class="op">=</span>target/book-gen <span class="dt">\</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="ex">cargo</span> run <span class="at">-q</span> <span class="at">--manifest-path</span> tools/book-gen/Cargo.toml <span class="at">--</span> . <span class="at">--check</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="va">CARGO_TARGET_DIR</span><span class="op">=</span>target/book-gen <span class="dt">\</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>  <span class="ex">cargo</span> run <span class="at">-q</span> <span class="at">--manifest-path</span> tools/book-gen/Cargo.toml <span class="at">--</span> . <span class="at">--check</span></span></code></pre></div>
 <p>With <code>--check</code> the command fails if the committed
 appendices no longer match what the interpreters produce.
 <code>scripts/build-book.sh</code> runs it before rendering.</p>
@@ -5029,6 +5064,13 @@ truncated.</p>
 <td style="text-align: right;">256</td>
 <td><code>\x16\x14\x00\x00…</code></td>
 </tr>
+<tr>
+<td><code>bilisa2_dotpack</code></td>
+<td>bilisa/2 t1</td>
+<td style="text-align: right;">21</td>
+<td style="text-align: right;">8</td>
+<td><code>\x00\x00\x00?\x8…</code></td>
+</tr>
 </tbody>
 </table>
 <h2 id="c1-digests">C.1 Digests</h2>
@@ -5165,20 +5207,27 @@ truncated.</p>
 <li>policy
 <code>94dfa6ac529a9e4085143b8c0aac20b82907f41f6a062051e502746182893356</code></li>
 </ul>
+<p><strong><code>bilisa2_dotpack</code></strong></p>
+<ul>
+<li>artifact
+<code>1a4ef6cbad8a25adbc4a39c3c1d369175dc64dca27984cb5d567074095b7b8f1</code></li>
+<li>policy
+<code>956187407a7c28a01b8436f5222061d191fd7728c54a48771fcae217a5c2caf8</code></li>
+</ul>
 <h1 id="appendix-d-running-and-extending-the-system">Appendix D: Running
 and Extending the System</h1>
 <p>Commands are run from the repository root on a Linux host.</p>
 <h2 id="d1-prerequisites">D.1 Prerequisites</h2>
-<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">rustup</span> target add aarch64-unknown-uefi</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> qemu-system-arm qemu-efi-aarch64 inkscape</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="ex">rustup</span> target add aarch64-unknown-uefi</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> qemu-system-arm qemu-efi-aarch64 inkscape</span></code></pre></div>
 <p>The Rust toolchain builds the kernel; QEMU and the AAVMF firmware
 boot it; <code>inkscape</code> is used when the documentation graphics
 are regenerated. The formal stages additionally need <code>bil</code>
 and Lean&#39;s <code>lake</code>, and are skipped with a message if those
 are missing.</p>
 <h2 id="d2-boot-the-kernel">D.2 Boot the kernel</h2>
-<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> build <span class="at">-p</span> bilkrnl <span class="at">--target</span> aarch64-unknown-uefi <span class="at">--release</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="va">INTERACTIVE</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> build <span class="at">-p</span> bilkrnl <span class="at">--target</span> aarch64-unknown-uefi <span class="at">--release</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="va">INTERACTIVE</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
 <p>The serial console shows <code>bilkrnl: ready</code>, then one
 <code>RATIFIED</code> line with a 64-digit digest for each SoftISA job,
 a <code>cli: RATIFIED</code> line for <code>policy</code>, and
@@ -5234,7 +5283,7 @@ a <code>cli: RATIFIED</code> line for <code>policy</code>, and
 <p>The monitor is a small command loop in the kernel, compiled in only
 with the <code>monitor</code> feature, so the default image does not
 contain it.</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="va">MONITOR</span><span class="op">=</span>1 <span class="va">INTERACTIVE</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="va">MONITOR</span><span class="op">=</span>1 <span class="va">INTERACTIVE</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
 <table>
 <thead>
 <tr>
@@ -5270,26 +5319,26 @@ contain it.</p>
 worked example. The attestation log holds 32 records, is lost at halt
 and is not signed.</p>
 <h2 id="d4-the-soft-cpu-device">D.4 The soft-CPU device</h2>
-<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/build-qemu-bil-softcpu.sh</span></span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="va">SOFTCPU</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/build-qemu-bil-softcpu.sh</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="va">SOFTCPU</span><span class="op">=</span>1 <span class="ex">./scripts/run-qemu.sh</span></span></code></pre></div>
 <p>The first command builds a patched QEMU under <code>target/</code>.
 With it, the kernel reports <code>softcpu: probed</code> and each
 SoftISA job runs on the C body behind MMIO. The digests must equal the
 in-kernel ones, and <code>verify.sh</code> checks all seven when the
 patched QEMU exists.</p>
 <h2 id="d5-the-gate">D.5 The gate</h2>
-<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/verify.sh</span>            <span class="co"># everything</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/verify.sh</span> <span class="at">--quick</span>    <span class="co"># a faster subset</span></span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/verify.sh</span>            <span class="co"># everything</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/verify.sh</span> <span class="at">--quick</span>    <span class="co"># a faster subset</span></span></code></pre></div>
 <p>The full run regenerates documentation graphics, so it may leave
 files under <code>assets/</code> and <code>docs/assets/</code>
 modified.</p>
 <h2 id="d6-host-tools">D.6 Host tools</h2>
-<div class="sourceCode" id="cb19"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step a job in a browser; bind to the local host only</span></span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bilvis <span class="at">--</span> serve <span class="at">--host</span> 127.0.0.1 <span class="at">--open</span></span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Assemble SoftISA from text, or lower a restricted bil program</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bil1asm <span class="at">--</span> assemble prog.bil1.ir <span class="at">-o</span> prog.bil1</span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bil1asm <span class="at">--</span> dump prog.bil1</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step a job in a browser; bind to the local host only</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bilvis <span class="at">--</span> serve <span class="at">--host</span> 127.0.0.1 <span class="at">--open</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Assemble SoftISA from text, or lower a restricted bil program</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bil1asm <span class="at">--</span> assemble prog.bil1.ir <span class="at">-o</span> prog.bil1</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> run <span class="at">-p</span> bil1asm <span class="at">--</span> dump prog.bil1</span></code></pre></div>
 <p>A program for the assembler:</p>
 <pre class="text"><code>.caps   IoOutBounded
 .budget cycles=64 out=8 pages=1
@@ -5686,394 +5735,394 @@ repository root.</p>
 <h2 id="f1-the-capability-order">F.1 The capability order</h2>
 <p>Three levels, and a ratchet that only goes down.</p>
 <p><code>bilkrnl-core/src/cap.rs</code>, line 5:</p>
-<div class="sourceCode" id="cb44"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Capability lattice ordered weakest → strongest.</span></span>
-<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a><span class="co">///</span></span>
-<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a><span class="co">/// Ratchet rule: a live capability may only move to a *weaker* (or equal) value.</span></span>
-<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a><span class="co">/// EFI / host calls are intentionally absent — not grantable to enclaves in V1.</span></span>
-<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>derive<span class="at">(</span><span class="bu">Clone</span><span class="op">,</span> <span class="bu">Copy</span><span class="op">,</span> <span class="bu">Debug</span><span class="op">,</span> <span class="bu">Ord</span><span class="op">,</span> <span class="bu">PartialOrd</span><span class="op">,</span> <span class="bu">Eq</span><span class="op">,</span> <span class="bu">PartialEq</span><span class="op">,</span> <span class="bu">Hash</span><span class="at">)]</span></span>
-<span id="cb44-6"><a href="#cb44-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>repr<span class="at">(</span><span class="dt">u8</span><span class="at">)]</span></span>
-<span id="cb44-7"><a href="#cb44-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">enum</span> Cap <span class="op">{</span></span>
-<span id="cb44-8"><a href="#cb44-8" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=</span> <span class="dv">0</span><span class="op">,</span></span>
-<span id="cb44-9"><a href="#cb44-9" aria-hidden="true" tabindex="-1"></a>    Compute <span class="op">=</span> <span class="dv">1</span><span class="op">,</span></span>
-<span id="cb44-10"><a href="#cb44-10" aria-hidden="true" tabindex="-1"></a>    IoOutBounded <span class="op">=</span> <span class="dv">2</span><span class="op">,</span></span>
-<span id="cb44-11"><a href="#cb44-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb45"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Capability lattice ordered weakest → strongest.</span></span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a><span class="co">///</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a><span class="co">/// Ratchet rule: a live capability may only move to a *weaker* (or equal) value.</span></span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a><span class="co">/// EFI / host calls are intentionally absent — not grantable to enclaves in V1.</span></span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>derive<span class="at">(</span><span class="bu">Clone</span><span class="op">,</span> <span class="bu">Copy</span><span class="op">,</span> <span class="bu">Debug</span><span class="op">,</span> <span class="bu">Ord</span><span class="op">,</span> <span class="bu">PartialOrd</span><span class="op">,</span> <span class="bu">Eq</span><span class="op">,</span> <span class="bu">PartialEq</span><span class="op">,</span> <span class="bu">Hash</span><span class="at">)]</span></span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>repr<span class="at">(</span><span class="dt">u8</span><span class="at">)]</span></span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">enum</span> Cap <span class="op">{</span></span>
+<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=</span> <span class="dv">0</span><span class="op">,</span></span>
+<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a>    Compute <span class="op">=</span> <span class="dv">1</span><span class="op">,</span></span>
+<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a>    IoOutBounded <span class="op">=</span> <span class="dv">2</span><span class="op">,</span></span>
+<span id="cb45-11"><a href="#cb45-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/cap.rs</code>, line 52:</p>
-<div class="sourceCode" id="cb45"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="kw">impl</span> CapPoset <span class="op">{</span></span>
-<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Meet (greatest lower bound).</span></span>
-<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> meet(a<span class="op">:</span> Cap<span class="op">,</span> b<span class="op">:</span> Cap) <span class="op">-&gt;</span> Cap <span class="op">{</span></span>
-<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>        <span class="pp">core::cmp::</span>min(a<span class="op">,</span> b)</span>
-<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Join (least upper bound).</span></span>
-<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> join(a<span class="op">:</span> Cap<span class="op">,</span> b<span class="op">:</span> Cap) <span class="op">-&gt;</span> Cap <span class="op">{</span></span>
-<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a>        <span class="pp">core::cmp::</span>max(a<span class="op">,</span> b)</span>
-<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb45-11"><a href="#cb45-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb45-12"><a href="#cb45-12" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Forward-only ratchet: `to` must be ≤ `from`.</span></span>
-<span id="cb45-13"><a href="#cb45-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> weaken(from<span class="op">:</span> Cap<span class="op">,</span> to<span class="op">:</span> Cap) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>Cap<span class="op">,</span> CapError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb45-14"><a href="#cb45-14" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> to <span class="op">&lt;=</span> from <span class="op">{</span></span>
-<span id="cb45-15"><a href="#cb45-15" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(to)</span>
-<span id="cb45-16"><a href="#cb45-16" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb45-17"><a href="#cb45-17" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Err</span>(<span class="pp">CapError::</span>RatchetViolation <span class="op">{</span> from<span class="op">,</span> to <span class="op">}</span>)</span>
-<span id="cb45-18"><a href="#cb45-18" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb45-19"><a href="#cb45-19" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb45-20"><a href="#cb45-20" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb46"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="kw">impl</span> CapPoset <span class="op">{</span></span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Meet (greatest lower bound).</span></span>
+<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> meet(a<span class="op">:</span> Cap<span class="op">,</span> b<span class="op">:</span> Cap) <span class="op">-&gt;</span> Cap <span class="op">{</span></span>
+<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a>        <span class="pp">core::cmp::</span>min(a<span class="op">,</span> b)</span>
+<span id="cb46-5"><a href="#cb46-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb46-6"><a href="#cb46-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-7"><a href="#cb46-7" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Join (least upper bound).</span></span>
+<span id="cb46-8"><a href="#cb46-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> join(a<span class="op">:</span> Cap<span class="op">,</span> b<span class="op">:</span> Cap) <span class="op">-&gt;</span> Cap <span class="op">{</span></span>
+<span id="cb46-9"><a href="#cb46-9" aria-hidden="true" tabindex="-1"></a>        <span class="pp">core::cmp::</span>max(a<span class="op">,</span> b)</span>
+<span id="cb46-10"><a href="#cb46-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb46-11"><a href="#cb46-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-12"><a href="#cb46-12" aria-hidden="true" tabindex="-1"></a>    <span class="co">/// Forward-only ratchet: `to` must be ≤ `from`.</span></span>
+<span id="cb46-13"><a href="#cb46-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">pub</span> <span class="kw">fn</span> weaken(from<span class="op">:</span> Cap<span class="op">,</span> to<span class="op">:</span> Cap) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>Cap<span class="op">,</span> CapError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb46-14"><a href="#cb46-14" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> to <span class="op">&lt;=</span> from <span class="op">{</span></span>
+<span id="cb46-15"><a href="#cb46-15" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(to)</span>
+<span id="cb46-16"><a href="#cb46-16" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb46-17"><a href="#cb46-17" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Err</span>(<span class="pp">CapError::</span>RatchetViolation <span class="op">{</span> from<span class="op">,</span> to <span class="op">}</span>)</span>
+<span id="cb46-18"><a href="#cb46-18" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb46-19"><a href="#cb46-19" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb46-20"><a href="#cb46-20" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f2-the-softisa-step">F.2 The SoftISA step</h2>
 <p>One instruction: charge, check the capability, fetch, decode,
 execute. Every fault leaves through <code>FaultKind</code>.</p>
 <p><code>bilkrnl-core/src/isa.rs</code>, line 151:</p>
-<div class="sourceCode" id="cb46"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Execute exactly one instruction. Commits or faults — no alternate-path prefetch.</span></span>
-<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> step(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> <span class="kw">self</span><span class="op">.</span>account<span class="op">.</span>charge_cycle(<span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>budget) <span class="op">{</span></span>
-<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(<span class="pp">BudgetError::</span>CyclesExceeded <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(<span class="pp">ExitReason::</span>BudgetExceeded))<span class="op">,</span></span>
-<span id="cb46-5"><a href="#cb46-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
-<span id="cb46-6"><a href="#cb46-6" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> <span class="op">{}</span></span>
-<span id="cb46-7"><a href="#cb46-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb46-8"><a href="#cb46-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb46-9"><a href="#cb46-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>Compute <span class="op">{</span></span>
-<span id="cb46-10"><a href="#cb46-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
-<span id="cb46-11"><a href="#cb46-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb46-12"><a href="#cb46-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb46-13"><a href="#cb46-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> op <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
-<span id="cb46-14"><a href="#cb46-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb46-15"><a href="#cb46-15" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Host/EFI-shaped opcodes: hard fault, never side-effect host.</span></span>
-<span id="cb46-16"><a href="#cb46-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="dv">0xE0</span><span class="op">..=</span><span class="dv">0xEF</span>)<span class="op">.</span>contains(<span class="op">&amp;</span>op) <span class="op">{</span></span>
-<span id="cb46-17"><a href="#cb46-17" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>HostEscapeAttempt(op))<span class="op">;</span></span>
-<span id="cb46-18"><a href="#cb46-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb46-19"><a href="#cb46-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb46-20"><a href="#cb46-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> op <span class="op">{</span></span>
-<span id="cb46-21"><a href="#cb46-21" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Halt <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(<span class="pp">ExitReason::</span>Halt))<span class="op">,</span></span>
-<span id="cb46-22"><a href="#cb46-22" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Nop <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(<span class="cn">None</span>)<span class="op">,</span></span>
-<span id="cb46-23"><a href="#cb46-23" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>LoadImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-24"><a href="#cb46-24" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
-<span id="cb46-25"><a href="#cb46-25" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-26"><a href="#cb46-26" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-27"><a href="#cb46-27" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Load <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-28"><a href="#cb46-28" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
-<span id="cb46-29"><a href="#cb46-29" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>mem_load(addr)<span class="op">?;</span></span>
-<span id="cb46-30"><a href="#cb46-30" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-31"><a href="#cb46-31" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-32"><a href="#cb46-32" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Store <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-33"><a href="#cb46-33" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
-<span id="cb46-34"><a href="#cb46-34" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>mem_store(addr<span class="op">,</span> <span class="kw">self</span><span class="op">.</span>acc)<span class="op">?;</span></span>
-<span id="cb46-35"><a href="#cb46-35" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-36"><a href="#cb46-36" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-37"><a href="#cb46-37" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>AddImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-38"><a href="#cb46-38" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> imm <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
-<span id="cb46-39"><a href="#cb46-39" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>acc<span class="op">.</span>wrapping_add(imm)<span class="op">;</span></span>
-<span id="cb46-40"><a href="#cb46-40" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-41"><a href="#cb46-41" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-42"><a href="#cb46-42" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>SubImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-43"><a href="#cb46-43" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> imm <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
-<span id="cb46-44"><a href="#cb46-44" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>acc<span class="op">.</span>wrapping_sub(imm)<span class="op">;</span></span>
-<span id="cb46-45"><a href="#cb46-45" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-46"><a href="#cb46-46" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-47"><a href="#cb46-47" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Jmp <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-48"><a href="#cb46-48" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
-<span id="cb46-49"><a href="#cb46-49" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> addr <span class="kw">as</span> <span class="dt">usize</span> <span class="op">&gt;=</span> <span class="kw">self</span><span class="op">.</span>mem<span class="op">.</span>len() <span class="op">{</span></span>
-<span id="cb46-50"><a href="#cb46-50" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>PcOob)<span class="op">;</span></span>
-<span id="cb46-51"><a href="#cb46-51" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb46-52"><a href="#cb46-52" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> addr <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
-<span id="cb46-53"><a href="#cb46-53" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-54"><a href="#cb46-54" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-55"><a href="#cb46-55" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Jz <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-56"><a href="#cb46-56" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
-<span id="cb46-57"><a href="#cb46-57" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>acc <span class="op">==</span> <span class="dv">0</span> <span class="op">{</span></span>
-<span id="cb46-58"><a href="#cb46-58" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> addr <span class="kw">as</span> <span class="dt">usize</span> <span class="op">&gt;=</span> <span class="kw">self</span><span class="op">.</span>mem<span class="op">.</span>len() <span class="op">{</span></span>
-<span id="cb46-59"><a href="#cb46-59" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>PcOob)<span class="op">;</span></span>
-<span id="cb46-60"><a href="#cb46-60" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
-<span id="cb46-61"><a href="#cb46-61" aria-hidden="true" tabindex="-1"></a>                <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> addr <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
-<span id="cb46-62"><a href="#cb46-62" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb46-63"><a href="#cb46-63" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-64"><a href="#cb46-64" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-65"><a href="#cb46-65" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Out <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-66"><a href="#cb46-66" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
-<span id="cb46-67"><a href="#cb46-67" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
-<span id="cb46-68"><a href="#cb46-68" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb46-69"><a href="#cb46-69" aria-hidden="true" tabindex="-1"></a>            <span class="cf">match</span> <span class="kw">self</span><span class="op">.</span>account<span class="op">.</span>charge_out(<span class="dv">1</span><span class="op">,</span> <span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>budget) <span class="op">{</span></span>
-<span id="cb46-70"><a href="#cb46-70" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Err</span>(<span class="pp">BudgetError::</span>OutBytesExceeded <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-71"><a href="#cb46-71" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>OutOverflow)<span class="op">;</span></span>
-<span id="cb46-72"><a href="#cb46-72" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
-<span id="cb46-73"><a href="#cb46-73" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
-<span id="cb46-74"><a href="#cb46-74" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> <span class="op">{}</span></span>
-<span id="cb46-75"><a href="#cb46-75" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb46-76"><a href="#cb46-76" aria-hidden="true" tabindex="-1"></a>            <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>[<span class="kw">self</span><span class="op">.</span>acc])<span class="op">;</span></span>
-<span id="cb46-77"><a href="#cb46-77" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-78"><a href="#cb46-78" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-79"><a href="#cb46-79" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Weaken <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb46-80"><a href="#cb46-80" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> raw <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
-<span id="cb46-81"><a href="#cb46-81" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> to <span class="op">=</span> <span class="pp">Cap::</span>from_u8(raw)<span class="op">.</span>ok_or(<span class="pp">FaultKind::</span>IllegalOpcode(raw))<span class="op">?;</span></span>
-<span id="cb46-82"><a href="#cb46-82" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="kw">crate</span><span class="pp">::cap::CapPoset::</span>weaken(<span class="kw">self</span><span class="op">.</span>caps<span class="op">,</span> to)</span>
-<span id="cb46-83"><a href="#cb46-83" aria-hidden="true" tabindex="-1"></a>                <span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
-<span id="cb46-84"><a href="#cb46-84" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb46-85"><a href="#cb46-85" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb46-86"><a href="#cb46-86" aria-hidden="true" tabindex="-1"></a>        other <span class="op">=&gt;</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>IllegalOpcode(other))<span class="op">,</span></span>
-<span id="cb46-87"><a href="#cb46-87" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb46-88"><a href="#cb46-88" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb47"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Execute exactly one instruction. Commits or faults — no alternate-path prefetch.</span></span>
+<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> step(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> <span class="kw">self</span><span class="op">.</span>account<span class="op">.</span>charge_cycle(<span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>budget) <span class="op">{</span></span>
+<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(<span class="pp">BudgetError::</span>CyclesExceeded <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(<span class="pp">ExitReason::</span>BudgetExceeded))<span class="op">,</span></span>
+<span id="cb47-5"><a href="#cb47-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
+<span id="cb47-6"><a href="#cb47-6" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> <span class="op">{}</span></span>
+<span id="cb47-7"><a href="#cb47-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb47-8"><a href="#cb47-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb47-9"><a href="#cb47-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>Compute <span class="op">{</span></span>
+<span id="cb47-10"><a href="#cb47-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
+<span id="cb47-11"><a href="#cb47-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb47-12"><a href="#cb47-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb47-13"><a href="#cb47-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> op <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
+<span id="cb47-14"><a href="#cb47-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb47-15"><a href="#cb47-15" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Host/EFI-shaped opcodes: hard fault, never side-effect host.</span></span>
+<span id="cb47-16"><a href="#cb47-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="dv">0xE0</span><span class="op">..=</span><span class="dv">0xEF</span>)<span class="op">.</span>contains(<span class="op">&amp;</span>op) <span class="op">{</span></span>
+<span id="cb47-17"><a href="#cb47-17" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>HostEscapeAttempt(op))<span class="op">;</span></span>
+<span id="cb47-18"><a href="#cb47-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb47-19"><a href="#cb47-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb47-20"><a href="#cb47-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> op <span class="op">{</span></span>
+<span id="cb47-21"><a href="#cb47-21" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Halt <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(<span class="pp">ExitReason::</span>Halt))<span class="op">,</span></span>
+<span id="cb47-22"><a href="#cb47-22" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Nop <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(<span class="cn">None</span>)<span class="op">,</span></span>
+<span id="cb47-23"><a href="#cb47-23" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>LoadImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-24"><a href="#cb47-24" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
+<span id="cb47-25"><a href="#cb47-25" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-26"><a href="#cb47-26" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-27"><a href="#cb47-27" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Load <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-28"><a href="#cb47-28" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
+<span id="cb47-29"><a href="#cb47-29" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>mem_load(addr)<span class="op">?;</span></span>
+<span id="cb47-30"><a href="#cb47-30" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-31"><a href="#cb47-31" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-32"><a href="#cb47-32" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Store <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-33"><a href="#cb47-33" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
+<span id="cb47-34"><a href="#cb47-34" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>mem_store(addr<span class="op">,</span> <span class="kw">self</span><span class="op">.</span>acc)<span class="op">?;</span></span>
+<span id="cb47-35"><a href="#cb47-35" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-36"><a href="#cb47-36" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-37"><a href="#cb47-37" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>AddImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-38"><a href="#cb47-38" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> imm <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
+<span id="cb47-39"><a href="#cb47-39" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>acc<span class="op">.</span>wrapping_add(imm)<span class="op">;</span></span>
+<span id="cb47-40"><a href="#cb47-40" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-41"><a href="#cb47-41" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-42"><a href="#cb47-42" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>SubImm <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-43"><a href="#cb47-43" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> imm <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
+<span id="cb47-44"><a href="#cb47-44" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>acc<span class="op">.</span>wrapping_sub(imm)<span class="op">;</span></span>
+<span id="cb47-45"><a href="#cb47-45" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-46"><a href="#cb47-46" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-47"><a href="#cb47-47" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Jmp <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-48"><a href="#cb47-48" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
+<span id="cb47-49"><a href="#cb47-49" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> addr <span class="kw">as</span> <span class="dt">usize</span> <span class="op">&gt;=</span> <span class="kw">self</span><span class="op">.</span>mem<span class="op">.</span>len() <span class="op">{</span></span>
+<span id="cb47-50"><a href="#cb47-50" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>PcOob)<span class="op">;</span></span>
+<span id="cb47-51"><a href="#cb47-51" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb47-52"><a href="#cb47-52" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> addr <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
+<span id="cb47-53"><a href="#cb47-53" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-54"><a href="#cb47-54" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-55"><a href="#cb47-55" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Jz <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-56"><a href="#cb47-56" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> addr <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u16()<span class="op">?;</span></span>
+<span id="cb47-57"><a href="#cb47-57" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>acc <span class="op">==</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb47-58"><a href="#cb47-58" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> addr <span class="kw">as</span> <span class="dt">usize</span> <span class="op">&gt;=</span> <span class="kw">self</span><span class="op">.</span>mem<span class="op">.</span>len() <span class="op">{</span></span>
+<span id="cb47-59"><a href="#cb47-59" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>PcOob)<span class="op">;</span></span>
+<span id="cb47-60"><a href="#cb47-60" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
+<span id="cb47-61"><a href="#cb47-61" aria-hidden="true" tabindex="-1"></a>                <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> addr <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
+<span id="cb47-62"><a href="#cb47-62" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb47-63"><a href="#cb47-63" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-64"><a href="#cb47-64" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-65"><a href="#cb47-65" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Out <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-66"><a href="#cb47-66" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="kw">self</span><span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
+<span id="cb47-67"><a href="#cb47-67" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
+<span id="cb47-68"><a href="#cb47-68" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb47-69"><a href="#cb47-69" aria-hidden="true" tabindex="-1"></a>            <span class="cf">match</span> <span class="kw">self</span><span class="op">.</span>account<span class="op">.</span>charge_out(<span class="dv">1</span><span class="op">,</span> <span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>budget) <span class="op">{</span></span>
+<span id="cb47-70"><a href="#cb47-70" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Err</span>(<span class="pp">BudgetError::</span>OutBytesExceeded <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-71"><a href="#cb47-71" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>OutOverflow)<span class="op">;</span></span>
+<span id="cb47-72"><a href="#cb47-72" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
+<span id="cb47-73"><a href="#cb47-73" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
+<span id="cb47-74"><a href="#cb47-74" aria-hidden="true" tabindex="-1"></a>                <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> <span class="op">{}</span></span>
+<span id="cb47-75"><a href="#cb47-75" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb47-76"><a href="#cb47-76" aria-hidden="true" tabindex="-1"></a>            <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>[<span class="kw">self</span><span class="op">.</span>acc])<span class="op">;</span></span>
+<span id="cb47-77"><a href="#cb47-77" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-78"><a href="#cb47-78" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-79"><a href="#cb47-79" aria-hidden="true" tabindex="-1"></a>        x <span class="cf">if</span> x <span class="op">==</span> <span class="pp">Op::</span>Weaken <span class="kw">as</span> <span class="dt">u8</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb47-80"><a href="#cb47-80" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> raw <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>read_u8()<span class="op">?;</span></span>
+<span id="cb47-81"><a href="#cb47-81" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> to <span class="op">=</span> <span class="pp">Cap::</span>from_u8(raw)<span class="op">.</span>ok_or(<span class="pp">FaultKind::</span>IllegalOpcode(raw))<span class="op">?;</span></span>
+<span id="cb47-82"><a href="#cb47-82" aria-hidden="true" tabindex="-1"></a>            <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="kw">crate</span><span class="pp">::cap::CapPoset::</span>weaken(<span class="kw">self</span><span class="op">.</span>caps<span class="op">,</span> to)</span>
+<span id="cb47-83"><a href="#cb47-83" aria-hidden="true" tabindex="-1"></a>                <span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
+<span id="cb47-84"><a href="#cb47-84" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb47-85"><a href="#cb47-85" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb47-86"><a href="#cb47-86" aria-hidden="true" tabindex="-1"></a>        other <span class="op">=&gt;</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>IllegalOpcode(other))<span class="op">,</span></span>
+<span id="cb47-87"><a href="#cb47-87" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb47-88"><a href="#cb47-88" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f3-the-softisa-slot">F.3 The SoftISA slot</h2>
 <p>Single flight, run once, dispose. Compare <code>dispose</code> here
 with the finding in Chapter 12: it is worth reading closely.</p>
 <p><code>bilkrnl-core/src/enclave.rs</code>, line 57:</p>
-<div class="sourceCode" id="cb47"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> load(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> img<span class="op">:</span> BytecodeImage) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>EnclaveId<span class="op">,</span> LoadError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">let</span> <span class="cn">Some</span>((id<span class="op">,</span> phase)) <span class="op">=</span> <span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>active <span class="op">{</span></span>
-<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">!</span><span class="pp">matches!</span>(phase<span class="op">,</span> <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">{</span></span>
-<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">LoadError::</span>Busy(<span class="op">*</span>id))<span class="op">;</span></span>
-<span id="cb47-5"><a href="#cb47-5" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb47-6"><a href="#cb47-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb47-7"><a href="#cb47-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> vm <span class="op">=</span> <span class="pp">Vm::</span>new(<span class="op">&amp;</span>img<span class="op">.</span>code<span class="op">,</span> img<span class="op">.</span>entry<span class="op">,</span> img<span class="op">.</span>budget<span class="op">,</span> img<span class="op">.</span>initial_caps)</span>
-<span id="cb47-8"><a href="#cb47-8" aria-hidden="true" tabindex="-1"></a>        <span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">LoadError::</span>VmInit)<span class="op">?;</span></span>
-<span id="cb47-9"><a href="#cb47-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> id <span class="op">=</span> EnclaveId(<span class="kw">self</span><span class="op">.</span>next_id)<span class="op">;</span></span>
-<span id="cb47-10"><a href="#cb47-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>next_id <span class="op">+=</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb47-11"><a href="#cb47-11" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>active <span class="op">=</span> <span class="cn">Some</span>((id<span class="op">,</span> <span class="pp">Phase::</span>Loaded(vm)))<span class="op">;</span></span>
-<span id="cb47-12"><a href="#cb47-12" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(id)</span>
-<span id="cb47-13"><a href="#cb47-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb48"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> load(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> img<span class="op">:</span> BytecodeImage) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>EnclaveId<span class="op">,</span> LoadError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">let</span> <span class="cn">Some</span>((id<span class="op">,</span> phase)) <span class="op">=</span> <span class="op">&amp;</span><span class="kw">self</span><span class="op">.</span>active <span class="op">{</span></span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">!</span><span class="pp">matches!</span>(phase<span class="op">,</span> <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span>) <span class="op">{</span></span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">LoadError::</span>Busy(<span class="op">*</span>id))<span class="op">;</span></span>
+<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> vm <span class="op">=</span> <span class="pp">Vm::</span>new(<span class="op">&amp;</span>img<span class="op">.</span>code<span class="op">,</span> img<span class="op">.</span>entry<span class="op">,</span> img<span class="op">.</span>budget<span class="op">,</span> img<span class="op">.</span>initial_caps)</span>
+<span id="cb48-8"><a href="#cb48-8" aria-hidden="true" tabindex="-1"></a>        <span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">LoadError::</span>VmInit)<span class="op">?;</span></span>
+<span id="cb48-9"><a href="#cb48-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> id <span class="op">=</span> EnclaveId(<span class="kw">self</span><span class="op">.</span>next_id)<span class="op">;</span></span>
+<span id="cb48-10"><a href="#cb48-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>next_id <span class="op">+=</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb48-11"><a href="#cb48-11" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>active <span class="op">=</span> <span class="cn">Some</span>((id<span class="op">,</span> <span class="pp">Phase::</span>Loaded(vm)))<span class="op">;</span></span>
+<span id="cb48-12"><a href="#cb48-12" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(id)</span>
+<span id="cb48-13"><a href="#cb48-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/enclave.rs</code>, line 76:</p>
-<div class="sourceCode" id="cb48"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> run(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>EnclaveResult<span class="op">,</span> RunError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
-<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>        <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_ref()<span class="op">.</span>ok_or(<span class="pp">RunError::</span>NotFound(id))<span class="op">?;</span></span>
-<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
-<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>NotFound(id))<span class="op">;</span></span>
-<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">match</span> phase <span class="op">{</span></span>
-<span id="cb48-8"><a href="#cb48-8" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span> <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>Disposed(id))<span class="op">,</span></span>
-<span id="cb48-9"><a href="#cb48-9" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Ran(_) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>AlreadyRan(id))<span class="op">,</span></span>
-<span id="cb48-10"><a href="#cb48-10" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Loaded(_) <span class="op">=&gt;</span> <span class="op">{}</span></span>
-<span id="cb48-11"><a href="#cb48-11" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb48-12"><a href="#cb48-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb48-13"><a href="#cb48-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (_<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>take()<span class="op">.</span>unwrap()<span class="op">;</span></span>
-<span id="cb48-14"><a href="#cb48-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> <span class="kw">mut</span> vm <span class="op">=</span> <span class="cf">match</span> phase <span class="op">{</span></span>
-<span id="cb48-15"><a href="#cb48-15" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">=&gt;</span> vm<span class="op">,</span></span>
-<span id="cb48-16"><a href="#cb48-16" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
-<span id="cb48-17"><a href="#cb48-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
-<span id="cb48-18"><a href="#cb48-18" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> result <span class="op">=</span> vm<span class="op">.</span>run()<span class="op">;</span></span>
-<span id="cb48-19"><a href="#cb48-19" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Keep the live VM: dispose must zeroize the real state, not a copy.</span></span>
-<span id="cb48-20"><a href="#cb48-20" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>active <span class="op">=</span> <span class="cn">Some</span>((id<span class="op">,</span> <span class="pp">Phase::</span>Ran(vm)))<span class="op">;</span></span>
-<span id="cb48-21"><a href="#cb48-21" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(result)</span>
-<span id="cb48-22"><a href="#cb48-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb49"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> run(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>EnclaveResult<span class="op">,</span> RunError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>        <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_ref()<span class="op">.</span>ok_or(<span class="pp">RunError::</span>NotFound(id))<span class="op">?;</span></span>
+<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
+<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>NotFound(id))<span class="op">;</span></span>
+<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">match</span> phase <span class="op">{</span></span>
+<span id="cb49-8"><a href="#cb49-8" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span> <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>Disposed(id))<span class="op">,</span></span>
+<span id="cb49-9"><a href="#cb49-9" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Ran(_) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">RunError::</span>AlreadyRan(id))<span class="op">,</span></span>
+<span id="cb49-10"><a href="#cb49-10" aria-hidden="true" tabindex="-1"></a>            <span class="pp">Phase::</span>Loaded(_) <span class="op">=&gt;</span> <span class="op">{}</span></span>
+<span id="cb49-11"><a href="#cb49-11" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb49-12"><a href="#cb49-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb49-13"><a href="#cb49-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (_<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>take()<span class="op">.</span>unwrap()<span class="op">;</span></span>
+<span id="cb49-14"><a href="#cb49-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> <span class="kw">mut</span> vm <span class="op">=</span> <span class="cf">match</span> phase <span class="op">{</span></span>
+<span id="cb49-15"><a href="#cb49-15" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">=&gt;</span> vm<span class="op">,</span></span>
+<span id="cb49-16"><a href="#cb49-16" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="pp">unreachable!</span>()<span class="op">,</span></span>
+<span id="cb49-17"><a href="#cb49-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb49-18"><a href="#cb49-18" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> result <span class="op">=</span> vm<span class="op">.</span>run()<span class="op">;</span></span>
+<span id="cb49-19"><a href="#cb49-19" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Keep the live VM: dispose must zeroize the real state, not a copy.</span></span>
+<span id="cb49-20"><a href="#cb49-20" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>active <span class="op">=</span> <span class="cn">Some</span>((id<span class="op">,</span> <span class="pp">Phase::</span>Ran(vm)))<span class="op">;</span></span>
+<span id="cb49-21"><a href="#cb49-21" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(result)</span>
+<span id="cb49-22"><a href="#cb49-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/enclave.rs</code>, line 99:</p>
-<div class="sourceCode" id="cb49"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispose(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DisposeError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_mut()<span class="op">.</span>ok_or(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">?;</span></span>
-<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
-<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">;</span></span>
-<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> phase <span class="op">{</span></span>
-<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(())<span class="op">,</span> <span class="co">// idempotent</span></span>
-<span id="cb49-8"><a href="#cb49-8" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">|</span> <span class="pp">Phase::</span>Ran(vm) <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb49-9"><a href="#cb49-9" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>zeroize()<span class="op">;</span></span>
-<span id="cb49-10"><a href="#cb49-10" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> zero_probe <span class="op">=</span> vm<span class="op">.</span>mem<span class="op">.</span>clone()<span class="op">;</span></span>
-<span id="cb49-11"><a href="#cb49-11" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>phase <span class="op">=</span> <span class="pp">Phase::</span>Disposed <span class="op">{</span> zero_probe <span class="op">};</span></span>
-<span id="cb49-12"><a href="#cb49-12" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(())</span>
-<span id="cb49-13"><a href="#cb49-13" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb49-14"><a href="#cb49-14" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb49-15"><a href="#cb49-15" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb50"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispose(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DisposeError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_mut()<span class="op">.</span>ok_or(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">?;</span></span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">;</span></span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> phase <span class="op">{</span></span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Disposed <span class="op">{</span> <span class="op">..</span> <span class="op">}</span> <span class="op">=&gt;</span> <span class="cn">Ok</span>(())<span class="op">,</span> <span class="co">// idempotent</span></span>
+<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">|</span> <span class="pp">Phase::</span>Ran(vm) <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>zeroize()<span class="op">;</span></span>
+<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> zero_probe <span class="op">=</span> vm<span class="op">.</span>mem<span class="op">.</span>clone()<span class="op">;</span></span>
+<span id="cb50-11"><a href="#cb50-11" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>phase <span class="op">=</span> <span class="pp">Phase::</span>Disposed <span class="op">{</span> zero_probe <span class="op">};</span></span>
+<span id="cb50-12"><a href="#cb50-12" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Ok</span>(())</span>
+<span id="cb50-13"><a href="#cb50-13" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb50-14"><a href="#cb50-14" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb50-15"><a href="#cb50-15" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/isa.rs</code>, line 260:</p>
-<div class="sourceCode" id="cb50"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Zeroize linear memory and out buffer (dispose helper).</span></span>
-<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> zeroize(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">{</span></span>
-<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>mem)<span class="op">;</span></span>
-<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out)<span class="op">;</span></span>
-<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>out<span class="op">.</span>clear()<span class="op">;</span></span>
-<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="pp">Cap::</span><span class="cn">None</span><span class="op">;</span></span>
-<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>account <span class="op">=</span> <span class="pp">BudgetAccount::</span><span class="kw">default</span>()<span class="op">;</span></span>
-<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb51"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Zeroize linear memory and out buffer (dispose helper).</span></span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> zeroize(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">{</span></span>
+<span id="cb51-3"><a href="#cb51-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>mem)<span class="op">;</span></span>
+<span id="cb51-4"><a href="#cb51-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out)<span class="op">;</span></span>
+<span id="cb51-5"><a href="#cb51-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>out<span class="op">.</span>clear()<span class="op">;</span></span>
+<span id="cb51-6"><a href="#cb51-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>acc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb51-7"><a href="#cb51-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb51-8"><a href="#cb51-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="pp">Cap::</span><span class="cn">None</span><span class="op">;</span></span>
+<span id="cb51-9"><a href="#cb51-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>account <span class="op">=</span> <span class="pp">BudgetAccount::</span><span class="kw">default</span>()<span class="op">;</span></span>
+<span id="cb51-10"><a href="#cb51-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f4-ratification">F.4 Ratification</h2>
 <p>Five checks in a fixed order. The first failure names the
 rejection.</p>
 <p><code>bilkrnl-core/src/chamber.rs</code>, line 59:</p>
-<div class="sourceCode" id="cb51"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Ratify an enclave result. Caller must have already disposed enclave state.</span></span>
-<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> chamber_ratify(res<span class="op">:</span> <span class="op">&amp;</span>EnclaveResult<span class="op">,</span> expect<span class="op">:</span> <span class="op">&amp;</span>RatifySpec) <span class="op">-&gt;</span> ChamberDecision <span class="op">{</span></span>
-<span id="cb51-3"><a href="#cb51-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>exit_allowed(expect<span class="op">,</span> res<span class="op">.</span>exit) <span class="op">{</span></span>
-<span id="cb51-4"><a href="#cb51-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
-<span id="cb51-5"><a href="#cb51-5" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>ExitNotAllowed<span class="op">,</span></span>
-<span id="cb51-6"><a href="#cb51-6" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
-<span id="cb51-7"><a href="#cb51-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-8"><a href="#cb51-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> res<span class="op">.</span>cycles <span class="op">&gt;</span> expect<span class="op">.</span>max_cycles <span class="op">{</span></span>
-<span id="cb51-9"><a href="#cb51-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
-<span id="cb51-10"><a href="#cb51-10" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>CyclesOverBudget <span class="op">{</span></span>
-<span id="cb51-11"><a href="#cb51-11" aria-hidden="true" tabindex="-1"></a>                cycles<span class="op">:</span> res<span class="op">.</span>cycles<span class="op">,</span></span>
-<span id="cb51-12"><a href="#cb51-12" aria-hidden="true" tabindex="-1"></a>                max<span class="op">:</span> expect<span class="op">.</span>max_cycles<span class="op">,</span></span>
-<span id="cb51-13"><a href="#cb51-13" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
-<span id="cb51-14"><a href="#cb51-14" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
-<span id="cb51-15"><a href="#cb51-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-16"><a href="#cb51-16" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> out_len <span class="op">=</span> res<span class="op">.</span>out<span class="op">.</span>len() <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
-<span id="cb51-17"><a href="#cb51-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> out_len <span class="op">&gt;</span> expect<span class="op">.</span>max_out_bytes <span class="op">{</span></span>
-<span id="cb51-18"><a href="#cb51-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
-<span id="cb51-19"><a href="#cb51-19" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>OutTooLarge <span class="op">{</span></span>
-<span id="cb51-20"><a href="#cb51-20" aria-hidden="true" tabindex="-1"></a>                len<span class="op">:</span> out_len<span class="op">,</span></span>
-<span id="cb51-21"><a href="#cb51-21" aria-hidden="true" tabindex="-1"></a>                max<span class="op">:</span> expect<span class="op">.</span>max_out_bytes<span class="op">,</span></span>
-<span id="cb51-22"><a href="#cb51-22" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
-<span id="cb51-23"><a href="#cb51-23" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
-<span id="cb51-24"><a href="#cb51-24" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-25"><a href="#cb51-25" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Caps at exit must not exceed ceiling (stronger than ceiling = violation).</span></span>
-<span id="cb51-26"><a href="#cb51-26" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> res<span class="op">.</span>caps_at_exit <span class="op">&gt;</span> expect<span class="op">.</span>required_caps_ceiling <span class="op">{</span></span>
-<span id="cb51-27"><a href="#cb51-27" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
-<span id="cb51-28"><a href="#cb51-28" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>CapCeilingViolated <span class="op">{</span></span>
-<span id="cb51-29"><a href="#cb51-29" aria-hidden="true" tabindex="-1"></a>                at_exit<span class="op">:</span> res<span class="op">.</span>caps_at_exit<span class="op">,</span></span>
-<span id="cb51-30"><a href="#cb51-30" aria-hidden="true" tabindex="-1"></a>                ceiling<span class="op">:</span> expect<span class="op">.</span>required_caps_ceiling<span class="op">,</span></span>
-<span id="cb51-31"><a href="#cb51-31" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
-<span id="cb51-32"><a href="#cb51-32" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
-<span id="cb51-33"><a href="#cb51-33" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-34"><a href="#cb51-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>out_ok(<span class="op">&amp;</span>expect<span class="op">.</span>out_predicate<span class="op">,</span> <span class="op">&amp;</span>res<span class="op">.</span>out) <span class="op">{</span></span>
-<span id="cb51-35"><a href="#cb51-35" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
-<span id="cb51-36"><a href="#cb51-36" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>OutPredicateFailed<span class="op">,</span></span>
-<span id="cb51-37"><a href="#cb51-37" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
-<span id="cb51-38"><a href="#cb51-38" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-39"><a href="#cb51-39" aria-hidden="true" tabindex="-1"></a>    <span class="pp">ChamberDecision::</span>Ratified <span class="op">{</span></span>
-<span id="cb51-40"><a href="#cb51-40" aria-hidden="true" tabindex="-1"></a>        artifact_digest<span class="op">:</span> artifact_digest(res)<span class="op">,</span></span>
-<span id="cb51-41"><a href="#cb51-41" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb51-42"><a href="#cb51-42" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb52"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Ratify an enclave result. Caller must have already disposed enclave state.</span></span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> chamber_ratify(res<span class="op">:</span> <span class="op">&amp;</span>EnclaveResult<span class="op">,</span> expect<span class="op">:</span> <span class="op">&amp;</span>RatifySpec) <span class="op">-&gt;</span> ChamberDecision <span class="op">{</span></span>
+<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>exit_allowed(expect<span class="op">,</span> res<span class="op">.</span>exit) <span class="op">{</span></span>
+<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
+<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>ExitNotAllowed<span class="op">,</span></span>
+<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
+<span id="cb52-7"><a href="#cb52-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-8"><a href="#cb52-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> res<span class="op">.</span>cycles <span class="op">&gt;</span> expect<span class="op">.</span>max_cycles <span class="op">{</span></span>
+<span id="cb52-9"><a href="#cb52-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
+<span id="cb52-10"><a href="#cb52-10" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>CyclesOverBudget <span class="op">{</span></span>
+<span id="cb52-11"><a href="#cb52-11" aria-hidden="true" tabindex="-1"></a>                cycles<span class="op">:</span> res<span class="op">.</span>cycles<span class="op">,</span></span>
+<span id="cb52-12"><a href="#cb52-12" aria-hidden="true" tabindex="-1"></a>                max<span class="op">:</span> expect<span class="op">.</span>max_cycles<span class="op">,</span></span>
+<span id="cb52-13"><a href="#cb52-13" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
+<span id="cb52-14"><a href="#cb52-14" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
+<span id="cb52-15"><a href="#cb52-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-16"><a href="#cb52-16" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> out_len <span class="op">=</span> res<span class="op">.</span>out<span class="op">.</span>len() <span class="kw">as</span> <span class="dt">u32</span><span class="op">;</span></span>
+<span id="cb52-17"><a href="#cb52-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> out_len <span class="op">&gt;</span> expect<span class="op">.</span>max_out_bytes <span class="op">{</span></span>
+<span id="cb52-18"><a href="#cb52-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
+<span id="cb52-19"><a href="#cb52-19" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>OutTooLarge <span class="op">{</span></span>
+<span id="cb52-20"><a href="#cb52-20" aria-hidden="true" tabindex="-1"></a>                len<span class="op">:</span> out_len<span class="op">,</span></span>
+<span id="cb52-21"><a href="#cb52-21" aria-hidden="true" tabindex="-1"></a>                max<span class="op">:</span> expect<span class="op">.</span>max_out_bytes<span class="op">,</span></span>
+<span id="cb52-22"><a href="#cb52-22" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
+<span id="cb52-23"><a href="#cb52-23" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
+<span id="cb52-24"><a href="#cb52-24" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-25"><a href="#cb52-25" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Caps at exit must not exceed ceiling (stronger than ceiling = violation).</span></span>
+<span id="cb52-26"><a href="#cb52-26" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> res<span class="op">.</span>caps_at_exit <span class="op">&gt;</span> expect<span class="op">.</span>required_caps_ceiling <span class="op">{</span></span>
+<span id="cb52-27"><a href="#cb52-27" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
+<span id="cb52-28"><a href="#cb52-28" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>CapCeilingViolated <span class="op">{</span></span>
+<span id="cb52-29"><a href="#cb52-29" aria-hidden="true" tabindex="-1"></a>                at_exit<span class="op">:</span> res<span class="op">.</span>caps_at_exit<span class="op">,</span></span>
+<span id="cb52-30"><a href="#cb52-30" aria-hidden="true" tabindex="-1"></a>                ceiling<span class="op">:</span> expect<span class="op">.</span>required_caps_ceiling<span class="op">,</span></span>
+<span id="cb52-31"><a href="#cb52-31" aria-hidden="true" tabindex="-1"></a>            <span class="op">},</span></span>
+<span id="cb52-32"><a href="#cb52-32" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
+<span id="cb52-33"><a href="#cb52-33" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-34"><a href="#cb52-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>out_ok(<span class="op">&amp;</span>expect<span class="op">.</span>out_predicate<span class="op">,</span> <span class="op">&amp;</span>res<span class="op">.</span>out) <span class="op">{</span></span>
+<span id="cb52-35"><a href="#cb52-35" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="pp">ChamberDecision::</span>Reject <span class="op">{</span></span>
+<span id="cb52-36"><a href="#cb52-36" aria-hidden="true" tabindex="-1"></a>            reason<span class="op">:</span> <span class="pp">ChamberReject::</span>OutPredicateFailed<span class="op">,</span></span>
+<span id="cb52-37"><a href="#cb52-37" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
+<span id="cb52-38"><a href="#cb52-38" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-39"><a href="#cb52-39" aria-hidden="true" tabindex="-1"></a>    <span class="pp">ChamberDecision::</span>Ratified <span class="op">{</span></span>
+<span id="cb52-40"><a href="#cb52-40" aria-hidden="true" tabindex="-1"></a>        artifact_digest<span class="op">:</span> artifact_digest(res)<span class="op">,</span></span>
+<span id="cb52-41"><a href="#cb52-41" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb52-42"><a href="#cb52-42" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f5-the-artifact-bytes">F.5 The artifact bytes</h2>
 <p>What the SoftISA digest covers, and by omission what it does not.</p>
 <p><code>bilkrnl-core/src/enclave.rs</code>, line 159:</p>
-<div class="sourceCode" id="cb52"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Artifact digest over exit tag + out bytes + digests (stable ratification input).</span></span>
-<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> artifact_bytes(result<span class="op">:</span> <span class="op">&amp;</span>EnclaveResult) <span class="op">-&gt;</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> <span class="kw">mut</span> v <span class="op">=</span> <span class="dt">Vec</span><span class="pp">::</span>new()<span class="op">;</span></span>
-<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> tag<span class="op">:</span> <span class="dt">u8</span> <span class="op">=</span> <span class="cf">match</span> result<span class="op">.</span>exit <span class="op">{</span></span>
-<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>Halt <span class="op">=&gt;</span> <span class="dv">0</span><span class="op">,</span></span>
-<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>BudgetExceeded <span class="op">=&gt;</span> <span class="dv">1</span><span class="op">,</span></span>
-<span id="cb52-7"><a href="#cb52-7" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>Fault(_) <span class="op">=&gt;</span> <span class="dv">2</span><span class="op">,</span></span>
-<span id="cb52-8"><a href="#cb52-8" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
-<span id="cb52-9"><a href="#cb52-9" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>push(tag)<span class="op">;</span></span>
-<span id="cb52-10"><a href="#cb52-10" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>cycles<span class="op">.</span>to_le_bytes())<span class="op">;</span></span>
-<span id="cb52-11"><a href="#cb52-11" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>(result<span class="op">.</span>out<span class="op">.</span>len() <span class="kw">as</span> <span class="dt">u32</span>)<span class="op">.</span>to_le_bytes())<span class="op">;</span></span>
-<span id="cb52-12"><a href="#cb52-12" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>out)<span class="op">;</span></span>
-<span id="cb52-13"><a href="#cb52-13" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>code_digest)<span class="op">;</span></span>
-<span id="cb52-14"><a href="#cb52-14" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>out_digest)<span class="op">;</span></span>
-<span id="cb52-15"><a href="#cb52-15" aria-hidden="true" tabindex="-1"></a>    v</span>
-<span id="cb52-16"><a href="#cb52-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb53"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Artifact digest over exit tag + out bytes + digests (stable ratification input).</span></span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> artifact_bytes(result<span class="op">:</span> <span class="op">&amp;</span>EnclaveResult) <span class="op">-&gt;</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> <span class="kw">mut</span> v <span class="op">=</span> <span class="dt">Vec</span><span class="pp">::</span>new()<span class="op">;</span></span>
+<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> tag<span class="op">:</span> <span class="dt">u8</span> <span class="op">=</span> <span class="cf">match</span> result<span class="op">.</span>exit <span class="op">{</span></span>
+<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>Halt <span class="op">=&gt;</span> <span class="dv">0</span><span class="op">,</span></span>
+<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>BudgetExceeded <span class="op">=&gt;</span> <span class="dv">1</span><span class="op">,</span></span>
+<span id="cb53-7"><a href="#cb53-7" aria-hidden="true" tabindex="-1"></a>        <span class="kw">crate</span><span class="pp">::isa::ExitReason::</span>Fault(_) <span class="op">=&gt;</span> <span class="dv">2</span><span class="op">,</span></span>
+<span id="cb53-8"><a href="#cb53-8" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb53-9"><a href="#cb53-9" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>push(tag)<span class="op">;</span></span>
+<span id="cb53-10"><a href="#cb53-10" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>cycles<span class="op">.</span>to_le_bytes())<span class="op">;</span></span>
+<span id="cb53-11"><a href="#cb53-11" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>(result<span class="op">.</span>out<span class="op">.</span>len() <span class="kw">as</span> <span class="dt">u32</span>)<span class="op">.</span>to_le_bytes())<span class="op">;</span></span>
+<span id="cb53-12"><a href="#cb53-12" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>out)<span class="op">;</span></span>
+<span id="cb53-13"><a href="#cb53-13" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>code_digest)<span class="op">;</span></span>
+<span id="cb53-14"><a href="#cb53-14" aria-hidden="true" tabindex="-1"></a>    v<span class="op">.</span>extend_from_slice(<span class="op">&amp;</span>result<span class="op">.</span>out_digest)<span class="op">;</span></span>
+<span id="cb53-15"><a href="#cb53-15" aria-hidden="true" tabindex="-1"></a>    v</span>
+<span id="cb53-16"><a href="#cb53-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f6-the-bilisa-slot">F.6 The BilISA slot</h2>
 <p>The same lifecycle, clearing the live machine.</p>
 <p><code>bilkrnl-core/src/bilisa/slot.rs</code>, line 182:</p>
-<div class="sourceCode" id="cb53"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Zeroize the VM (loaded or ran), snapshot the residue probe, drop the VM. Idempotent.</span></span>
-<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispose(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DisposeError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_mut()<span class="op">.</span>ok_or(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">?;</span></span>
-<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
-<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">;</span></span>
-<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb53-7"><a href="#cb53-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> phase <span class="op">{</span></span>
-<span id="cb53-8"><a href="#cb53-8" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Disposed(_) <span class="op">=&gt;</span> <span class="op">{}</span></span>
-<span id="cb53-9"><a href="#cb53-9" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">|</span> <span class="pp">Phase::</span>Ran(vm) <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb53-10"><a href="#cb53-10" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>zeroize()<span class="op">;</span></span>
-<span id="cb53-11"><a href="#cb53-11" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> residue <span class="op">=</span> <span class="pp">BilResidue::</span>capture(vm)<span class="op">;</span></span>
-<span id="cb53-12"><a href="#cb53-12" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>phase <span class="op">=</span> <span class="pp">Phase::</span>Disposed(residue)<span class="op">;</span></span>
-<span id="cb53-13"><a href="#cb53-13" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb53-14"><a href="#cb53-14" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb53-15"><a href="#cb53-15" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(())</span>
-<span id="cb53-16"><a href="#cb53-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb54"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Zeroize the VM (loaded or ran), snapshot the residue probe, drop the VM. Idempotent.</span></span>
+<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispose(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span> id<span class="op">:</span> EnclaveId) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DisposeError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (slot_id<span class="op">,</span> phase) <span class="op">=</span> <span class="kw">self</span><span class="op">.</span>active<span class="op">.</span>as_mut()<span class="op">.</span>ok_or(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">?;</span></span>
+<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">*</span>slot_id <span class="op">!=</span> id <span class="op">{</span></span>
+<span id="cb54-5"><a href="#cb54-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">DisposeError::</span>NotFound(id))<span class="op">;</span></span>
+<span id="cb54-6"><a href="#cb54-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb54-7"><a href="#cb54-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> phase <span class="op">{</span></span>
+<span id="cb54-8"><a href="#cb54-8" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Disposed(_) <span class="op">=&gt;</span> <span class="op">{}</span></span>
+<span id="cb54-9"><a href="#cb54-9" aria-hidden="true" tabindex="-1"></a>        <span class="pp">Phase::</span>Loaded(vm) <span class="op">|</span> <span class="pp">Phase::</span>Ran(vm) <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb54-10"><a href="#cb54-10" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>zeroize()<span class="op">;</span></span>
+<span id="cb54-11"><a href="#cb54-11" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> residue <span class="op">=</span> <span class="pp">BilResidue::</span>capture(vm)<span class="op">;</span></span>
+<span id="cb54-12"><a href="#cb54-12" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>phase <span class="op">=</span> <span class="pp">Phase::</span>Disposed(residue)<span class="op">;</span></span>
+<span id="cb54-13"><a href="#cb54-13" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb54-14"><a href="#cb54-14" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb54-15"><a href="#cb54-15" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(())</span>
+<span id="cb54-16"><a href="#cb54-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/bilisa/mod.rs</code>, line 499:</p>
-<div class="sourceCode" id="cb54"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> zeroize(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">{</span></span>
-<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>mem)<span class="op">;</span></span>
-<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out)<span class="op">;</span></span>
-<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>out<span class="op">.</span>clear()<span class="op">;</span></span>
-<span id="cb54-5"><a href="#cb54-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>x <span class="op">=</span> [<span class="dv">0</span><span class="op">;</span> <span class="dv">32</span>]<span class="op">;</span></span>
-<span id="cb54-6"><a href="#cb54-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb54-7"><a href="#cb54-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="pp">Cap::</span><span class="cn">None</span><span class="op">;</span></span>
-<span id="cb54-8"><a href="#cb54-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>account <span class="op">=</span> <span class="pp">BudgetAccount::</span><span class="kw">default</span>()<span class="op">;</span></span>
-<span id="cb54-9"><a href="#cb54-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>xl_sys<span class="op">.</span>wipe()<span class="op">;</span></span>
-<span id="cb54-10"><a href="#cb54-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb55"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> zeroize(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>) <span class="op">{</span></span>
+<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>mem)<span class="op">;</span></span>
+<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">crate</span><span class="pp">::wipe::</span>wipe(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">.</span>out)<span class="op">;</span></span>
+<span id="cb55-4"><a href="#cb55-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>out<span class="op">.</span>clear()<span class="op">;</span></span>
+<span id="cb55-5"><a href="#cb55-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>x <span class="op">=</span> [<span class="dv">0</span><span class="op">;</span> <span class="dv">32</span>]<span class="op">;</span></span>
+<span id="cb55-6"><a href="#cb55-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>pc <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb55-7"><a href="#cb55-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>caps <span class="op">=</span> <span class="pp">Cap::</span><span class="cn">None</span><span class="op">;</span></span>
+<span id="cb55-8"><a href="#cb55-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>account <span class="op">=</span> <span class="pp">BudgetAccount::</span><span class="kw">default</span>()<span class="op">;</span></span>
+<span id="cb55-9"><a href="#cb55-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>xl_sys<span class="op">.</span>wipe()<span class="op">;</span></span>
+<span id="cb55-10"><a href="#cb55-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f7-the-guests-way-out">F.7 The guest&#39;s way out</h2>
 <p>The three <code>custom-3</code> control operations. Note the order in
 the output paths: capability, then budget, then bounds, then an
 all-or-nothing append.</p>
 <p><code>bilkrnl-core/src/bilisa/xl_ctrl.rs</code>, line 17:</p>
-<div class="sourceCode" id="cb55"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn</span> execute(</span>
-<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>    vm<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> BilVm<span class="op">,</span></span>
-<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>    insn<span class="op">:</span> <span class="dt">u32</span><span class="op">,</span></span>
-<span id="cb55-4"><a href="#cb55-4" aria-hidden="true" tabindex="-1"></a>    next_pc<span class="op">:</span> <span class="dt">u32</span><span class="op">,</span></span>
-<span id="cb55-5"><a href="#cb55-5" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb55-6"><a href="#cb55-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rd <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">7</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span><span class="op">;</span></span>
-<span id="cb55-7"><a href="#cb55-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> funct3 <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">12</span>) <span class="op">&amp;</span> <span class="dv">0x7</span><span class="op">;</span></span>
-<span id="cb55-8"><a href="#cb55-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rs1 <span class="op">=</span> ((insn <span class="op">&gt;&gt;</span> <span class="dv">15</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span>) <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
-<span id="cb55-9"><a href="#cb55-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rs2 <span class="op">=</span> ((insn <span class="op">&gt;&gt;</span> <span class="dv">20</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span>) <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
-<span id="cb55-10"><a href="#cb55-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> funct7 <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">25</span>) <span class="op">&amp;</span> <span class="dv">0x7f</span><span class="op">;</span></span>
-<span id="cb55-11"><a href="#cb55-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb55-12"><a href="#cb55-12" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Strict decode: every Crucible control op is funct3=000, rd=x0. (`bilisa/2` re-tags</span></span>
-<span id="cb55-13"><a href="#cb55-13" aria-hidden="true" tabindex="-1"></a>    <span class="co">// this as `IllegalInsn(word)`.)</span></span>
-<span id="cb55-14"><a href="#cb55-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> illegal <span class="op">=</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>IllegalOpcode(OP_CUSTOM3 <span class="kw">as</span> <span class="dt">u8</span>))<span class="op">;</span></span>
-<span id="cb55-15"><a href="#cb55-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> funct3 <span class="op">!=</span> <span class="dv">0</span> <span class="op">||</span> rd <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
-<span id="cb55-16"><a href="#cb55-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> illegal<span class="op">;</span></span>
-<span id="cb55-17"><a href="#cb55-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb55-18"><a href="#cb55-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb55-19"><a href="#cb55-19" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> funct7 <span class="op">{</span></span>
-<span id="cb55-20"><a href="#cb55-20" aria-hidden="true" tabindex="-1"></a>        FUNCT7_WEAKEN <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb55-21"><a href="#cb55-21" aria-hidden="true" tabindex="-1"></a>            <span class="co">// I-type shape: imm[11:5] = funct7, imm[4:0] (the rs2 slot) = Cap byte; rs1 = x0.</span></span>
-<span id="cb55-22"><a href="#cb55-22" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> rs1 <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
-<span id="cb55-23"><a href="#cb55-23" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> illegal<span class="op">;</span></span>
-<span id="cb55-24"><a href="#cb55-24" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb55-25"><a href="#cb55-25" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> to <span class="op">=</span> <span class="pp">Cap::</span>from_u8(rs2 <span class="kw">as</span> <span class="dt">u8</span>)<span class="op">.</span>ok_or(<span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
-<span id="cb55-26"><a href="#cb55-26" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>caps <span class="op">=</span> <span class="pp">CapPoset::</span>weaken(vm<span class="op">.</span>caps<span class="op">,</span> to)<span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
-<span id="cb55-27"><a href="#cb55-27" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb55-28"><a href="#cb55-28" aria-hidden="true" tabindex="-1"></a>        FUNCT7_OUT <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb55-29"><a href="#cb55-29" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> rs2 <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
-<span id="cb55-30"><a href="#cb55-30" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> illegal<span class="op">;</span></span>
-<span id="cb55-31"><a href="#cb55-31" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb55-32"><a href="#cb55-32" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> vm<span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
-<span id="cb55-33"><a href="#cb55-33" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
-<span id="cb55-34"><a href="#cb55-34" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb55-35"><a href="#cb55-35" aria-hidden="true" tabindex="-1"></a>            charge_out(vm<span class="op">,</span> <span class="dv">1</span>)<span class="op">?;</span></span>
-<span id="cb55-36"><a href="#cb55-36" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> byte <span class="op">=</span> vm<span class="op">.</span>reg_read(rs1) <span class="kw">as</span> <span class="dt">u8</span><span class="op">;</span></span>
-<span id="cb55-37"><a href="#cb55-37" aria-hidden="true" tabindex="-1"></a>            <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> vm<span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>[byte])<span class="op">;</span></span>
-<span id="cb55-38"><a href="#cb55-38" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb55-39"><a href="#cb55-39" aria-hidden="true" tabindex="-1"></a>        FUNCT7_OUT_BUF <span class="op">=&gt;</span> <span class="op">{</span></span>
-<span id="cb55-40"><a href="#cb55-40" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> vm<span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
-<span id="cb55-41"><a href="#cb55-41" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
-<span id="cb55-42"><a href="#cb55-42" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb55-43"><a href="#cb55-43" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> ptr <span class="op">=</span> vm<span class="op">.</span>reg_read(rs1)<span class="op">;</span></span>
-<span id="cb55-44"><a href="#cb55-44" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> len <span class="op">=</span> vm<span class="op">.</span>reg_read(rs2)<span class="op">;</span></span>
-<span id="cb55-45"><a href="#cb55-45" aria-hidden="true" tabindex="-1"></a>            <span class="co">// len = 0: no-op (no charge beyond the tariff, no bounds check).</span></span>
-<span id="cb55-46"><a href="#cb55-46" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> len <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
-<span id="cb55-47"><a href="#cb55-47" aria-hidden="true" tabindex="-1"></a>                <span class="co">// Charge first (overflow wins over OOB), then bounds-check, then copy:</span></span>
-<span id="cb55-48"><a href="#cb55-48" aria-hidden="true" tabindex="-1"></a>                <span class="co">// all-or-nothing — `out` only grows when both succeed.</span></span>
-<span id="cb55-49"><a href="#cb55-49" aria-hidden="true" tabindex="-1"></a>                charge_out(vm<span class="op">,</span> len)<span class="op">?;</span></span>
-<span id="cb55-50"><a href="#cb55-50" aria-hidden="true" tabindex="-1"></a>                <span class="kw">let</span> a <span class="op">=</span> vm<span class="op">.</span>mem_range(ptr<span class="op">,</span> len <span class="kw">as</span> <span class="dt">usize</span>)<span class="op">?;</span></span>
-<span id="cb55-51"><a href="#cb55-51" aria-hidden="true" tabindex="-1"></a>                <span class="kw">let</span> end <span class="op">=</span> a <span class="op">+</span> len <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
-<span id="cb55-52"><a href="#cb55-52" aria-hidden="true" tabindex="-1"></a>                <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> vm<span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>vm<span class="op">.</span>mem[a<span class="op">..</span>end])<span class="op">;</span></span>
-<span id="cb55-53"><a href="#cb55-53" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb55-54"><a href="#cb55-54" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb55-55"><a href="#cb55-55" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cf">return</span> illegal<span class="op">,</span></span>
-<span id="cb55-56"><a href="#cb55-56" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb55-57"><a href="#cb55-57" aria-hidden="true" tabindex="-1"></a>    vm<span class="op">.</span>pc <span class="op">=</span> next_pc<span class="op">;</span></span>
-<span id="cb55-58"><a href="#cb55-58" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb55-59"><a href="#cb55-59" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb56"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn</span> execute(</span>
+<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>    vm<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> BilVm<span class="op">,</span></span>
+<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a>    insn<span class="op">:</span> <span class="dt">u32</span><span class="op">,</span></span>
+<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>    next_pc<span class="op">:</span> <span class="dt">u32</span><span class="op">,</span></span>
+<span id="cb56-5"><a href="#cb56-5" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb56-6"><a href="#cb56-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rd <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">7</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span><span class="op">;</span></span>
+<span id="cb56-7"><a href="#cb56-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> funct3 <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">12</span>) <span class="op">&amp;</span> <span class="dv">0x7</span><span class="op">;</span></span>
+<span id="cb56-8"><a href="#cb56-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rs1 <span class="op">=</span> ((insn <span class="op">&gt;&gt;</span> <span class="dv">15</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span>) <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
+<span id="cb56-9"><a href="#cb56-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> rs2 <span class="op">=</span> ((insn <span class="op">&gt;&gt;</span> <span class="dv">20</span>) <span class="op">&amp;</span> <span class="dv">0x1f</span>) <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
+<span id="cb56-10"><a href="#cb56-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> funct7 <span class="op">=</span> (insn <span class="op">&gt;&gt;</span> <span class="dv">25</span>) <span class="op">&amp;</span> <span class="dv">0x7f</span><span class="op">;</span></span>
+<span id="cb56-11"><a href="#cb56-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-12"><a href="#cb56-12" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Strict decode: every Crucible control op is funct3=000, rd=x0. (`bilisa/2` re-tags</span></span>
+<span id="cb56-13"><a href="#cb56-13" aria-hidden="true" tabindex="-1"></a>    <span class="co">// this as `IllegalInsn(word)`.)</span></span>
+<span id="cb56-14"><a href="#cb56-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> illegal <span class="op">=</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>IllegalOpcode(OP_CUSTOM3 <span class="kw">as</span> <span class="dt">u8</span>))<span class="op">;</span></span>
+<span id="cb56-15"><a href="#cb56-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> funct3 <span class="op">!=</span> <span class="dv">0</span> <span class="op">||</span> rd <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb56-16"><a href="#cb56-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> illegal<span class="op">;</span></span>
+<span id="cb56-17"><a href="#cb56-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb56-18"><a href="#cb56-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-19"><a href="#cb56-19" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> funct7 <span class="op">{</span></span>
+<span id="cb56-20"><a href="#cb56-20" aria-hidden="true" tabindex="-1"></a>        FUNCT7_WEAKEN <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb56-21"><a href="#cb56-21" aria-hidden="true" tabindex="-1"></a>            <span class="co">// I-type shape: imm[11:5] = funct7, imm[4:0] (the rs2 slot) = Cap byte; rs1 = x0.</span></span>
+<span id="cb56-22"><a href="#cb56-22" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> rs1 <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb56-23"><a href="#cb56-23" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> illegal<span class="op">;</span></span>
+<span id="cb56-24"><a href="#cb56-24" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb56-25"><a href="#cb56-25" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> to <span class="op">=</span> <span class="pp">Cap::</span>from_u8(rs2 <span class="kw">as</span> <span class="dt">u8</span>)<span class="op">.</span>ok_or(<span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
+<span id="cb56-26"><a href="#cb56-26" aria-hidden="true" tabindex="-1"></a>            vm<span class="op">.</span>caps <span class="op">=</span> <span class="pp">CapPoset::</span>weaken(vm<span class="op">.</span>caps<span class="op">,</span> to)<span class="op">.</span>map_err(<span class="op">|</span>_<span class="op">|</span> <span class="pp">FaultKind::</span>MissingCap)<span class="op">?;</span></span>
+<span id="cb56-27"><a href="#cb56-27" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb56-28"><a href="#cb56-28" aria-hidden="true" tabindex="-1"></a>        FUNCT7_OUT <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb56-29"><a href="#cb56-29" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> rs2 <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb56-30"><a href="#cb56-30" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> illegal<span class="op">;</span></span>
+<span id="cb56-31"><a href="#cb56-31" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb56-32"><a href="#cb56-32" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> vm<span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
+<span id="cb56-33"><a href="#cb56-33" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
+<span id="cb56-34"><a href="#cb56-34" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb56-35"><a href="#cb56-35" aria-hidden="true" tabindex="-1"></a>            charge_out(vm<span class="op">,</span> <span class="dv">1</span>)<span class="op">?;</span></span>
+<span id="cb56-36"><a href="#cb56-36" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> byte <span class="op">=</span> vm<span class="op">.</span>reg_read(rs1) <span class="kw">as</span> <span class="dt">u8</span><span class="op">;</span></span>
+<span id="cb56-37"><a href="#cb56-37" aria-hidden="true" tabindex="-1"></a>            <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> vm<span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>[byte])<span class="op">;</span></span>
+<span id="cb56-38"><a href="#cb56-38" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb56-39"><a href="#cb56-39" aria-hidden="true" tabindex="-1"></a>        FUNCT7_OUT_BUF <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb56-40"><a href="#cb56-40" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> vm<span class="op">.</span>caps <span class="op">&lt;</span> <span class="pp">Cap::</span>IoOutBounded <span class="op">{</span></span>
+<span id="cb56-41"><a href="#cb56-41" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">FaultKind::</span>MissingCap)<span class="op">;</span></span>
+<span id="cb56-42"><a href="#cb56-42" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb56-43"><a href="#cb56-43" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> ptr <span class="op">=</span> vm<span class="op">.</span>reg_read(rs1)<span class="op">;</span></span>
+<span id="cb56-44"><a href="#cb56-44" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> len <span class="op">=</span> vm<span class="op">.</span>reg_read(rs2)<span class="op">;</span></span>
+<span id="cb56-45"><a href="#cb56-45" aria-hidden="true" tabindex="-1"></a>            <span class="co">// len = 0: no-op (no charge beyond the tariff, no bounds check).</span></span>
+<span id="cb56-46"><a href="#cb56-46" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> len <span class="op">!=</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb56-47"><a href="#cb56-47" aria-hidden="true" tabindex="-1"></a>                <span class="co">// Charge first (overflow wins over OOB), then bounds-check, then copy:</span></span>
+<span id="cb56-48"><a href="#cb56-48" aria-hidden="true" tabindex="-1"></a>                <span class="co">// all-or-nothing — `out` only grows when both succeed.</span></span>
+<span id="cb56-49"><a href="#cb56-49" aria-hidden="true" tabindex="-1"></a>                charge_out(vm<span class="op">,</span> len)<span class="op">?;</span></span>
+<span id="cb56-50"><a href="#cb56-50" aria-hidden="true" tabindex="-1"></a>                <span class="kw">let</span> a <span class="op">=</span> vm<span class="op">.</span>mem_range(ptr<span class="op">,</span> len <span class="kw">as</span> <span class="dt">usize</span>)<span class="op">?;</span></span>
+<span id="cb56-51"><a href="#cb56-51" aria-hidden="true" tabindex="-1"></a>                <span class="kw">let</span> end <span class="op">=</span> a <span class="op">+</span> len <span class="kw">as</span> <span class="dt">usize</span><span class="op">;</span></span>
+<span id="cb56-52"><a href="#cb56-52" aria-hidden="true" tabindex="-1"></a>                <span class="kw">crate</span><span class="pp">::wipe::</span>extend_wiping(<span class="op">&amp;</span><span class="kw">mut</span> vm<span class="op">.</span>out<span class="op">,</span> <span class="op">&amp;</span>vm<span class="op">.</span>mem[a<span class="op">..</span>end])<span class="op">;</span></span>
+<span id="cb56-53"><a href="#cb56-53" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb56-54"><a href="#cb56-54" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb56-55"><a href="#cb56-55" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cf">return</span> illegal<span class="op">,</span></span>
+<span id="cb56-56"><a href="#cb56-56" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb56-57"><a href="#cb56-57" aria-hidden="true" tabindex="-1"></a>    vm<span class="op">.</span>pc <span class="op">=</span> next_pc<span class="op">;</span></span>
+<span id="cb56-58"><a href="#cb56-58" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb56-59"><a href="#cb56-59" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h2 id="f8-one-systolic-pulse">F.8 One systolic pulse</h2>
 <p>Preconditions, then the surcharge, and only then the arithmetic. The
 loop is the whole of the specified behaviour: any array that produces
 the same accumulators conforms.</p>
 <p><code>bilkrnl-core/src/bilisa/xl_sys/tile.rs</code>, line 177:</p>
-<div class="sourceCode" id="cb56"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="kw">fn</span> pulse_mac<span class="op">&lt;</span>H<span class="op">:</span> XlHost<span class="op">&gt;</span>(vm<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> H) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> st <span class="op">=</span> vm<span class="op">.</span>xl_sys()<span class="op">;</span></span>
-<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>st<span class="op">.</span>configured <span class="op">||</span> st<span class="op">.</span>rows <span class="op">!=</span> st<span class="op">.</span>m <span class="op">||</span> st<span class="op">.</span>cols <span class="op">!=</span> st<span class="op">.</span>n <span class="op">||</span> st<span class="op">.</span>k_ctr <span class="op">&gt;=</span> st<span class="op">.</span>k <span class="op">{</span></span>
-<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(illegal())<span class="op">;</span></span>
-<span id="cb56-5"><a href="#cb56-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb56-6"><a href="#cb56-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (m<span class="op">,</span> n) <span class="op">=</span> (st<span class="op">.</span>m<span class="op">,</span> st<span class="op">.</span>n)<span class="op">;</span></span>
-<span id="cb56-7"><a href="#cb56-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">let</span> <span class="cn">Some</span>(exit) <span class="op">=</span> surcharge(vm<span class="op">,</span> pulse_surcharge(m<span class="op">,</span> n)) <span class="op">{</span></span>
-<span id="cb56-8"><a href="#cb56-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(exit))<span class="op">;</span></span>
-<span id="cb56-9"><a href="#cb56-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb56-10"><a href="#cb56-10" aria-hidden="true" tabindex="-1"></a>    mac_one(vm<span class="op">.</span>xl_sys())<span class="op">;</span></span>
-<span id="cb56-11"><a href="#cb56-11" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
-<span id="cb56-12"><a href="#cb56-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb57"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="kw">fn</span> pulse_mac<span class="op">&lt;</span>H<span class="op">:</span> XlHost<span class="op">&gt;</span>(vm<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> H) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span>ExitReason<span class="op">&gt;,</span> FaultKind<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> st <span class="op">=</span> vm<span class="op">.</span>xl_sys()<span class="op">;</span></span>
+<span id="cb57-3"><a href="#cb57-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">!</span>st<span class="op">.</span>configured <span class="op">||</span> st<span class="op">.</span>rows <span class="op">!=</span> st<span class="op">.</span>m <span class="op">||</span> st<span class="op">.</span>cols <span class="op">!=</span> st<span class="op">.</span>n <span class="op">||</span> st<span class="op">.</span>k_ctr <span class="op">&gt;=</span> st<span class="op">.</span>k <span class="op">{</span></span>
+<span id="cb57-4"><a href="#cb57-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(illegal())<span class="op">;</span></span>
+<span id="cb57-5"><a href="#cb57-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb57-6"><a href="#cb57-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (m<span class="op">,</span> n) <span class="op">=</span> (st<span class="op">.</span>m<span class="op">,</span> st<span class="op">.</span>n)<span class="op">;</span></span>
+<span id="cb57-7"><a href="#cb57-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">let</span> <span class="cn">Some</span>(exit) <span class="op">=</span> surcharge(vm<span class="op">,</span> pulse_surcharge(m<span class="op">,</span> n)) <span class="op">{</span></span>
+<span id="cb57-8"><a href="#cb57-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Ok</span>(<span class="cn">Some</span>(exit))<span class="op">;</span></span>
+<span id="cb57-9"><a href="#cb57-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb57-10"><a href="#cb57-10" aria-hidden="true" tabindex="-1"></a>    mac_one(vm<span class="op">.</span>xl_sys())<span class="op">;</span></span>
+<span id="cb57-11"><a href="#cb57-11" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(<span class="cn">None</span>)</span>
+<span id="cb57-12"><a href="#cb57-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/bilisa/xl_sys/tile.rs</code>, line 190:</p>
-<div class="sourceCode" id="cb57"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// One `k` slice of the MAC array (`k = k_ctr`), then `k_ctr += 1`. Shared with the DRAFT</span></span>
-<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a><span class="co">/// `sys.pulse_run`; preconditions and the surcharge are the caller&#39;s.</span></span>
-<span id="cb57-3"><a href="#cb57-3" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn</span> mac_one(st<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">super</span><span class="pp">::</span>XlSysState) <span class="op">{</span></span>
-<span id="cb57-4"><a href="#cb57-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (m<span class="op">,</span> n<span class="op">,</span> k<span class="op">,</span> kk) <span class="op">=</span> (st<span class="op">.</span>m <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>n <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>k <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>k_ctr <span class="kw">as</span> <span class="dt">usize</span>)<span class="op">;</span></span>
-<span id="cb57-5"><a href="#cb57-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> mi <span class="kw">in</span> <span class="dv">0</span><span class="op">..</span>m <span class="op">{</span></span>
-<span id="cb57-6"><a href="#cb57-6" aria-hidden="true" tabindex="-1"></a>        <span class="kw">let</span> a <span class="op">=</span> st<span class="op">.</span>a_stage[mi <span class="op">*</span> k <span class="op">+</span> kk] <span class="kw">as</span> <span class="dt">i32</span><span class="op">;</span></span>
-<span id="cb57-7"><a href="#cb57-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> ni <span class="kw">in</span> <span class="dv">0</span><span class="op">..</span>n <span class="op">{</span></span>
-<span id="cb57-8"><a href="#cb57-8" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> b <span class="op">=</span> st<span class="op">.</span>b_stage[ni <span class="op">*</span> k <span class="op">+</span> kk] <span class="kw">as</span> <span class="dt">i32</span><span class="op">;</span></span>
-<span id="cb57-9"><a href="#cb57-9" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> acc <span class="op">=</span> <span class="op">&amp;</span><span class="kw">mut</span> st<span class="op">.</span>tile_acc[mi <span class="op">*</span> n <span class="op">+</span> ni]<span class="op">;</span></span>
-<span id="cb57-10"><a href="#cb57-10" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>acc <span class="op">=</span> acc<span class="op">.</span>wrapping_add(a<span class="op">.</span>wrapping_mul(b))<span class="op">;</span></span>
-<span id="cb57-11"><a href="#cb57-11" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb57-12"><a href="#cb57-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb57-13"><a href="#cb57-13" aria-hidden="true" tabindex="-1"></a>    st<span class="op">.</span>k_ctr <span class="op">+=</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb57-14"><a href="#cb57-14" aria-hidden="true" tabindex="-1"></a>    st<span class="op">.</span>pulse_ctr <span class="op">=</span> st<span class="op">.</span>k_ctr <span class="kw">as</span> <span class="dt">u64</span><span class="op">;</span></span>
-<span id="cb57-15"><a href="#cb57-15" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb58"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// One `k` slice of the MAC array (`k = k_ctr`), then `k_ctr += 1`. Shared with the DRAFT</span></span>
+<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a><span class="co">/// `sys.pulse_run`; preconditions and the surcharge are the caller&#39;s.</span></span>
+<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn</span> mac_one(st<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">super</span><span class="pp">::</span>XlSysState) <span class="op">{</span></span>
+<span id="cb58-4"><a href="#cb58-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> (m<span class="op">,</span> n<span class="op">,</span> k<span class="op">,</span> kk) <span class="op">=</span> (st<span class="op">.</span>m <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>n <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>k <span class="kw">as</span> <span class="dt">usize</span><span class="op">,</span> st<span class="op">.</span>k_ctr <span class="kw">as</span> <span class="dt">usize</span>)<span class="op">;</span></span>
+<span id="cb58-5"><a href="#cb58-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> mi <span class="kw">in</span> <span class="dv">0</span><span class="op">..</span>m <span class="op">{</span></span>
+<span id="cb58-6"><a href="#cb58-6" aria-hidden="true" tabindex="-1"></a>        <span class="kw">let</span> a <span class="op">=</span> st<span class="op">.</span>a_stage[mi <span class="op">*</span> k <span class="op">+</span> kk] <span class="kw">as</span> <span class="dt">i32</span><span class="op">;</span></span>
+<span id="cb58-7"><a href="#cb58-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> ni <span class="kw">in</span> <span class="dv">0</span><span class="op">..</span>n <span class="op">{</span></span>
+<span id="cb58-8"><a href="#cb58-8" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> b <span class="op">=</span> st<span class="op">.</span>b_stage[ni <span class="op">*</span> k <span class="op">+</span> kk] <span class="kw">as</span> <span class="dt">i32</span><span class="op">;</span></span>
+<span id="cb58-9"><a href="#cb58-9" aria-hidden="true" tabindex="-1"></a>            <span class="kw">let</span> acc <span class="op">=</span> <span class="op">&amp;</span><span class="kw">mut</span> st<span class="op">.</span>tile_acc[mi <span class="op">*</span> n <span class="op">+</span> ni]<span class="op">;</span></span>
+<span id="cb58-10"><a href="#cb58-10" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>acc <span class="op">=</span> acc<span class="op">.</span>wrapping_add(a<span class="op">.</span>wrapping_mul(b))<span class="op">;</span></span>
+<span id="cb58-11"><a href="#cb58-11" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb58-12"><a href="#cb58-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb58-13"><a href="#cb58-13" aria-hidden="true" tabindex="-1"></a>    st<span class="op">.</span>k_ctr <span class="op">+=</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb58-14"><a href="#cb58-14" aria-hidden="true" tabindex="-1"></a>    st<span class="op">.</span>pulse_ctr <span class="op">=</span> st<span class="op">.</span>k_ctr <span class="kw">as</span> <span class="dt">u64</span><span class="op">;</span></span>
+<span id="cb58-15"><a href="#cb58-15" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p><code>bilkrnl-core/src/bilisa/xl_sys/tile.rs</code>, line 38:</p>
-<div class="sourceCode" id="cb58"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Extra cycles of one `pulse_mac` on an `m×n` tile.</span></span>
-<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">const</span> <span class="kw">fn</span> pulse_surcharge(m<span class="op">:</span> <span class="dt">u16</span><span class="op">,</span> n<span class="op">:</span> <span class="dt">u16</span>) <span class="op">-&gt;</span> <span class="dt">u64</span> <span class="op">{</span></span>
-<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a>    (m <span class="kw">as</span> <span class="dt">u64</span> <span class="op">*</span> n <span class="kw">as</span> <span class="dt">u64</span>)<span class="op">.</span>div_ceil(PE_LANES)</span>
-<span id="cb58-4"><a href="#cb58-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb59"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a><span class="co">/// Extra cycles of one `pulse_mac` on an `m×n` tile.</span></span>
+<span id="cb59-2"><a href="#cb59-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">const</span> <span class="kw">fn</span> pulse_surcharge(m<span class="op">:</span> <span class="dt">u16</span><span class="op">,</span> n<span class="op">:</span> <span class="dt">u16</span>) <span class="op">-&gt;</span> <span class="dt">u64</span> <span class="op">{</span></span>
+<span id="cb59-3"><a href="#cb59-3" aria-hidden="true" tabindex="-1"></a>    (m <span class="kw">as</span> <span class="dt">u64</span> <span class="op">*</span> n <span class="kw">as</span> <span class="dt">u64</span>)<span class="op">.</span>div_ceil(PE_LANES)</span>
+<span id="cb59-4"><a href="#cb59-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <h1 id="appendix-g-glossary">Appendix G: Glossary</h1>
 <p><strong>ADR.</strong> Architecture decision record, under
 <code>docs/adr/</code>.</p>

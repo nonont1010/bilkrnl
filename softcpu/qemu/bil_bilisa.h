@@ -119,5 +119,7 @@ void bil_bilisa_state_digest(const BilIsaVm *vm, uint8_t out[32]);
 uint32_t bil_bilisa_artifact_len(const BilIsaResult *result);
 /* SHA-256 over the BKART2 framing (digest::bilisa_artifact_digest_tariff). */
 void bil_bilisa_artifact_digest(const BilIsaResult *result, uint8_t out[32]);
+/* SHA-256 over the BKART3 framing (digest::bilisa_artifact_digest_v3): adds the fault payload. */
+void bil_bilisa_artifact_digest_v3(const BilIsaResult *result, uint8_t out[32]);
 
 #endif /* BIL_BILISA_H */

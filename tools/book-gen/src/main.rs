@@ -358,6 +358,12 @@ fn run_job(name: &str, spec: &RatifySpec) -> (&'static str, EnclaveResult, Chamb
         "bilisa_addi42" => v1(fixture_addi42_ebreak()),
         "bilisa_pack8" => v1(fixture_pack8_ebreak()),
         "bilisa_dotpack" => v1(fixture_dotpack_ebreak()),
+        "bilisa2_dotpack" => {
+            let (e, c) = bilisa::fixture_dotpack_out_ebreak();
+            let r = run_v2(e, &c).unwrap();
+            let d = bilisa::digest::bilisa_ratify(&r, spec);
+            ("bilisa/2 t1", r, d)
+        }
         _ => {
             if let Some(w) = V2_WORKLOADS.iter().find(|w| w.job == name) {
                 let (e, c) = (w.pass)();

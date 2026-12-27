@@ -127,4 +127,7 @@ void bil_result_free(BilResult *result);
 /* artifact_digest framing from enclave.rs */
 void bil_artifact_digest(const BilResult *result, uint8_t out[32]);
 
+/* "BKART1V2" framing from enclave.rs: also binds the fault kind and its payload. */
+void bil_artifact_digest_v2(const BilResult *result, uint8_t out[32]);
+
 #endif /* BIL_ISA_H */

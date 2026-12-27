@@ -9,7 +9,9 @@ use bilkrnl_core::budget::ResourceBudget;
 use bilkrnl_core::cap::Cap;
 use bilkrnl_core::chamber::{chamber_ratify, ChamberDecision};
 use bilkrnl_core::digest::hex32;
-use bilkrnl_core::enclave::{artifact_digest, blast, EnclaveSlot};
+use bilkrnl_core::enclave::{artifact_digest, artifact_digest_v2, blast, EnclaveSlot};
+use bilkrnl_core::bilisa::digest::bilisa_artifact_digest_v3;
+use bilkrnl_core::policy_store::policy_digest_v2;
 use bilkrnl_core::image::BytecodeImage;
 use bilkrnl_core::isa::{
     fixture_cmp4_pass_program, fixture_lenn_pass_program, fixture_pack2_pass_program,
@@ -134,9 +136,19 @@ fn do_bilisa(
             serial::write_str("cli: RATIFIED ");
             serial::write_str(hex32(&artifact_digest).as_str());
             serial::write_str("\r\n");
+            if v2 {
+                write_digest("cli: BKART3 ", &bilisa_artifact_digest_v3(&result, tariff));
+            }
+            write_digest("cli: BKPOL2 ", &policy_digest_v2(policy.name, &policy.spec));
         }
         ChamberDecision::Reject { .. } => serial::write_str("cli: REJECT\r\n"),
     }
+}
+
+fn write_digest(label: &str, digest: &[u8; 32]) {
+    serial::write_str(label);
+    serial::write_str(hex32(digest).as_str());
+    serial::write_str("\r\n");
 }
 
 fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
@@ -144,7 +156,7 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
         serial::write_str("cli: unknown job ");
         serial::write_str(job);
         serial::write_str(
-            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2|bilisa2_xl_tile_small|bilisa2_xl_tile_large)\r\n",
+            " (try: policy|rev4|rot4|sum4|cmp4|lenN|pack2|bilisa_addi42|bilisa_pack8|bilisa_dotpack|bilisa2_policy|bilisa2_rev4|bilisa2_rot4|bilisa2_sum4|bilisa2_cmp4|bilisa2_lenN|bilisa2_pack2|bilisa2_xl_tile_small|bilisa2_xl_tile_large|bilisa2_dotpack)\r\n",
         );
         return;
     };
@@ -158,6 +170,11 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
     }
     if job == "bilisa_dotpack" {
         do_bilisa_dotpack(policy, log);
+        return;
+    }
+    if job == "bilisa2_dotpack" {
+        let (entry, code) = bilkrnl_core::bilisa::fixture_dotpack_out_ebreak();
+        do_bilisa(entry, code, policy, log, true, BilTariff::Flat1, None);
         return;
     }
     if let Some(w) = v2_workload(job) {
@@ -216,6 +233,8 @@ fn do_blast(job: &str, mut log: Option<&mut bilkrnl_core::AttestationLog>) {
                     serial::write_str("cli: RATIFIED ");
                     serial::write_str(hex32(&artifact_digest).as_str());
                     serial::write_str("\r\n");
+                    write_digest("cli: BKART1V2 ", &artifact_digest_v2(&result));
+                    write_digest("cli: BKPOL2 ", &policy_digest_v2(policy.name, &policy.spec));
                 }
                 ChamberDecision::Reject { .. } => serial::write_str("cli: REJECT\r\n"),
             }

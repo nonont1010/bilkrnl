@@ -703,36 +703,35 @@ pub fn demo_dotpack_spec() -> RatifySpec {
     }
 }
 
-/// Bind `bilisa_dotpack`'s numeric register result (`x5` RGBA8 pack) into `BKART3`
-/// without mutating the sealed `fixture_dotpack_ebreak` / `demo_dotpack_spec` contract.
-pub fn bilisa_dotpack_bound_digest(
-    result: &EnclaveResult,
-    x5_packed_rgba8: u32,
-) -> [u8; 32] {
-    let mut bound = result.clone();
-    bound.out = x5_packed_rgba8.to_le_bytes().to_vec();
-    bound.out_digest = crate::digest::sha256(&bound.out);
-    digest::bilisa_artifact_digest_v3(&bound, BilTariff::Flat1)
+/// [`fixture_dotpack_ebreak`] for `bilisa/2`, emitting both results: the `ebreak` becomes a jump
+/// to a tail that writes `x6` (dot product) and `x5` (packed pixel) with `bil.out_buf`, so the
+/// computed values are part of the ratified output.
+pub fn fixture_dotpack_out_ebreak() -> (u32, Vec<u8>) {
+    let (entry, mut img) = fixture_dotpack_ebreak();
+    // jal x0, +0x68: from the old `ebreak` at 0x38 to the tail at 0xA0.
+    img[0x38..0x3C].copy_from_slice(&0x0680_006f_u32.to_le_bytes());
+    let tail: [u32; 6] = [
+        0x0900_0393, // addi x7, x0, 0x90
+        0x0063_a023, // sw x6, 0(x7)
+        0x0053_a223, // sw x5, 4(x7)
+        0x0080_0413, // addi x8, x0, 8
+        0x0683_807b, // bil.out_buf x7, x8
+        0x0010_0073, // ebreak
+    ];
+    for w in tail {
+        img.extend_from_slice(&w.to_le_bytes());
+    }
+    (entry, img)
 }
 
-#[cfg(test)]
-mod dotpack_bind_tests {
-    use super::*;
-
-    #[test]
-    fn dotpack_bound_digest_detects_numeric_change() {
-        let base = EnclaveResult {
-            exit: ExitReason::Halt,
-            out: alloc::vec![],
-            cycles: 15,
-            mem_high_water: 0xA0,
-            caps_at_exit: Cap::Compute,
-            code_digest: [0x55; 32],
-            out_digest: crate::digest::sha256(&[]),
-        };
-        let d_good = bilisa_dotpack_bound_digest(&base, 0x8080_8080);
-        let d_bad = bilisa_dotpack_bound_digest(&base, 0x8080_8081);
-        assert_ne!(d_good, d_bad);
+/// Pass policy for [`fixture_dotpack_out_ebreak`]: `0.5f32` then `0x8080_8080`.
+pub fn demo_dotpack_out_spec() -> RatifySpec {
+    RatifySpec {
+        allowed_exits: &[ExitReason::Halt],
+        max_cycles: 128,
+        max_out_bytes: 8,
+        required_caps_ceiling: Cap::IoOutBounded,
+        out_predicate: OutPred::ExactBytes(&[0x00, 0x00, 0x00, 0x3f, 0x80, 0x80, 0x80, 0x80]),
     }
 }
 

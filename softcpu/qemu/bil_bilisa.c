@@ -1200,3 +1200,33 @@ void bil_bilisa_artifact_digest(const BilIsaResult *result, uint8_t out[32])
     bil_sha256_update(&ctx, result->out_digest, 32);
     bil_sha256_final(&ctx, out);
 }
+
+void bil_bilisa_artifact_digest_v3(const BilIsaResult *result, uint8_t out[32])
+{
+    /* "BKART3\0" || isa_id u32 || isa_version u16 || tariff_id u16 || fault_kind u16
+     * || fault_detail u32 || exit_tag u8 || cycles u64 || out_len u32 || out
+     * || code_digest || out_digest */
+    static const uint8_t magic[7] = { 'B', 'K', 'A', 'R', 'T', '3', 0 };
+    uint8_t hdr[34];
+    BilSha256 ctx;
+    int fault = result->exit_kind == BIL_EXIT_FAULT;
+
+    memcpy(hdr, magic, 7);
+    put_le(hdr + 7, BILISA_ID, 4);
+    put_le(hdr + 11, 3, 2); /* ISA_VERSION_V3 */
+    put_le(hdr + 13, result->tariff_id ? result->tariff_id : BILISA_TARIFF_FLAT1, 2);
+    put_le(hdr + 15, fault ? result->fault_kind : 0u, 2);
+    put_le(hdr + 17, fault ? result->fault_payload : 0u, 4);
+    hdr[21] = (uint8_t)result->exit_kind;
+    put_le(hdr + 22, result->cycles, 8);
+    put_le(hdr + 30, result->out_len, 4);
+
+    bil_sha256_init(&ctx);
+    bil_sha256_update(&ctx, hdr, sizeof(hdr));
+    if (result->out_len > 0 && result->out != NULL) {
+        bil_sha256_update(&ctx, result->out, result->out_len);
+    }
+    bil_sha256_update(&ctx, result->code_digest, 32);
+    bil_sha256_update(&ctx, result->out_digest, 32);
+    bil_sha256_final(&ctx, out);
+}
