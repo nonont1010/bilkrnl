@@ -14,7 +14,7 @@ It is, and this is the largest unprotected surface. Parsing, scheduling, network
 
 ### "A digest is not attestation"
 
-Correct. The artifact digest is an unkeyed hash. Anyone who can run the same image can compute it, and a malicious host can simply print it. It detects *disagreement* between honest implementations. It does not prove to a remote party that a particular piece of hardware ran anything. That would need a device key, a signature over the digest and a freshness value from the verifier to prevent replay. There is no signing anywhere in either repository, and the kernel's attestation log is an in-memory list of 32 records that drops new entries when full.
+Correct. The artifact digest is an unkeyed hash. Anyone who can run the same image can compute it, and a malicious host can simply print it. It detects *disagreement* between honest implementations. It does not prove to a remote party that a particular piece of hardware ran anything. That would need a device key, a signature over the digest and a freshness value from the verifier to prevent replay. The kernel crate can attach an HMAC-SHA256 quote with a key id and nonce (`AttestationQuote`), which helps only a verifier that holds the same key. There is no public-key signature, and the kernel's attestation log is an in-memory list of 32 records that drops new entries when full.
 
 ### "No speculation does not mean no side channels"
 
@@ -40,17 +40,17 @@ These come from reading the sources and re-running the checks on 2026-12-25.
 | Outgrown output buffers, and slots dropped without `dispose`, were freed with guest data in them | Wiped before release; zeroized on drop |
 | `bil verify` refuted three obligations, and the gate did not run it | Ranges stated as preconditions; `verify` added to the gate |
 | Statements in `ADR-0003` and `bilisa-rv32i.md` predated the code | Datasheet corrected; dated note added to the ADR |
+| Sealed SoftISA digests do not bind the fault kind | `BKART1V2` and `BKART3` added, in Rust and C |
+| `bilisa_dotpack` never emits its numeric result | `bilisa2_dotpack` added, which emits and ratifies it |
+| The policy digest does not bind the output predicate or the allowed exits | `BKPOL2` added |
 
 ### Still open
 
 | Finding | Effect | Status of evidence |
 |---|---|---|
-| The SoftISA artifact digest does not bind the fault kind | Two runs that fail differently with the same output and cycle count are indistinguishable | From the digest layout |
-| Some sealed jobs never emit their numeric result (`bilisa_dotpack`) | A wrong computation would not change the artifact digest | From the job definition |
-| The policy digest does not bind the output predicate or the allowed exits | A consumer cannot tell from it which acceptance rule was applied | From the digest layout |
-| No continuous integration | "Green" is a claim about one run on one machine | — |
-
-The first three change sealed digests, so each needs a decision about versioning before any code.
+| Ratification, the attestation log and every pinned golden still use the earlier framings | The stronger binding is available but is not what a consumer gets by default | From the call sites |
+| The hardware model computes only the earlier framings | A hardware run cannot be compared under `BKART1V2` or `BKART3` | From the RTL |
+| Attestation has a local HMAC quote only | A verifier must share the key; there is no public-key signature or hardware root | From `attestation.rs` |
 
 ## Roadmap
 
@@ -72,9 +72,9 @@ The repository's milestone plan for BilISA ([`3a-bilisa-crucible-evolution.md`](
 
 In the order this author would take them.
 
-1. **Turn on continuous integration**, with every skip visible.
-2. **Design attestation**: keys, signatures and freshness, or state permanently that the digest is a parity check and nothing more.
-3. **Version the digests** so that fault kind, numeric results and the acceptance rule are bound.
+1. **Decide where the gate runs.** `scripts/local-ci.sh` and git hooks run it locally; nothing runs it for a contributor who skips them.
+2. **Move consumers to the versioned digests**, starting with the attestation log, and decide when the earlier ones are retired.
+3. **Extend attestation** from a shared-key quote to signatures and freshness a third party can check.
 4. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
 5. **Cut the memory-read timing path** and measure across several seeds.
 6. **Decide the concurrency model** before any further chamber-pool analysis.

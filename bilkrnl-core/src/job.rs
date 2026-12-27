@@ -5,7 +5,7 @@
 
 use crate::bilisa::tensor::{Twin, XL_TILE_WORKLOADS};
 use crate::bilisa::workloads::V2_WORKLOADS;
-use crate::bilisa::{fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_pack8_ebreak};
+use crate::bilisa::{fixture_addi42_ebreak, fixture_dotpack_ebreak, fixture_dotpack_out_ebreak, fixture_pack8_ebreak};
 use crate::digest::sha256;
 use crate::isa::{
     fixture_cmp4_pass_program, fixture_lenn_pass_program, fixture_pack2_pass_program,
@@ -28,7 +28,7 @@ fn digest_of_code(code: &[u8]) -> [u8; 32] {
 
 /// Registered L1 jobs in stable id order (SoftISA, BilISA V1, `bilisa/2` ports, then the
 /// `tariff_id = 2` XL tile jobs).
-pub fn job_list() -> [JobHandle; 19] {
+pub fn job_list() -> [JobHandle; 20] {
     let (_, policy) = fixture_policy_pass_program();
     let (_, rev4) = fixture_rev4_pass_program();
     let (_, rot4) = fixture_rot4_pass_program();
@@ -91,7 +91,7 @@ pub fn job_list() -> [JobHandle; 19] {
             image_digest: digest_of_code(&bilisa_dotpack),
         },
     ];
-    let mut jobs = [base[0]; 19];
+    let mut jobs = [base[0]; 20];
     jobs[..10].copy_from_slice(&base);
     // ids 10..17: `bilisa/2` workload ports, same order as `V2_WORKLOADS`.
     for (i, w) in V2_WORKLOADS.iter().enumerate() {
@@ -111,6 +111,13 @@ pub fn job_list() -> [JobHandle; 19] {
             image_digest: digest_of_code(&code),
         };
     }
+    // id 19: `bilisa_dotpack` with its results emitted.
+    let (_, code) = fixture_dotpack_out_ebreak();
+    jobs[19] = JobHandle {
+        id: 19,
+        name: "bilisa2_dotpack",
+        image_digest: digest_of_code(&code),
+    };
     jobs
 }
 
@@ -125,9 +132,10 @@ mod tests {
     use crate::policy_store::PolicyStore;
 
     #[test]
-    fn list_has_nineteen_named_jobs() {
+    fn list_has_twenty_named_jobs() {
         let jobs = job_list();
-        assert_eq!(jobs.len(), 19);
+        assert_eq!(jobs.len(), 20);
+        assert_eq!(jobs[19].name, "bilisa2_dotpack");
         assert_eq!(jobs[0].name, "policy");
         assert_eq!(jobs[1].name, "rev4");
         assert_eq!(jobs[2].name, "rot4");

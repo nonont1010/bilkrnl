@@ -33,7 +33,7 @@ run_unit() {
   cargo test -p bilkrnl-core --lib bilisa::xl -q
   cargo test -p bilkrnl-tests --test test_cap_poset --test test_budget \
     --test test_outbuf --test test_linear_as --test test_isa_faults \
-    --test test_single_enclave --test test_chamber --test test_digest_oracle \
+    --test test_single_enclave --test test_chamber --test test_digest_oracle --test test_digest_versions \
     --test test_lowered_goldens --test test_addi42_golden \
     --test test_pack8_golden --test test_dotpack_golden \
     --test test_bilisa2_workloads --test test_bilisa_c_fixtures \

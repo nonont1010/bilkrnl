@@ -502,3 +502,39 @@ void bil_artifact_digest(const BilResult *result, uint8_t out[32])
     bil_sha256_update(&ctx, result->out_digest, 32);
     bil_sha256_final(&ctx, out);
 }
+
+static void le_bytes(uint8_t *p, uint64_t v, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        p[i] = (uint8_t)(v >> (8 * i));
+    }
+}
+
+void bil_artifact_digest_v2(const BilResult *result, uint8_t out[32])
+{
+    /* "BKART1V2\0" || isa_id u32 || isa_version u16 || fault_kind u16 || fault_detail u32
+     * || exit_tag u8 || cycles u64 || out_len u32 || out || code_digest || out_digest */
+    static const uint8_t magic[9] = { 'B', 'K', 'A', 'R', 'T', '1', 'V', '2', 0 };
+    uint8_t hdr[34];
+    BilSha256 ctx;
+    int fault = result->exit_kind == BIL_EXIT_FAULT;
+
+    memcpy(hdr, magic, 9);
+    le_bytes(hdr + 9, 1, 4);  /* ISA_ID_SOFTISA */
+    le_bytes(hdr + 13, 2, 2); /* ISA_VERSION_SOFTISA_V2 */
+    /* Rust numbers fault kinds from 1; BIL_FAULT_* starts at 0. */
+    le_bytes(hdr + 15, fault ? ((result->fault_detail >> 8) & 0xffu) + 1u : 0u, 2);
+    le_bytes(hdr + 17, fault ? result->fault_detail & 0xffu : 0u, 4);
+    hdr[21] = (uint8_t)result->exit_kind;
+    le_bytes(hdr + 22, result->cycles, 8);
+    le_bytes(hdr + 30, result->out_len, 4);
+
+    bil_sha256_init(&ctx);
+    bil_sha256_update(&ctx, hdr, sizeof(hdr));
+    if (result->out_len > 0 && result->out != NULL) {
+        bil_sha256_update(&ctx, result->out, result->out_len);
+    }
+    bil_sha256_update(&ctx, result->code_digest, 32);
+    bil_sha256_update(&ctx, result->out_digest, 32);
+    bil_sha256_final(&ctx, out);
+}

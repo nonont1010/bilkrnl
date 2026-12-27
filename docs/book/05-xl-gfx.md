@@ -64,7 +64,7 @@ Each operation costs one unit under every tariff. That under-prices real work: `
 
 The `bilisa_dotpack` job takes one dot product, stores the result four times and packs those four lanes to a pixel: with `A = (1, 0, 0, 0)` and `B = (0.5, 0, 0, 0)`, `x6` holds the bits of `0.5` and `x5` becomes `0x80808080`, in fifteen instructions.
 
-It also shows a gap in what the digest sees. The result never reaches `out`; the job's `ExactBytes` predicate is the empty string. A wrong dot product would leave the artifact digest unchanged, because nothing about registers is bound into it. The Rust tests check the registers, and the C lockstep compares the end-state digest, so the behaviour *is* tested. But a consumer holding only the artifact digest learns nothing about the arithmetic. To attest a numeric result, a job has to emit it.
+It also shows a gap in what the digest sees. The result never reaches `out`; the job's `ExactBytes` predicate is the empty string. A wrong dot product would leave the artifact digest unchanged, because nothing about registers is bound into it. The Rust tests check the registers, and the C lockstep compares the end-state digest, so the behaviour *is* tested. But a consumer holding only the artifact digest learns nothing about the arithmetic. To attest a numeric result, a job has to emit it. The job `bilisa2_dotpack` closes it for new use: the same computation under `bilisa/2`, followed by a short tail that emits `x6` and `x5` with `bil.out_buf`, so that a wrong number is a rejected job. It takes 21 cycles. The original `bilisa_dotpack` and its goldens are unchanged.
 
 ## Second body
 

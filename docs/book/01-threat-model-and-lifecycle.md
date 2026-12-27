@@ -125,6 +125,8 @@ exit_tag(1) ‖ cycles(8, LE) ‖ out_len(4, LE) ‖ out ‖ code_digest(32) ‖
 
 The exit tag is `0` for halt, `1` for budget exceeded and `2` for any fault. **The fault kind is not bound** in this format: two runs that differ only in *why* they faulted, with equal cycles, output and code, share a digest. The `bilisa/2` format (Chapter 3) adds the fault kind, along with the ISA identifier and tariff.
 
+Versioned framings bind the fault kind and its payload, and leave the sealed digests above as they are: `BKART1V2` for SoftISA (`artifact_digest_v2`) and `BKART3` for BilISA (`bilisa_artifact_digest_v3`). Rust and the C bodies are pinned to the same vectors; the hardware model computes only the sealed framings. The monitor prints the versioned digest on a second line after `RATIFIED`.
+
 The digest is a fingerprint, not a signature. Nothing in the repository signs it with a device key, so it shows *which* computation a party claims to have run, not *who* ran it. A verifier who wants assurance re-runs the sealed image and compares.
 
 ## Capabilities
