@@ -1,0 +1,65 @@
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BIL_REV: 45787a46c4d66fea62b895f344d4104f6e34655e
+      ELAN_VERSION: v4.5.0
+      ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-system-arm qemu-efi-aarch64 z3 pipx
+
+      - name: Rust target
+        run: rustup target add aarch64-unknown-uefi
+
+      - name: uv (docs graphics)
+        run: pipx install uv
+
+      # Pinned to the last revision that builds on its own: later ones need the unpublished `bilz` crate.
+      - name: bil (specification checker)
+        run: |
+          git clone -q https://github.com/bsommers/bil "$RUNNER_TEMP/bil"
+          git -C "$RUNNER_TEMP/bil" checkout -q "$BIL_REV"
+          cargo build -q --release --manifest-path "$RUNNER_TEMP/bil/Cargo.toml"
+          echo "BIL_BIN=$RUNNER_TEMP/bil/target/release/bil" >> "$GITHUB_ENV"
+
+      - name: Lean toolchain
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$ELAN_SHA256  elan-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c -
+          tar xzf elan-x86_64-unknown-linux-gnu.tar.gz
+          ./elan-init -y --default-toolchain "$(cat "$GITHUB_WORKSPACE/specs/lean/lean-toolchain")"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # Full gate, including the QEMU boot. STRICT_CI turns a skipped bil or Lean step into a failure.
+      - name: verify.sh
+        run: STRICT_CI=1 ./scripts/verify.sh
+
+      # verify.sh runs a subset of the library tests; run the rest of the workspace too.
+      - name: All workspace tests
+        run: cargo test -q
+
+      - name: Generated book appendices are current
+        run: CARGO_TARGET_DIR=target/book-gen cargo run -q --manifest-path tools/book-gen/Cargo.toml -- . --check

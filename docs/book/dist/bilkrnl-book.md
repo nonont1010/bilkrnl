@@ -1427,6 +1427,7 @@ These come from reading the sources and re-running the checks on 2026-12-25.
 | Sealed SoftISA digests do not bind the fault kind | `BKART1V2` and `BKART3` added, in Rust and C |
 | `bilisa_dotpack` never emits its numeric result | `bilisa2_dotpack` added, which emits and ratifies it |
 | The policy digest does not bind the output predicate or the allowed exits | `BKPOL2` added |
+| No continuous integration | GitHub Actions runs the gate on pull requests; `scripts/local-ci.sh` runs it locally |
 
 ### Still open
 
@@ -1456,14 +1457,13 @@ The repository's milestone plan for BilISA ([`3a-bilisa-crucible-evolution.md`](
 
 In the order this author would take them.
 
-1. **Decide where the gate runs.** `scripts/local-ci.sh` and git hooks run it locally; nothing runs it for a contributor who skips them.
-2. **Move consumers to the versioned digests**, starting with the attestation log, and decide when the earlier ones are retired.
-3. **Extend attestation** from a shared-key quote to signatures and freshness a third party can check.
-4. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
-5. **Cut the memory-read timing path** and measure across several seeds.
-6. **Decide the concurrency model** before any further chamber-pool analysis.
+1. **Move consumers to the versioned digests**, starting with the attestation log, and decide when the earlier ones are retired.
+2. **Extend attestation** from a shared-key quote to signatures and freshness a third party can check.
+3. **Put a physical board on a desk.** The simulation chain is as complete as simulation can make it.
+4. **Cut the memory-read timing path** and measure across several seeds.
+5. **Decide the concurrency model** before any further chamber-pool analysis.
 
-The first three matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
+The first two matter more than any new instruction. The project's distinctive asset is that its claims can be checked. That asset is only as good as its least accurate sentence.
 
 
 # Appendix A: Encoding and Register Reference

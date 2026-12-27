@@ -4186,8 +4186,8 @@ found while writing this book</h2>
 <h3 id="fixed-since">Fixed since</h3>
 <table>
 <colgroup>
-<col style="width: 51%" />
-<col style="width: 48%" />
+<col style="width: 50%" />
+<col style="width: 50%" />
 </colgroup>
 <thead>
 <tr>
@@ -4230,6 +4230,11 @@ C</td>
 <td>The policy digest does not bind the output predicate or the allowed
 exits</td>
 <td><code>BKPOL2</code> added</td>
+</tr>
+<tr>
+<td>No continuous integration</td>
+<td>GitHub Actions runs the gate on pull requests;
+<code>scripts/local-ci.sh</code> runs it locally</td>
 </tr>
 </tbody>
 </table>
@@ -4328,9 +4333,6 @@ behind a dispose fence</td>
 <h2 id="what-to-do-next">What to do next</h2>
 <p>In the order this author would take them.</p>
 <ol type="1">
-<li><strong>Decide where the gate runs.</strong>
-<code>scripts/local-ci.sh</code> and git hooks run it locally; nothing
-runs it for a contributor who skips them.</li>
 <li><strong>Move consumers to the versioned digests</strong>, starting
 with the attestation log, and decide when the earlier ones are
 retired.</li>
@@ -4343,7 +4345,7 @@ several seeds.</li>
 <li><strong>Decide the concurrency model</strong> before any further
 chamber-pool analysis.</li>
 </ol>
-<p>The first three matter more than any new instruction. The project&#39;s
+<p>The first two matter more than any new instruction. The project&#39;s
 distinctive asset is that its claims can be checked. That asset is only
 as good as its least accurate sentence.</p>
 <h1 id="appendix-a-encoding-and-register-reference">Appendix A: Encoding
