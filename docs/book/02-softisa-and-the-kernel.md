@@ -106,6 +106,8 @@ The serial lines are the product's output surface. `scripts/ratify-gate.sh` show
 
 `PolicyStore` maps a job name to its `RatifySpec` and to a *policy digest*: SHA-256 over `BKPOL1`, the name, the cycle ceiling, the output ceiling and the capability ceiling. The output predicate and the allowed exits are not part of that digest, so two policies that differ only in expected bytes share it. A consumer who needs to know exactly what was accepted should pin the artifact digest, which binds the output.
 
+`policy_digest_v2` (`BKPOL2`) adds the allowed exits and the output predicate with its payload. The attestation log still records `BKPOL1`; the monitor prints the `BKPOL2` value beside each ratified job.
+
 `AttestationLog` is a fixed array of 32 records, each holding an image digest, policy digest, artifact digest and decision. When full it drops new records and keeps the earliest. It lives in memory and does not survive a reboot.
 
 ## Three bodies, one behaviour

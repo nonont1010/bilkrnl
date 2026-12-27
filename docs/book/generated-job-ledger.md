@@ -25,6 +25,7 @@ Every name in `PolicyStore`, run on the Rust oracle when this appendix was built
 | `bilisa2_pack2` | bilisa/2 t1 | 8 | 1 | `\xab` |
 | `bilisa2_xl_tile_small` | bilisa/2 t2 | 52 | 24 | `\x1b\xc0\xff\xff…` |
 | `bilisa2_xl_tile_large` | bilisa/2 t2 | 254 | 256 | `\x16\x14\x00\x00…` |
+| `bilisa2_dotpack` | bilisa/2 t1 | 21 | 8 | `\x00\x00\x00?\x8…` |
 
 ## C.1 Digests
 
@@ -122,4 +123,9 @@ Every name in `PolicyStore`, run on the Rust oracle when this appendix was built
 
 - artifact `0ab74b296b404e78dbc96d767515302c36972731589c780721ea9684f5e61029`
 - policy `94dfa6ac529a9e4085143b8c0aac20b82907f41f6a062051e502746182893356`
+
+**`bilisa2_dotpack`**
+
+- artifact `1a4ef6cbad8a25adbc4a39c3c1d369175dc64dca27984cb5d567074095b7b8f1`
+- policy `956187407a7c28a01b8436f5222061d191fd7728c54a48771fcae217a5c2caf8`
 

@@ -625,8 +625,64 @@ static void run_lockstep_xl_draft(const char *dir)
     CHECK(corpus >= 300, "xl draft corpus too small: %d", corpus);
 }
 
+/* Same inputs and expected value as tests/parity/test_digest_versions.rs. */
+static void check_artifact_v3_vector(void)
+{
+    static uint8_t out[] = { 'h', 'i' };
+    BilIsaResult r;
+    uint8_t d[32];
+    char got[65];
+
+    memset(&r, 0, sizeof(r));
+    r.exit_kind = BIL_EXIT_FAULT;
+    r.fault_kind = BILISA_FAULT_ILLEGAL_INSN;
+    r.fault_payload = 0xdeadbeefu;
+    r.cycles = 0x0102030405060708ull;
+    r.tariff_id = BILISA_TARIFF_FLAT1;
+    r.out = out;
+    r.out_len = 2;
+    memset(r.code_digest, 0xc0, 32);
+    bil_sha256(out, 2, r.out_digest);
+    bil_bilisa_artifact_digest_v3(&r, d);
+    to_hex(d, 32, got);
+    CHECK(strcmp(got, "786c55c459ffd85790f9e74d22a34609946a800c87d5ced9da2b5f00d7688663") == 0,
+          "BKART3 vector: got %s", got);
+}
+
+/* bilisa2_dotpack on the C body: same image, output, cycles and BKART2 digest as Rust. */
+static void check_dotpack_job(const char *dir)
+{
+    static const uint8_t want[8] = { 0x00, 0x00, 0x00, 0x3f, 0x80, 0x80, 0x80, 0x80 };
+    char path[512], got[65];
+    size_t len = 0;
+    uint8_t *code, d[32];
+    BilBudget b = { 128, 8, 1 };
+    BilIsaVm vm;
+    BilIsaResult r;
+
+    snprintf(path, sizeof(path), "%s/fixtures/v2d_dotpack.bin", dir);
+    code = read_file(path, &len);
+    if (code == NULL || bil_bilisa_init(&vm, code, (uint32_t)len, 0, b,
+                                        BIL_CAP_IO_OUT_BOUNDED) != 0) {
+        CHECK(0, "v2d_dotpack: cannot load");
+        free(code);
+        return;
+    }
+    bil_bilisa_run(&vm, &r);
+    CHECK(r.exit_kind == BIL_EXIT_HALT && r.cycles == 21, "v2d_dotpack: exit %u cycles %llu",
+          r.exit_kind, (unsigned long long)r.cycles);
+    CHECK(r.out_len == 8 && memcmp(r.out, want, 8) == 0, "v2d_dotpack: out");
+    bil_bilisa_artifact_digest(&r, d);
+    to_hex(d, 32, got);
+    CHECK(strcmp(got, "1a4ef6cbad8a25adbc4a39c3c1d369175dc64dca27984cb5d567074095b7b8f1") == 0, "v2d_dotpack: artifact_digest %s", got);
+    bil_bilisa_result_free(&r);
+    bil_bilisa_free(&vm);
+    free(code);
+}
+
 int main(int argc, char **argv)
 {
+    check_artifact_v3_vector();
     const char *dir = argc > 1 ? argv[1] : "../../tests/bilisa";
 
     test_init_validation();
@@ -636,6 +692,7 @@ int main(int argc, char **argv)
     test_zeroize_manifest();
     test_bkart2_layout();
     test_xl_tile_c_only();
+    check_dotpack_job(dir);
     run_lockstep(dir);
     run_lockstep_xl(dir);
     run_lockstep_gfx(dir);

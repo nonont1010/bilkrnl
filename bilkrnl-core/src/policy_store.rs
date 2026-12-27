@@ -17,7 +17,7 @@
 
 use crate::bilisa::tensor::xl_tile_workload;
 use crate::bilisa::workloads::v2_workload;
-use crate::bilisa::{demo_addi42_spec, demo_dotpack_spec, demo_pack8_spec};
+use crate::bilisa::{demo_addi42_spec, demo_dotpack_out_spec, demo_dotpack_spec, demo_pack8_spec};
 use crate::chamber::{
     demo_cmp4_pass_spec, demo_lenn_pass_spec, demo_pack2_pass_spec, demo_policy_pass_spec,
     demo_rev4_pass_spec, demo_rot4_pass_spec, demo_sum4_pass_spec, RatifySpec,
@@ -55,6 +55,7 @@ const NAMES: &[&str] = &[
     "bilisa2_pack2",
     "bilisa2_xl_tile_small",
     "bilisa2_xl_tile_large",
+    "bilisa2_dotpack",
 ];
 
 fn spec_for(name: &str) -> Option<RatifySpec> {
@@ -69,6 +70,7 @@ fn spec_for(name: &str) -> Option<RatifySpec> {
         "bilisa_addi42" => Some(demo_addi42_spec()),
         "bilisa_pack8" => Some(demo_pack8_spec()),
         "bilisa_dotpack" => Some(demo_dotpack_spec()),
+        "bilisa2_dotpack" => Some(demo_dotpack_out_spec()),
         // `tariff_id = 2` XL tile jobs: `Sha256Eq` over the honest `bil.out_buf` tile.
         n if n.starts_with("bilisa2_xl_") => xl_tile_workload(n).map(|w| w.spec_pass()),
         // `bilisa/2` ports: SoftISA-identical ExactBytes, own cycle ceiling.
@@ -270,6 +272,7 @@ mod tests {
                 "bilisa2_pack2",
                 "bilisa2_xl_tile_small",
                 "bilisa2_xl_tile_large",
+                "bilisa2_dotpack",
             ]
         );
     }

@@ -72,6 +72,10 @@ name = "test_digest_oracle"
 path = "parity/test_digest_oracle.rs"
 
 [[test]]
+name = "test_digest_versions"
+path = "parity/test_digest_versions.rs"
+
+[[test]]
 name = "test_lowered_goldens"
 path = "parity/test_lowered_goldens.rs"
 

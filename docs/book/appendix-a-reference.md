@@ -53,7 +53,14 @@ Each artifact digest is SHA-256 over the string shown. Integers are little-endia
 | `bilisa/2` | `"BKART2\0" ‖ isa_id(4) ‖ isa_version(2) ‖ tariff_id(2) ‖ fault_kind(2) ‖ exit_tag(1) ‖ cycles(8) ‖ out_len(4) ‖ out ‖ code_digest ‖ out_digest` | 94 + `out_len` |
 | `bilisa64/draft` | `"BKART64D" ‖ isa_id(4) ‖ isa_version(2) ‖ xlen(2) ‖ tariff_id(2) ‖ fault_kind(2) ‖ exit_tag(1) ‖ cycles(8) ‖ out_len(4) ‖ out ‖ code_digest ‖ out_digest` | 97 + `out_len` |
 
-The policy digest is `SHA-256("BKPOL1\0" ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)`.
+The policy digest is `SHA-256("BKPOL1\0" ‖ name ‖ 0 ‖ max_cycles ‖ max_out ‖ caps)`. `BKPOL2` appends the allowed exits and the output predicate.
+
+Versioned artifact framings, both over the same trailing fields (`exit_tag`, `cycles`, `out_len`, `out`, `code_digest`, `out_digest`):
+
+```text
+BKART1V2\0 ‖ isa_id u32 ‖ isa_version u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …
+BKART3\0   ‖ isa_id u32 ‖ isa_version u16 ‖ tariff_id u16 ‖ fault_kind u16 ‖ fault_detail u32 ‖ …
+```
 
 ## A.5 RISC-V custom instructions
 

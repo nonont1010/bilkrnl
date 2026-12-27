@@ -104,8 +104,30 @@ static void run_fixture(const char *name, const uint8_t *code, uint32_t code_len
     bil_result_free(&result);
 }
 
+/* Same inputs and expected value as tests/parity/test_digest_versions.rs. */
+static void check_artifact_v2_vector(void)
+{
+    static uint8_t out[] = { 'h', 'i' };
+    BilResult r;
+    uint8_t d[32];
+
+    memset(&r, 0, sizeof(r));
+    r.exit_kind = BIL_EXIT_FAULT;
+    r.fault_detail = bil_pack_fault(BIL_FAULT_ILLEGAL_OPCODE, 0x07);
+    r.cycles = 0x0102030405060708ull;
+    r.out = out;
+    r.out_len = 2;
+    memset(r.code_digest, 0xc0, 32);
+    bil_sha256(out, 2, r.out_digest);
+    bil_artifact_digest_v2(&r, d);
+    expect_hex("v2_vector", "artifact_digest_v2", d,
+               "5ce2406ba1b1cff2b16153e051c733e7ab20b7b5245738d021dd25ad6ad2152d");
+}
+
 int main(void)
 {
+    check_artifact_v2_vector();
+
     /* empty SHA-256 */
     static const char *EMPTY_SHA =
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
