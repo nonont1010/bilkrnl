@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      BIL_REV: 32dd3576e1d4c821fe51794b85c7c0192c1c86a5
+      BIL_REV: 45787a46c4d66fea62b895f344d4104f6e34655e
       ELAN_VERSION: v4.5.0
       ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
     steps:
@@ -36,6 +36,7 @@ jobs:
       - name: uv (docs graphics)
         run: pipx install uv
 
+      # Pinned to the last revision that builds on its own: later ones need the unpublished `bilz` crate.
       - name: bil (specification checker)
         run: |
           git clone -q https://github.com/bsommers/bil "$RUNNER_TEMP/bil"
