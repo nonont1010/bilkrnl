@@ -1,6 +1,6 @@
 ---
-status: COMPLETE for this session; all PRs merged on main in both repos
-next: run nextpnr-ecp5 on build host for bil-softcpu-rtl main @ fb84f21 (or add IF/ID stage if still <25 MHz); sim-only until ULX3S-85F ordered
+status: COMPLETE for this session; bil-softcpu-rtl#23 merged (PE 2x2 PASS @ 26.43 MHz)
+next: optionally break PE 4x4 FF->MULT18X18D->CCU2C path (24.10 MHz) or try seeds 2-3; sim-only until ULX3S-85F ordered
 depends: [bil-softcpu-rtl]
 ---
 
@@ -8,6 +8,23 @@ depends: [bil-softcpu-rtl]
 
 **Status (as of 2026-12-03, historical):** IN PROGRESS — needs resume · Soft-emu + RTL sim arc green on `main`; **no physical board** · **Branch tip:** `origin/main` @ `f3b44ed` (bilkrnl) · sibling `origin/main` @ `a7e8f0e` (bil-softcpu-rtl)  
 **Working tree note:** Primary checkout may still be on stale `docs/fpga-devboard-spike`; resume from `main`. Many leftover worktrees exist under `/home/bill/src/os/bilkrnl-*` and `bil-softcpu-rtl-*` (safe to prune after verifying merges).
+
+## Resume here (2026-12-26 session 3; supersedes older "Resume here" sections)
+
+- **`nextpnr-ecp5` (`--85k`, CABGA381, spd6, `--freq 25`, seed 1, `OUT_DEPTH=256 MAX_PAGES=1`) on `bil-softcpu-rtl` `main` @ `fb84f21`:**
+  - PE 2×2: **24.07 MHz** (FAIL at 25.00 MHz, up from 22.18 MHz). Critical path still `u_mem.g_bank[3].bank.0.0.DOB0` (`5.83 ns` `DP16KD` `NOREG` clk-to-q) → bank mux → `u_core` decode/EX → `u_mem`.
+  - PE 4×4: canceled after 300s (iter 149k, overuse 421, still routing).
+- **Non-speculative IF/ID register stage (`bil-softcpu-rtl` branch `fix/pipe-if-id`, uncommitted edit to `rtl/bil_bilisa_core.sv`):**
+  - Replaced `hold_valid_q` / `hold_insn_q` with registered `id_insn_q` (2-phase `C_IF` refill prefetching `pc_q+4`; `C_EX` prefetches `pc_q+8` or re-reads `pc_q+4` on `load_hazard_stall`; `store_hits_if` extended to cover `pc_q+4` and `pc_q+8`). Full latch zeroize on `!rst_n` / `init_i`.
+  - **All 8 Verilator BilISA sim targets PASS:** `bilisa-parity` 4156/4156, `bilisa-xl-sweep` 446/446, `bilisa-parity-scalar` 4156/4156, `bilisa-parity-bram` 4156/4156, `bilisa-xl-sweep-bram` 446/446, `bilisa-parity-pipe-bram` 4156/4156, `bilisa-bridge-parity` 5079/5079, `bilisa-wb-parity` 5080/5080.
+  - **`nextpnr-ecp5` (same flags, seed 1):**
+    - PE 2×2: **26.43 MHz — PASS at 25.00 MHz** (`IFID_PE2_EXIT=0`; 12,366 LUT4, 1,333 CCU2C, 21 DP16KD, 9 MULT18X18D, 6,275 FF).
+    - PE 4×4: **24.10 MHz — FAIL at 25.00 MHz** (-0.90 MHz; 13,527 LUT4, 1,564 CCU2C, 21 DP16KD, 21 MULT18X18D, 6,539 FF). Critical path shifted off `DP16KD` to FF → `MULT18X18D` + `CCU2C` chain (15.32 ns logic, 26.16 ns routing).
+- **Working tree state:**
+  - `bil-softcpu-rtl`: `fix/pipe-if-id` merged as [bil-softcpu-rtl#23](https://github.com/nonont1010/bil-softcpu-rtl/pull/23) (`main` @ `c8c870c`).
+  - `bilkrnl`: `main` (this checkpoint PR).
+  - Build-host scratch dirs (leave or clean): `~/bilisa-pnr-fb84f21`, `~/bilisa-pnr-ifid`. Nothing running in background.
+- **Next:** Optionally trim/register the PE 4×4 `FF → MULT18X18D → CCU2C` path (or test seeds 2–3) to close 25 MHz on PE 4×4 too. Sim-only until ULX3S-85F is ordered.
 
 ## Resume here (2026-12-26 session 2; supersedes older "Resume here" sections)
 
